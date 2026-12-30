@@ -108,6 +108,13 @@ class HTMLReportTests(unittest.TestCase):
                 )
             report = build_store_html_report(store)
             self.assertIn("Evidence chain verification FAILED", report)
+            self.assertNotIn("tampered", report)
+
+    def test_store_report_validates_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = EvidenceStore(Path(directory) / "evidence.sqlite3")
+            with self.assertRaises(ValueError):
+                build_store_html_report(store, limit=0)
 
 
 if __name__ == "__main__":
