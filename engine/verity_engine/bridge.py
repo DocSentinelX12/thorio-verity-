@@ -38,6 +38,11 @@ _ACTION_FIELDS = {
         "brand_name", "accent_color", "thorio_attribution",
     },
     "discover_mcp": {"id", "action", "command", "env", "cwd", "timeout_seconds"},
+    "call_mcp_tool": {
+        "id", "action", "command", "env", "cwd", "timeout_seconds",
+        "tool_name", "arguments", "allowed_tools", "user_confirmed",
+        "allow_incomplete_schema_validation",
+    },
 }
 
 
@@ -171,6 +176,22 @@ def dispatch(request: Any) -> dict[str, Any]:
                 timeout_seconds=timeout,
             )
             result = client.discover()
+        elif action == "call_mcp_tool":
+            client = StdioMCPClient(
+                command=request.get("command"),
+                env=request.get("env", {}),
+                cwd=request.get("cwd"),
+                timeout_seconds=request.get("timeout_seconds", 10.0),
+            )
+            result = client.call_tool(
+                request.get("tool_name"),
+                request.get("arguments"),
+                allowlisted_tools=request.get("allowed_tools"),
+                user_confirmed=request.get("user_confirmed", False),
+                allow_incomplete_schema_validation=request.get(
+                    "allow_incomplete_schema_validation", False
+                ),
+            )
         else:
             return _error(request_id, "unknown_action", "action is not supported")
         return {"id": request_id, "ok": True, "result": result}

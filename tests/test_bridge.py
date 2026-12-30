@@ -163,6 +163,104 @@ print(json.dumps({
         self.assertFalse(response["ok"])
         self.assertEqual(response["error"]["code"], "invalid_request")
 
+    def test_executes_mcp_tool_only_after_explicit_allowlist_and_confirmation(self):
+        import sys
+
+        server = r"""
+import json
+import sys
+discovery = json.loads(sys.stdin.readline())
+print(json.dumps({
+    "jsonrpc": "2.0", "id": discovery["id"],
+    "result": {
+        "resultType": "complete",
+        "supportedVersions": ["2026-07-28"],
+        "capabilities": {"tools": {}},
+        "ttlMs": 1000, "cacheScope": "private"
+    }
+}), flush=True)
+listing = json.loads(sys.stdin.readline())
+print(json.dumps({
+    "jsonrpc": "2.0", "id": listing["id"],
+    "result": {
+        "resultType": "complete",
+        "tools": [{
+            "name": "read_status",
+            "inputSchema": {
+                "type": "object",
+                "required": ["query"],
+                "properties": {"query": {"type": "string"}}
+            }
+        }],
+        "ttlMs": 1000, "cacheScope": "private"
+    }
+}), flush=True)
+call = json.loads(sys.stdin.readline())
+assert call["method"] == "tools/call"
+print(json.dumps({
+    "jsonrpc": "2.0", "id": call["id"],
+    "result": {
+        "resultType": "complete",
+        "content": [{"type": "text", "text": "Read-only status: healthy."}],
+        "isError": False
+    }
+}), flush=True)
+"""
+        response = dispatch({
+            "id": 12,
+            "action": "call_mcp_tool",
+            "command": [sys.executable, "-u", "-c", server],
+            "env": {},
+            "tool_name": "read_status",
+            "arguments": {"query": "status"},
+            "allowed_tools": ["read_status"],
+            "user_confirmed": True,
+        })
+        self.assertTrue(response["ok"])
+        self.assertFalse(response["result"]["is_error"])
+        self.assertEqual(
+            response["result"]["content"][0]["text"],
+            "Read-only status: healthy.",
+        )
+
+    def test_bridge_rejects_mcp_tool_call_without_confirmation(self):
+        import sys
+
+        server = r"""
+import json
+import sys
+discovery = json.loads(sys.stdin.readline())
+print(json.dumps({
+    "jsonrpc": "2.0", "id": discovery["id"],
+    "result": {
+        "resultType": "complete",
+        "supportedVersions": ["2026-07-28"],
+        "capabilities": {"tools": {}},
+        "ttlMs": 1000, "cacheScope": "private"
+    }
+}), flush=True)
+listing = json.loads(sys.stdin.readline())
+print(json.dumps({
+    "jsonrpc": "2.0", "id": listing["id"],
+    "result": {
+        "resultType": "complete",
+        "tools": [{"name": "write_record", "inputSchema": {"type": "object"}}],
+        "ttlMs": 1000, "cacheScope": "private"
+    }
+}), flush=True)
+"""
+        response = dispatch({
+            "id": 13,
+            "action": "call_mcp_tool",
+            "command": [sys.executable, "-u", "-c", server],
+            "env": {},
+            "tool_name": "write_record",
+            "arguments": {},
+            "allowed_tools": ["write_record"],
+        })
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "permission_denied")
+
 
 if __name__ == "__main__":
     unittest.main()
