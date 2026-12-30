@@ -285,3 +285,19 @@ def write_html_report(
     with destination.open("x", encoding="utf-8", newline="\n") as handle:
         handle.write(document)
     return destination
+
+
+def write_store_html_report(
+    path: str | Path,
+    store: Any,
+    *,
+    limit: int = 100,
+    **options: Any,
+) -> Path:
+    """Verify a local EvidenceStore and write a report without overwriting."""
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    document = build_store_html_report(store, limit=limit, **options)
+    with destination.open("x", encoding="utf-8", newline="\\n") as handle:
+        handle.write(document)
+    return destination
