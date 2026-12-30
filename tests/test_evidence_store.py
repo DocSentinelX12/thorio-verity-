@@ -124,7 +124,7 @@ class EvidenceStoreTests(unittest.TestCase):
             }
             for agent in [
                 {"adapter_type": "x", "api_key": "secret"},
-                {"adapter_type": "x", "name": "bad\\nname"},
+                {"adapter_type": "x", "name": "bad\nname"},
                 {"name": "missing adapter"},
             ]:
                 with self.subTest(agent=agent):

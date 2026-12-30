@@ -72,7 +72,7 @@ def _validate_record(record: Any) -> dict[str, Any]:
                 field not in allowed_agent_fields
                 or not isinstance(value, str)
                 or not 1 <= len(value) <= 256
-                or any(ord(char) < 32 for char in value)
+                or any(ord(char) < 32 or ord(char) == 127 for char in value)
             ):
                 raise ValueError("evidence agent metadata contains an invalid field")
             safe_agent[field] = value

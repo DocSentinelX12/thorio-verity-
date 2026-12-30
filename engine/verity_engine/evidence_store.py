@@ -95,7 +95,7 @@ class EvidenceStore:
                 not isinstance(value, str)
                 or not value.strip()
                 or len(value) > 256
-                or any(ord(char) < 32 for char in value)
+                or any(ord(char) < 32 or ord(char) == 127 for char in value)
             ):
                 raise ValueError(f"agent metadata {field} must be bounded plain text")
             safe[field] = value.strip()
