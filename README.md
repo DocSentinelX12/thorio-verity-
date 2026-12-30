@@ -31,7 +31,7 @@ Both editions are intended to share the same assurance engine. The Business edit
 - Security-oriented test scenarios, including prompt-injection and data-exposure checks
 - Regression comparisons across agent versions and configurations
 - Evidence Passport with test conditions, results, history, and integrity metadata
-- Official and agency-branded reports
+- Official and agency-branded offline HTML reports with local evidence-chain verification
 - Client workspaces and role-based access in the self-hosted edition
 - Offline-capable local operation and locally verifiable license files
 
