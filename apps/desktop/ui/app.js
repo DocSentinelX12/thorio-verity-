@@ -15,6 +15,13 @@
   document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
   document.querySelectorAll("[data-go]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.go)));
 
+  async function nativeDialog(command, kind) {
+    if (!window.__TAURI__?.core?.invoke) {
+      throw new Error("Native file selection is available in the installed desktop application.");
+    }
+    return await window.__TAURI__.core.invoke(command, {kind});
+  }
+
   async function engineRequest(action, fields = {}) {
     requestId += 1;
     const request = {id: "desktop-" + requestId, action, ...fields};
@@ -60,6 +67,15 @@
     }
   }
 
+  $("#browse-scenario").addEventListener("click", async () => {
+    try {
+      const path = await nativeDialog("pick_open_file", "scenario");
+      if (!path) return;
+      const scenario = await engineRequest("import_scenario", {path});
+      $("#scenario-json").value = pretty(scenario);
+      showResult($("#scenario-result"), "Scenario file loaded. Validate it before use.", "success");
+    } catch (error) { showResult($("#scenario-result"), error.message, "error"); }
+  });
   $("#load-example").addEventListener("click", () => {
     $("#scenario-json").value = pretty({
       id:"refund-policy-check",
@@ -77,6 +93,19 @@
       showResult($("#scenario-result"), "Scenario structure is valid.\n\n" + pretty(result), "success");
     } catch (error) { showResult($("#scenario-result"), error.message, "error"); }
     finally { button.disabled = false; }
+  });
+
+  $("#browse-mcp").addEventListener("click", async () => {
+    try {
+      const path = await nativeDialog("pick_open_file", "executable");
+      if (!path) return;
+      let args = [];
+      try {
+        const current = parseJson($("#mcp-command").value, "Executable and arguments");
+        if (Array.isArray(current) && current.every((part) => typeof part === "string")) args = current.slice(1);
+      } catch (_) {}
+      $("#mcp-command").value = pretty([path, ...args]);
+    } catch (error) { showResult($("#mcp-result"), error.message, "error"); }
   });
 
   $("#discover-mcp").addEventListener("click", async () => {
@@ -97,10 +126,19 @@
     finally { button.disabled = false; }
   });
 
-  $("#create-database").addEventListener("click", async () => {
-    const path = $("#database-path").value.trim();
-    if (!path) { showResult($("#evidence-result"), "Enter the absolute path and filename for your new local database.", "error"); return; }
+  $("#browse-database").addEventListener("click", async () => {
     try {
+      const path = await nativeDialog("pick_open_file", "database");
+      if (path) $("#database-path").value = path;
+    } catch (error) { showResult($("#evidence-result"), error.message, "error"); }
+  });
+
+  $("#create-database").addEventListener("click", async () => {
+    try {
+      let path = $("#database-path").value.trim();
+      if (!path) path = await nativeDialog("pick_save_file", "database");
+      if (!path) return;
+      $("#database-path").value = path;
       const result = await engineRequest("create_evidence_store", {database_path:path});
       currentDatabase = result.database_path;
       $("#report-database").value = currentDatabase;
@@ -153,6 +191,19 @@
       $("#integrity-detail").textContent = result.valid ? "Local evidence hash chain is intact" : "Evidence chain requires investigation";
     } catch (error) { showResult($("#evidence-result"), error.message, "error"); }
   });
+  $("#browse-report-database").addEventListener("click", async () => {
+    try {
+      const path = await nativeDialog("pick_open_file", "database");
+      if (path) $("#report-database").value = path;
+    } catch (error) { showResult($("#report-result"), error.message, "error"); }
+  });
+  $("#browse-report").addEventListener("click", async () => {
+    try {
+      const path = await nativeDialog("pick_save_file", "report");
+      if (path) $("#report-output").value = path;
+    } catch (error) { showResult($("#report-result"), error.message, "error"); }
+  });
+
   $("#export-report").addEventListener("click", async () => {
     try {
       const database_path = $("#report-database").value.trim();
