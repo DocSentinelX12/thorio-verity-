@@ -47,13 +47,19 @@ def _error(request_id: Any, code: str, message: str) -> dict[str, Any]:
     }
 
 
-def _existing_database(path_value: Any) -> Path:
+def _absolute_file(path_value: Any, field: str) -> Path:
     if not isinstance(path_value, str) or not path_value:
-        raise ValueError("database_path must be a non-empty path string")
+        raise ValueError(f"{field} must be a non-empty path string")
     path = Path(path_value)
-    if not path.is_absolute() or not path.is_file():
-        raise FileNotFoundError("the selected local evidence database does not exist")
+    if not path.is_absolute():
+        raise ValueError(f"{field} must be an absolute local path")
+    if not path.is_file():
+        raise FileNotFoundError(f"the selected local {field} does not exist")
     return path
+
+
+def _existing_database(path_value: Any) -> Path:
+    return _absolute_file(path_value, "evidence database")
 
 
 def dispatch(request: Any) -> dict[str, Any]:
@@ -88,22 +94,16 @@ def dispatch(request: Any) -> dict[str, Any]:
             scenario = request.get("scenario")
             result = validate_scenario(scenario)
         elif action == "import_scenario":
-            path = request.get("path")
-            if not isinstance(path, str) or not path:
-                raise ValueError("path must be a non-empty local file path")
+            path = _absolute_file(request.get("path"), "scenario file")
             result = load_scenario(path)
         elif action == "import_trace":
-            path = request.get("path")
-            if not isinstance(path, str) or not path:
-                raise ValueError("path must be a non-empty local file path")
+            path = _absolute_file(request.get("path"), "trace file")
             include_metadata = request.get("include_tool_metadata", False)
             if type(include_metadata) is not bool:
                 raise ValueError("include_tool_metadata must be a boolean")
             result = load_otlp_json(path, include_tool_metadata=include_metadata)
         elif action == "audit_tool_usage":
-            path = request.get("path")
-            if not isinstance(path, str) or not path:
-                raise ValueError("path must be a non-empty local file path")
+            path = _absolute_file(request.get("path"), "trace file")
             trace = load_otlp_json(path, include_tool_metadata=True)
             allowed_tools = request.get("allowed_tools")
             result = evaluate_tool_usage_policy(trace, allowed_tools=allowed_tools)
@@ -121,8 +121,8 @@ def dispatch(request: Any) -> dict[str, Any]:
         elif action == "export_report":
             database = _existing_database(request.get("database_path"))
             output_path = request.get("output_path")
-            if not isinstance(output_path, str) or not output_path:
-                raise ValueError("output_path must be a non-empty local file path")
+            if not isinstance(output_path, str) or not output_path or not Path(output_path).is_absolute():
+                raise ValueError("output_path must be an absolute local file path")
             options = {
                 "limit": request.get("limit", 100),
                 "brand_name": request.get("brand_name", "Thorio Verity"),
