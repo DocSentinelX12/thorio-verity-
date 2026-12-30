@@ -57,6 +57,8 @@ def _safe_tool_metadata(span: dict[str, Any]) -> dict[str, str]:
         if not isinstance(attribute, dict):
             raise ValueError("span attribute must be an object")
         key = attribute.get("key")
+        if not isinstance(key, str):
+            raise ValueError("span attribute key must be a string")
         if key not in _SAFE_TOOL_METADATA_KEYS:
             continue
         if key in found:
