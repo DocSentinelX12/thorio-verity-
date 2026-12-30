@@ -45,6 +45,10 @@ _ACTION_FIELDS = {
     "export_suite_snapshot": {"id", "action", "snapshot", "output_path"},
     "load_suite_snapshot": {"id", "action", "path"},
     "compare_agent_versions": {"id", "action", "before", "after"},
+    "evaluate_response": {
+        "id", "action", "scenario", "response", "evidence_database_path",
+        "agent_id", "agent_name", "agent_version", "model",
+    },
     "run_agent_suite": {
         "id", "action", "scenarios", "agent_id", "agent_name", "agent_version", "credential_id",
         "base_url", "model", "api_key", "timeout_seconds",
@@ -193,6 +197,34 @@ def dispatch(request: Any) -> dict[str, Any]:
                 timeout_seconds=timeout,
             )
             result = client.discover()
+        elif action == "evaluate_response":
+            scenario = request.get("scenario")
+            validate_scenario(scenario)
+            response_text = request.get("response")
+            if not isinstance(response_text, str):
+                raise ValueError("response must be text")
+            try:
+                response_size = len(response_text.encode("utf-8"))
+            except UnicodeEncodeError as exc:
+                raise ValueError("response contains invalid Unicode") from exc
+            if response_size > 512 * 1024:
+                raise ValueError("captured response exceeds the 512 KiB size limit")
+            database = _existing_database(request.get("evidence_database_path"))
+            metadata = {"adapter_type": "captured-response"}
+            for field, target in (("agent_id", "agent_id"), ("agent_name", "name"),
+                                  ("agent_version", "version"), ("model", "model")):
+                value = request.get(field)
+                if value is not None:
+                    if not isinstance(value, str) or not value.strip() or len(value) > 256:
+                        raise ValueError(f"{field} must be bounded plain text")
+                    metadata[target] = value
+            safe_metadata = EvidenceStore._sanitize_agent_metadata(metadata)
+            result = execute_and_record(
+                scenario,
+                lambda _prompt: response_text,
+                EvidenceStore(database),
+                agent_metadata=safe_metadata,
+            )
         elif action == "run_agent_scenario":
             if request.get("user_confirmed") is not True:
                 raise PermissionError("each agent scenario run requires explicit user confirmation")
