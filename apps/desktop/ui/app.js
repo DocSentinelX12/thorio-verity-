@@ -111,8 +111,23 @@
     } catch (error) { showResult($("#mcp-result"), error.message, "error"); }
   });
 
+  function clearDiscoveredMcpState() {
+    discoveredMcpCommand = null;
+    discoveredMcpEnv = null;
+    discoveredMcpTools = [];
+    $("#mcp-tool-workspace").hidden = true;
+    $("#mcp-tool-select").replaceChildren(new Option("Choose a discovered tool", ""));
+    $("#mcp-tool-schema").textContent = "{}";
+    $("#mcp-arguments").value = "{}";
+    $("#mcp-confirm").checked = false;
+    $("#call-mcp-tool").disabled = true;
+  }
+  $("#mcp-command").addEventListener("input", clearDiscoveredMcpState);
+  $("#mcp-env").addEventListener("input", clearDiscoveredMcpState);
+
   $("#discover-mcp").addEventListener("click", async () => {
     const button = $("#discover-mcp");
+    clearDiscoveredMcpState();
     button.disabled = true;
     try {
       const command = parseJson($("#mcp-command").value, "Executable and arguments");

@@ -130,8 +130,10 @@ modern `2026-07-28` lifecycle and the legacy handshake lifecycle (through
    environment mapping (no inherited ambient environment), and bounded
    response size and timeout.
 3. The client probes with `server/discover`. A recognized modern
-   `UnsupportedProtocolVersionError` fails closed; other probe errors or a
-   timeout trigger a fresh process for the legacy `initialize` handshake.
+   unsupported-version error fails closed. Only a JSON-RPC method-not-found
+   response triggers a fresh process for the legacy `initialize` handshake.
+   Timeouts, closed pipes, malformed responses, and all other errors fail
+   closed without protocol downgrade.
 4. For modern servers, the client sends `tools/list` with per-request
    metadata. For legacy servers, it sends the required
    `notifications/initialized` notification and then `tools/list` using
@@ -184,8 +186,9 @@ a message:
 
 If a schema uses unsupported validation keywords, construction is blocked
 unless the caller separately sets `allow_incomplete_schema_validation=True`.
-Known argument failures cannot be overridden. The eventual UI must show the
-schema limitation and exact arguments before allowing this separate override.
+Known argument failures cannot be overridden. The current desktop UI does not
+expose the incomplete-schema override; it fails closed for unsupported schema
+constraints.
 
 The pure builders construct messages only. The local stdio transport now
 sends one `tools/call` request after discovery, schema validation, explicit
@@ -201,7 +204,7 @@ is never sufficient.
 ## MCP input-schema preflight
 
 A standard-library validator now checks a bounded subset of JSON Schema
-2020-12 before a future tool invocation. Supported checks include basic JSON
+2020-12 before a tool invocation. Supported checks include basic JSON
 types, required properties, declared properties, additional-property
 rejection, enums, constants, string lengths, numeric bounds, array lengths,
 and nested item schemas.
@@ -209,5 +212,7 @@ and nested item schemas.
 It does not claim full JSON Schema conformance. Constraints such as regular
 expression patterns, references, composition keywords, and schema-valued
 `additionalProperties` are reported as unsupported. In those cases the
-validator returns an indeterminate result instead of a pass. This validator
-does not invoke tools or change the transport's discovery-only behavior.
+validator returns an indeterminate result instead of a pass. The transport
+blocks execution when validation is indeterminate unless a separately
+authorized override is supplied. The desktop UI currently does not offer that
+override.

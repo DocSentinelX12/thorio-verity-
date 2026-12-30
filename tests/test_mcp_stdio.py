@@ -363,6 +363,24 @@ print(json.dumps({
         finally:
             client.close()
 
+    def test_discovery_does_not_downgrade_other_json_rpc_errors(self):
+        script = r"""
+import json
+import sys
+request = json.loads(sys.stdin.readline())
+print(json.dumps({
+    "jsonrpc": "2.0", "id": request["id"],
+    "error": {"code": -32602, "message": "Invalid params"}
+}), flush=True)
+"""
+        client = self.make_client(script)
+        try:
+            with self.assertRaises(ValueError):
+                client.discover()
+            self.assertFalse(client.is_running)
+        finally:
+            client.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -36,6 +36,11 @@ must be absolute local paths.
 - `call_mcp_tool`: execute one advertised MCP tool after explicit per-call
   confirmation, exact allowlisting, and bounded input-schema validation.
 
+The bridge action accepts `user_confirmed` and an explicit
+`allowed_tools` collection. The desktop UI supplies only the selected tool
+as the one-call allowlist. Unsupported input-schema constraints fail closed
+in the current UI.
+
 The bridge has no built-in payment, message-sending, data-deletion, or other
 product-specific action command. An MCP tool may itself cause real-world
 effects, so customers must inspect the server, tool schema, and exact
