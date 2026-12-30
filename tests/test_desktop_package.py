@@ -39,7 +39,7 @@ class DesktopPackageTests(unittest.TestCase):
         self.assertNotIn("devUrl", config["build"])
         self.assertTrue(config["app"]["withGlobalTauri"])
         self.assertFalse(config["app"]["windows"][0]["devtools"])
-        self.assertEqual(config["bundle"]["resources"], ["resources/"])
+        self.assertEqual(config["bundle"]["resources"], {"resources/": ""})
         self.assertTrue((ROOT / "apps" / "desktop" / "src-tauri" / "resources" / "README.md").is_file())
 
     def test_native_sidecar_build_script_uses_pinned_tool_and_os_executable(self):
