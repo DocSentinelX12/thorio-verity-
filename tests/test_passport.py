@@ -74,7 +74,7 @@ class PassportTests(unittest.TestCase):
         })
         passport = build_passport(record)
         passport["record"]["result"]["agent"]["api_key"] = "secret"
-        self.assertEqual(verify_passport(passport)["reason"], "malformed_result")
+        self.assertEqual(verify_passport(passport)["reason"], "malformed_agent_metadata")
 
 
 if __name__ == "__main__":
