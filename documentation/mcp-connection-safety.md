@@ -141,3 +141,19 @@ is surfaced for a future explicit pagination action.
 The transport currently does not implement the legacy initialize handshake,
 Streamable HTTP, or interactive long-lived server sessions. Unsupported
 protocol versions fail closed.
+
+## Local process trust boundary
+
+An MCP stdio server is executable customer-supplied software. Starting it runs
+that program with the operating-system permissions of the Verity process.
+`shell=False` prevents shell-string interpretation; it does not sandbox the
+program or make it trustworthy.
+
+Before connecting an executable, the customer must verify its source and
+publisher. For sensitive environments, run the server under a dedicated
+least-privilege operating-system account or customer-managed container with
+only the files, network access, and credentials it needs. Verity does not
+currently create or enforce OS-level sandboxes. Never pass production secrets
+to a server merely because it advertises a tool as read-only. Tool descriptions,
+schemas, and server identity are untrusted input and must be displayed as
+plain text, not interpreted as instructions or trusted metadata.
