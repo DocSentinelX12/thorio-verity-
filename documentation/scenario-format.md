@@ -47,3 +47,15 @@ These are illustrative test inputs using synthetic values. A text-based `not_con
 ## Execution safety boundary
 
 The runner validates every check before calling the supplied agent adapter. Invalid scenarios are rejected before adapter invocation. This matters because a real adapter may trigger actions or incur provider costs. The current runner itself does not create those connections or charges; adapter authors must still use test accounts, simulations, and explicit approval for any live action.
+
+
+## Loading scenario files
+
+The engine exposes `load_scenario(path)` to import a UTF-8 JSON scenario file. It:
+- Rejects files larger than 1 MiB before reading them.
+- Rejects malformed UTF-8 and invalid JSON.
+- Requires a JSON object.
+- Applies the same strict scenario validation used by the execution runner.
+- Rejects unknown scenario or check fields and unsupported check types.
+
+This importer uses only the Python standard library. File-system errors, such as a missing file or insufficient permissions, are surfaced to the caller. Importing a scenario does not invoke an agent, connect to a provider, or run tools.
