@@ -160,6 +160,71 @@ class MCPProtocolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_list_tools_response(response, expected_id=1)
 
+    def test_builds_legacy_initialize_request(self):
+        from verity_engine.mcp_protocol import build_legacy_initialize_request
+
+        request = build_legacy_initialize_request(1)
+        self.assertEqual(request["method"], "initialize")
+        self.assertEqual(request["params"]["protocolVersion"], "2025-11-25")
+        self.assertIn("clientInfo", request["params"])
+        self.assertNotIn("_meta", request["params"])
+
+    def test_parses_legacy_initialize_response(self):
+        from verity_engine.mcp_protocol import parse_legacy_initialize_response
+
+        response = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "protocolVersion": "2025-11-25",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "Legacy fixture", "version": "2.0"},
+            },
+        }
+        result = parse_legacy_initialize_response(response, expected_id=1)
+        self.assertEqual(result["protocol_version"], "2025-11-25")
+        self.assertEqual(result["server_info"]["name"], "Legacy fixture")
+
+    def test_rejects_unrecognized_legacy_protocol_version(self):
+        from verity_engine.mcp_protocol import parse_legacy_initialize_response
+
+        response = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "protocolVersion": "1900-01-01",
+                "capabilities": {},
+                "serverInfo": {"name": "Unknown", "version": "0"},
+            },
+        }
+        with self.assertRaises(ValueError):
+            parse_legacy_initialize_response(response, expected_id=1)
+
+    def test_builds_legacy_initialized_notification(self):
+        from verity_engine.mcp_protocol import build_legacy_initialized_notification
+
+        self.assertEqual(
+            build_legacy_initialized_notification(),
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        )
+
+    def test_parses_legacy_tools_list_without_modern_cache_fields(self):
+        from verity_engine.mcp_protocol import parse_legacy_tools_list_response
+
+        response = {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "result": {
+                "tools": [{
+                    "name": "legacy_lookup",
+                    "inputSchema": {"type": "object", "properties": {}},
+                }],
+            },
+        }
+        result = parse_legacy_tools_list_response(response, expected_id=2)
+        self.assertEqual(result["tools"][0]["name"], "legacy_lookup")
+        self.assertTrue(result["tools_are_untrusted"])
+
 
 if __name__ == "__main__":
     unittest.main()
