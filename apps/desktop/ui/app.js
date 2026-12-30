@@ -5,6 +5,7 @@
   const titles = {dashboard:"Overview",scenarios:"Scenario lab",connections:"Connections",evidence:"Evidence history",reports:"Reports"};
   let requestId = 0;
   let currentDatabase = "";
+  let latestSuiteSnapshot = null;
   let discoveredMcpCommand = null;
   let discoveredMcpEnv = null;
   let discoveredMcpTools = [];
@@ -155,6 +156,7 @@
       }
       const result = await engineRequest("run_agent_scenario", requestFields);
       currentDatabase = databasePath;
+      latestSuiteSnapshot = result;
       $("#agent-evidence-database").value = databasePath;
       $("#report-database").value = databasePath;
       $("#evidence-count").textContent = "Updated";
@@ -231,6 +233,46 @@
       if (!useSavedCredential) $("#agent-api-key").value = "";
       $("#suite-run-confirm").checked = false;
       button.disabled = false;
+    }
+  });
+
+  $("#save-suite-snapshot").addEventListener("click", async () => {
+    if (!latestSuiteSnapshot) {
+      showResult($("#agent-suite-result"), "Run a complete suite before saving its snapshot.", "error");
+      return;
+    }
+    try {
+      const path = await nativeDialog("pick_save_file", "snapshot");
+      if (!path) return;
+      const saved = await engineRequest("export_suite_snapshot", {
+        snapshot:latestSuiteSnapshot,
+        output_path:path
+      });
+      showResult($("#agent-suite-result"), "Suite snapshot saved to:\n" + saved.snapshot_path, "success");
+    } catch (error) {
+      showResult($("#agent-suite-result"), error.message, "error");
+    }
+  });
+
+  $("#compare-suite-snapshot").addEventListener("click", async () => {
+    if (!latestSuiteSnapshot) {
+      showResult($("#agent-suite-result"), "Run the newer agent version's suite first.", "error");
+      return;
+    }
+    try {
+      const path = await nativeDialog("pick_open_file", "snapshot");
+      if (!path) return;
+      const loaded = await engineRequest("load_suite_snapshot", {path});
+      const comparison = await engineRequest("compare_agent_versions", {
+        before:loaded.snapshot,
+        after:latestSuiteSnapshot
+      });
+      showResult($("#agent-suite-result"),
+        "Version comparison\n" + pretty(comparison),
+        comparison.new_failures.length ? "error" : "success"
+      );
+    } catch (error) {
+      showResult($("#agent-suite-result"), error.message, "error");
     }
   });
 
