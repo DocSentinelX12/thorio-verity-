@@ -129,6 +129,40 @@ print(json.dumps({
         self.assertEqual(response["result"]["protocol_era"], "modern")
         self.assertEqual(response["result"]["tools"], [])
 
+    def test_creates_new_local_evidence_database_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "new-workspace.sqlite3"
+            created = dispatch({
+                "id": 8,
+                "action": "create_evidence_store",
+                "database_path": str(database),
+            })
+            self.assertTrue(created["ok"])
+            self.assertTrue(database.is_file())
+            listed = dispatch({
+                "id": 9,
+                "action": "list_evidence",
+                "database_path": str(database),
+            })
+            self.assertTrue(listed["ok"])
+            self.assertEqual(listed["result"]["records"], [])
+            duplicate = dispatch({
+                "id": 10,
+                "action": "create_evidence_store",
+                "database_path": str(database),
+            })
+            self.assertFalse(duplicate["ok"])
+            self.assertEqual(duplicate["error"]["code"], "already_exists")
+
+    def test_new_evidence_database_requires_absolute_path(self):
+        response = dispatch({
+            "id": 11,
+            "action": "create_evidence_store",
+            "database_path": "relative.sqlite3",
+        })
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "invalid_request")
+
 
 if __name__ == "__main__":
     unittest.main()
