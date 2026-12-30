@@ -298,6 +298,6 @@ def write_store_html_report(
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     document = build_store_html_report(store, limit=limit, **options)
-    with destination.open("x", encoding="utf-8", newline="\\n") as handle:
+    with destination.open("x", encoding="utf-8", newline="\n") as handle:
         handle.write(document)
     return destination
