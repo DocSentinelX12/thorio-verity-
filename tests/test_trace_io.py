@@ -93,6 +93,46 @@ class TraceIoTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_otlp_json(self.write_json(directory, {"spans": []}))
 
+    def test_opt_in_import_retains_only_safe_tool_metadata(self):
+        payload = sample_trace()
+        payload["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["attributes"] = [
+            {"key": "gen_ai.tool.name", "value": {"stringValue": "read_status"}},
+            {"key": "gen_ai.operation.name", "value": {"stringValue": "execute_tool"}},
+            {"key": "api_key", "value": {"stringValue": "must-not-import"}},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            result = load_otlp_json(
+                self.write_json(directory, payload), include_tool_metadata=True
+            )
+        span = result["spans"][0]
+        self.assertEqual(span["tool_name"], "read_status")
+        self.assertEqual(span["operation_name"], "execute_tool")
+        self.assertNotIn("must-not-import", json.dumps(result))
+        self.assertNotIn("attributes", span)
+
+    def test_rejects_duplicate_opt_in_tool_metadata(self):
+        payload = sample_trace()
+        payload["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["attributes"] = [
+            {"key": "tool.name", "value": {"stringValue": "read_status"}},
+            {"key": "tool.name", "value": {"stringValue": "delete_record"}},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                load_otlp_json(
+                    self.write_json(directory, payload), include_tool_metadata=True
+                )
+
+    def test_rejects_invalid_opt_in_tool_name(self):
+        payload = sample_trace()
+        payload["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["attributes"] = [
+            {"key": "tool.name", "value": {"stringValue": "read status"}},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                load_otlp_json(
+                    self.write_json(directory, payload), include_tool_metadata=True
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
