@@ -55,6 +55,7 @@
       try {
         const result = await engineRequest("list_evidence", {database_path:currentDatabase,limit:1000});
         $("#evidence-count").textContent = String(result.records.length);
+      $("#report-database").value = path;
       } catch (_) { $("#evidence-count").textContent = "—"; }
     }
   }
@@ -119,7 +120,7 @@
     const body = document.createElement("tbody");
     records.forEach((record) => {
       const tr = document.createElement("tr");
-      const values = [record.scenario_id || "Unknown", record.passed === true ? "Passed" : record.passed === false ? "Failed" : "Unknown", record.created_at || record.timestamp || "—", record.evidence_hash || record.hash || "—"];
+      const values = [record.scenario_id || "Unknown", record.passed === true ? "Passed" : record.passed === false ? "Failed" : "Unknown", record.created_at || record.timestamp || "—", record.record_hash || "—"];
       values.forEach((value) => { const td=document.createElement("td"); td.textContent=String(value); tr.appendChild(td); });
       body.appendChild(tr);
     });
