@@ -34,6 +34,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Compile source and tests
         run: python -m compileall -q engine tests
+      - name: Validate desktop frontend syntax
+        run: node --check apps/desktop/ui/app.js
+      - name: Validate desktop configuration
+        run: python -m json.tool apps/desktop/src-tauri/tauri.conf.json
       - name: Run test suite
         env:
           PYTHONPATH: engine
