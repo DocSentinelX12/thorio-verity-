@@ -122,8 +122,10 @@
       $("#evidence-count").textContent = "Updated";
       const run = result.result;
       const checks = run.checks.map((check) => (check.passed ? "PASS" : "FAIL") + " · " + check.type + " · " + check.expected).join("\n");
+      const agentIdentity = run.agent ? [run.agent.name, run.agent.version, run.agent.model].filter(Boolean).join(" · ") : "OpenAI-compatible chat endpoint";
       showResult($("#agent-run-result"),
         "Outcome: " + (run.passed ? "PASSED" : "FAILED") +
+        "\nAgent: " + agentIdentity +
         "\nEvidence hash: " + result.evidence.record_hash +
         "\n\nChecks:\n" + checks +
         "\n\nAgent response (not stored):\n" + run.response,

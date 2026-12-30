@@ -136,6 +136,7 @@ class HTMLReportTests(unittest.TestCase):
             **SAMPLE_RECORD,
             "result": {
                 **SAMPLE_RECORD["result"],
+                "evidence_version": 2,
                 "agent": {
                     "name": "Support Agent",
                     "version": "release-4",

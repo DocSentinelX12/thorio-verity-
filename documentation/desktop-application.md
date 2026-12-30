@@ -26,7 +26,8 @@ outside the application by the developer.
   input-schema validation. This is direct tool testing, not an AI-agent
   conversation or a complete end-to-end agent test.
 - Each agent scenario run requires a selected local evidence database and
-  records sanitized outcomes. Raw prompt and response text are not stored.
+  records sanitized outcomes. Raw prompt and response text are not stored. The evidence record includes the
+adapter type, model, and optional user-reported agent name/version labels.
 - Native file pickers are implemented for scenarios, databases, executables,
   and report destinations.
 - The sidecar resource must be built separately for each target OS.
