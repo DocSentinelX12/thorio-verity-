@@ -23,3 +23,13 @@ An agent adapter may cause real-world side effects. Use a simulation or isolated
 ## Version comparisons
 
 Snapshots returned by this function can be passed to `compare_agent_versions(before, after)`. Compare only snapshots created from equivalent scenario definitions and comparable test conditions. The comparison reports outcome changes and scenario-set differences; it does not prove that the agent's declared version is authentic.
+
+## Desktop application
+
+The Scenario Lab includes a complete-suite runner. It accepts a JSON array of scenarios, validates the entire array before the first request, and sends one prompt per scenario to the configured OpenAI-compatible endpoint. A suite is limited to 50 scenarios. The desktop action requires a separate explicit confirmation for the whole suite.
+
+The agent ID, display name, version, adapter type, model label, individual run IDs, and evidence hashes are retained in the suite snapshot. Agent identity metadata is also stored with each sanitized evidence record. Prompts, raw responses, and API keys are not written to the evidence database.
+
+A saved operating-system credential or a temporary key can be used. The key is held in memory for the suite and each per-scenario adapter clears its own one-shot key buffer after its request. The bridge drops its reference after the suite finishes. This is best-effort memory handling, not a guarantee that every runtime copy is erased.
+
+Each scenario is a separate provider request and may incur provider charges. There are no automatic retries. If a request fails partway through, earlier evidence records remain saved and the suite is not reported as complete. Check Evidence History before retrying.
