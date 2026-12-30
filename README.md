@@ -37,7 +37,7 @@ Both editions are intended to share the same assurance engine. The Business edit
 
 ## Current status
 
-The repository contains the initial product specifications and the first working deterministic scenario-runner slice. The runner evaluates an explicitly supplied agent adapter response against case-insensitive text checks. It makes no network calls and requires no third-party packages. This is an early engine component, not a complete agent testing product.
+The repository contains the initial product specifications and a growing local assurance engine: deterministic scenario checks, sanitized SQLite evidence history, portable Evidence Passports, OTLP JSON trace import, agent profiles, regression comparison, repeatable suite execution, and an initial local MCP stdio discovery client. The engine currently relies on Python's standard library and does not require paid AI APIs. It is still an early development product, not a complete commercial release.
 
 ## MCP integration progress
 
