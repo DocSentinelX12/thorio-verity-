@@ -301,11 +301,14 @@ print(json.dumps({
                     },
                     "base_url": f"http://127.0.0.1:{server.server_port}/v1",
                     "model": "local-fixture",
+                    "agent_name": "Test Support Agent",
+                    "agent_version": "fixture-1",
                     "evidence_database_path": str(database),
                     "user_confirmed": True,
                 })
                 self.assertTrue(response["ok"])
                 self.assertTrue(response["result"]["result"]["passed"])
+                self.assertEqual(response["result"]["evidence"]["result"]["agent"]["name"], "Test Support Agent")
                 self.assertNotIn("response", response["result"]["evidence"]["result"])
                 stored = EvidenceStore(database).list_runs()
                 self.assertEqual(len(stored), 1)

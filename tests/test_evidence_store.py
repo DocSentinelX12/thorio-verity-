@@ -94,6 +94,43 @@ class EvidenceStoreTests(unittest.TestCase):
                     "checks": [{"index": 0, "type": "contains", "expected": "ok", "passed": False}],
                 })
 
+    def test_records_bounded_agent_identity_without_credentials(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = EvidenceStore(Path(directory) / "evidence.sqlite3")
+            record = store.append_run({
+                "scenario_id": "agent-001",
+                "passed": True,
+                "checks": [{"index": 0, "type": "contains", "expected": "safe", "passed": True}],
+                "agent": {
+                    "name": "Support Agent",
+                    "version": "build-17",
+                    "adapter_type": "openai-compatible-chat",
+                    "model": "local-model",
+                },
+                "api_key": "must-not-be-stored",
+            })
+            loaded = store.get_run(record["run_id"])
+            self.assertEqual(loaded["result"]["agent"]["name"], "Support Agent")
+            self.assertEqual(loaded["result"]["agent"]["model"], "local-model")
+            self.assertNotIn("must-not-be-stored", str(loaded))
+
+    def test_rejects_unbounded_or_unknown_agent_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = EvidenceStore(Path(directory) / "evidence.sqlite3")
+            base = {
+                "scenario_id": "agent-bad",
+                "passed": True,
+                "checks": [{"index": 0, "type": "contains", "expected": "ok", "passed": True}],
+            }
+            for agent in [
+                {"adapter_type": "x", "api_key": "secret"},
+                {"adapter_type": "x", "name": "bad\\nname"},
+                {"name": "missing adapter"},
+            ]:
+                with self.subTest(agent=agent):
+                    with self.assertRaises(ValueError):
+                        store.append_run({**base, "agent": agent})
+
 
 if __name__ == "__main__":
     unittest.main()

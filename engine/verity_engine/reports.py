@@ -56,6 +56,23 @@ def _validate_record(record: Any) -> dict[str, Any]:
     checks = result.get("checks")
     if not isinstance(checks, list) or not 1 <= len(checks) <= _MAX_CHECKS_PER_RUN:
         raise ValueError("evidence checks must contain between 1 and 100 items")
+    safe_agent = None
+    if "agent" in result:
+        agent = result["agent"]
+        allowed_agent_fields = {"name", "version", "adapter_type", "model"}
+        if not isinstance(agent, dict) or set(agent) - allowed_agent_fields:
+            raise ValueError("evidence agent metadata is malformed")
+        safe_agent = {}
+        for field, value in agent.items():
+            if (
+                field not in allowed_agent_fields
+                or not isinstance(value, str)
+                or not 1 <= len(value) <= 256
+                or any(ord(char) < 32 for char in value)
+            ):
+                raise ValueError("evidence agent metadata contains an invalid field")
+            safe_agent[field] = value
+
     safe_checks = []
     for index, check in enumerate(checks):
         if not isinstance(check, dict):
@@ -76,7 +93,7 @@ def _validate_record(record: Any) -> dict[str, Any]:
         })
     if passed != all(check["passed"] for check in safe_checks):
         raise ValueError("evidence overall status does not match its checks")
-    return {
+    safe_record = {
         "run_id": run_id,
         "scenario_id": scenario_id,
         "passed": passed,
@@ -85,6 +102,9 @@ def _validate_record(record: Any) -> dict[str, Any]:
         "record_hash": record_hash,
         "checks": safe_checks,
     }
+    if safe_agent is not None:
+        safe_record["agent"] = safe_agent
+    return safe_record
 
 
 def build_html_report(
@@ -172,6 +192,15 @@ def build_html_report(
             + "</strong></li>"
             for check in record["checks"]
         )
+        agent_meta = record.get("agent")
+        agent_line = ""
+        if agent_meta:
+            agent_label = " · ".join(
+                agent_meta[field]
+                for field in ("name", "version", "model", "adapter_type")
+                if agent_meta.get(field)
+            )
+            agent_line = '<p class="meta">Agent: ' + html.escape(agent_label, quote=True) + '</p>'
         cards.append(
             '<article class="run">'
             '<div class="run-heading"><div><p class="eyebrow">SCENARIO</p><h2>'
@@ -185,7 +214,9 @@ def build_html_report(
             + html.escape(record["run_id"], quote=True)
             + " · "
             + html.escape(record["created_at"], quote=True)
-            + '</p><ul class="checks">'
+            + '</p>'
+            + agent_line
+            + '<ul class="checks">'
             + check_rows
             + '</ul><details><summary>Evidence integrity</summary><p>Record hash: <code>'
             + record["record_hash"]

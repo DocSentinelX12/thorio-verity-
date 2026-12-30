@@ -131,6 +131,24 @@ class HTMLReportTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 write_store_html_report(path, store)
 
+    def test_includes_sanitized_agent_identity_in_report(self):
+        record = {
+            **SAMPLE_RECORD,
+            "result": {
+                **SAMPLE_RECORD["result"],
+                "agent": {
+                    "name": "Support Agent",
+                    "version": "release-4",
+                    "adapter_type": "openai-compatible-chat",
+                    "model": "local-model",
+                },
+            },
+        }
+        report = build_html_report([record])
+        self.assertIn("Support Agent", report)
+        self.assertIn("release-4", report)
+        self.assertIn("local-model", report)
+
 
 if __name__ == "__main__":
     unittest.main()

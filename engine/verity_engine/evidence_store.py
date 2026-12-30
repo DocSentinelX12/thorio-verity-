@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 _GENESIS_HASH = "0" * 64
-_EVIDENCE_VERSION = 1
+_EVIDENCE_VERSION = 2
 
 
 def _canonical_json(value: Any) -> str:
@@ -78,6 +78,30 @@ class EvidenceStore:
             )
 
     @staticmethod
+    def _sanitize_agent_metadata(agent: Any) -> dict[str, str]:
+        if not isinstance(agent, dict):
+            raise ValueError("agent metadata must be an object")
+        allowed = {"name", "version", "adapter_type", "model"}
+        if set(agent) - allowed:
+            raise ValueError("agent metadata contains unsupported fields")
+        safe: dict[str, str] = {}
+        for field in ("adapter_type", "name", "version", "model"):
+            value = agent.get(field)
+            if value is None and field != "adapter_type":
+                continue
+            if (
+                not isinstance(value, str)
+                or not value.strip()
+                or len(value) > 256
+                or any(ord(char) < 32 for char in value)
+            ):
+                raise ValueError(f"agent metadata {field} must be bounded plain text")
+            safe[field] = value.strip()
+        if "adapter_type" not in safe:
+            raise ValueError("agent metadata adapter_type is required")
+        return safe
+
+    @staticmethod
     def _sanitize_result(result: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(result, dict):
             raise ValueError("run result must be an object")
@@ -115,12 +139,15 @@ class EvidenceStore:
             })
         if passed != all(check["passed"] for check in safe_checks):
             raise ValueError("overall passed value must match all individual check results")
-        return {
+        safe_result = {
             "evidence_version": _EVIDENCE_VERSION,
             "scenario_id": scenario_id,
             "passed": passed,
             "checks": safe_checks,
         }
+        if "agent" in result:
+            safe_result["agent"] = EvidenceStore._sanitize_agent_metadata(result["agent"])
+        return safe_result
 
     def append_run(self, result: dict[str, Any]) -> dict[str, Any]:
         """Persist a sanitized run result and return its evidence record."""

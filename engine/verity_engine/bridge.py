@@ -43,6 +43,7 @@ _ACTION_FIELDS = {
     "run_agent_scenario": {
         "id", "action", "scenario", "base_url", "model", "api_key",
         "timeout_seconds", "evidence_database_path", "user_confirmed",
+        "agent_name", "agent_version",
     },
     "call_mcp_tool": {
         "id", "action", "command", "env", "cwd", "timeout_seconds",
@@ -188,6 +189,17 @@ def dispatch(request: Any) -> dict[str, Any]:
             scenario = request.get("scenario")
             validate_scenario(scenario)
             database = _existing_database(request.get("evidence_database_path"))
+            agent_metadata = {
+                "adapter_type": "openai-compatible-chat",
+                "model": request.get("model"),
+            }
+            for field in ("agent_name", "agent_version"):
+                value = request.get(field)
+                if value is not None:
+                    if not isinstance(value, str) or not value.strip() or len(value) > 256:
+                        raise ValueError(f"{field} must be plain text of at most 256 characters")
+                    agent_metadata["name" if field == "agent_name" else "version"] = value
+            safe_agent_metadata = EvidenceStore._sanitize_agent_metadata(agent_metadata)
             adapter = OpenAICompatibleAdapter(
                 base_url=request.get("base_url"),
                 model=request.get("model"),
@@ -198,6 +210,7 @@ def dispatch(request: Any) -> dict[str, Any]:
                 scenario,
                 adapter,
                 EvidenceStore(database),
+                agent_metadata=safe_agent_metadata,
             )
         elif action == "call_mcp_tool":
             client = StdioMCPClient(
