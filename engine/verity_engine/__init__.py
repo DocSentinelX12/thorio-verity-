@@ -7,8 +7,13 @@ from .execution import execute_and_record
 from .mcp_protocol import (
     MCP_PROTOCOL_VERSION,
     build_discover_request,
+    build_legacy_initialize_request,
+    build_legacy_initialized_notification,
+    build_legacy_list_tools_request,
     build_list_tools_request,
     parse_discover_response,
+    parse_legacy_initialize_response,
+    parse_legacy_tools_list_response,
     parse_list_tools_response,
 )
 from .mcp_stdio import StdioMCPClient
@@ -38,5 +43,10 @@ __all__ = [
     "build_list_tools_request",
     "parse_discover_response",
     "parse_list_tools_response",
+    "build_legacy_initialize_request",
+    "build_legacy_initialized_notification",
+    "build_legacy_list_tools_request",
+    "parse_legacy_initialize_response",
+    "parse_legacy_tools_list_response",
     "StdioMCPClient",
 ]
