@@ -17,6 +17,7 @@ from .mcp_protocol import (
     parse_legacy_initialize_response,
     parse_legacy_tools_list_response,
     parse_list_tools_response,
+    parse_tool_call_response,
 )
 from .mcp_schema import validate_tool_arguments
 from .mcp_stdio import StdioMCPClient
@@ -56,6 +57,7 @@ __all__ = [
     "build_legacy_tool_call_request",
     "parse_discover_response",
     "parse_list_tools_response",
+    "parse_tool_call_response",
     "build_legacy_initialize_request",
     "build_legacy_initialized_notification",
     "build_legacy_list_tools_request",
