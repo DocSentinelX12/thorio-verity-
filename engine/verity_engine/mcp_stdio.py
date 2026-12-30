@@ -16,7 +16,13 @@ import threading
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from .mcp_protocol import build_discover_request, parse_discover_response
+from .mcp_protocol import (
+    MCP_PROTOCOL_VERSION,
+    build_discover_request,
+    build_list_tools_request,
+    parse_discover_response,
+    parse_list_tools_response,
+)
 
 _DEFAULT_TIMEOUT_SECONDS = 10.0
 _DEFAULT_MAX_MESSAGE_BYTES = 1024 * 1024
@@ -129,45 +135,68 @@ class StdioMCPClient:
         try:
             message = self._messages.get(timeout=self._timeout_seconds)
         except queue.Empty as exc:
-            raise TimeoutError("MCP server did not respond before the discovery timeout") from exc
+            raise TimeoutError("MCP server did not respond before the request timeout") from exc
         if isinstance(message, BaseException):
             raise RuntimeError("could not read MCP server output") from message
         if not message:
-            raise RuntimeError("MCP server closed stdout without a discovery response")
+            raise RuntimeError("MCP server closed stdout without a response")
         if len(message) > self._max_message_bytes:
             raise ValueError("MCP server response exceeds the configured message-size limit")
-        if not message.endswith(b"\n"):
+        if not message.endswith(b"\\n"):
             raise ValueError("MCP stdio response must end with a newline")
         return message[:-1]
 
+    def _exchange(self, request: dict[str, Any]) -> dict[str, Any]:
+        process = self._process
+        if process is None or process.stdin is None:
+            raise RuntimeError("MCP server process did not expose stdin")
+        encoded = json.dumps(
+            request, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8") + b"\\n"
+        if len(encoded) > self._max_message_bytes:
+            raise ValueError("MCP request exceeds the configured message-size limit")
+        process.stdin.write(encoded)
+        process.stdin.flush()
+        raw_response = self._receive_line()
+        try:
+            response = json.loads(raw_response.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("MCP server returned invalid UTF-8 JSON") from exc
+        if not isinstance(response, dict):
+            raise ValueError("MCP server response must be a JSON object")
+        if "method" in response:
+            raise ValueError("MCP server sent an unsupported server-to-client request or notification")
+        return response
+
     def discover(self) -> dict[str, Any]:
-        """Start the configured process, exchange discovery, then always stop it."""
+        """Start the configured process, discover capabilities and list tool definitions only."""
         if self._closed:
             raise RuntimeError("MCP stdio client is closed")
         self._start()
         try:
-            process = self._process
-            if process is None or process.stdin is None:
-                raise RuntimeError("MCP server process did not expose stdin")
-            request = build_discover_request(_REQUEST_ID)
-            encoded = json.dumps(
-                request, ensure_ascii=False, separators=(",", ":"), allow_nan=False
-            ).encode("utf-8") + b"\n"
-            if len(encoded) > self._max_message_bytes:
-                raise ValueError("MCP discovery request exceeds the configured message-size limit")
-            process.stdin.write(encoded)
-            process.stdin.flush()
+            discovery_response = self._exchange(build_discover_request(_REQUEST_ID))
+            discovery = parse_discover_response(
+                discovery_response, expected_id=_REQUEST_ID
+            )
+            if MCP_PROTOCOL_VERSION not in discovery["supported_versions"]:
+                raise RuntimeError(
+                    "MCP server does not advertise the protocol version supported by this client"
+                )
 
-            raw_response = self._receive_line()
-            try:
-                response = json.loads(raw_response.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                raise ValueError("MCP server returned invalid UTF-8 JSON") from exc
-            if not isinstance(response, dict):
-                raise ValueError("MCP server response must be a JSON object")
-            if "method" in response:
-                raise ValueError("MCP server sent an unsupported server-to-client request or notification")
-            return parse_discover_response(response, expected_id=_REQUEST_ID)
+            tools: dict[str, Any] = {
+                "tools": [],
+                "next_cursor": None,
+                "ttl_ms": 0,
+                "cache_scope": "private",
+                "tools_are_untrusted": True,
+            }
+            if "tools" in discovery["capabilities"]:
+                list_id = "verity-tools-list-1"
+                tools_response = self._exchange(build_list_tools_request(list_id))
+                tools = parse_list_tools_response(
+                    tools_response, expected_id=list_id
+                )
+            return {**discovery, **tools}
         finally:
             self.close()
 
