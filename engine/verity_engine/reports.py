@@ -94,6 +94,7 @@ def build_html_report(
     accent_color: str = "#2457D6",
     thorio_attribution: bool = True,
     generated_at: str | None = None,
+    chain_verification: dict[str, Any] | None = None,
 ) -> str:
     """Render a standalone HTML report without external assets or raw responses."""
     if not isinstance(records, Sequence) or isinstance(records, (str, bytes)):
@@ -117,6 +118,37 @@ def build_html_report(
         "generated_at",
     )
     safe_records = [_validate_record(record) for record in records]
+    if chain_verification is None:
+        chain_status = (
+            '<p class="chain neutral">Evidence chain not verified by this report.</p>'
+        )
+    elif not isinstance(chain_verification, dict) or type(chain_verification.get("valid")) is not bool:
+        raise ValueError("chain_verification must contain a boolean valid field")
+    elif type(chain_verification.get("records_checked")) is not int or chain_verification["records_checked"] < 0:
+        raise ValueError("chain_verification records_checked is invalid")
+    elif chain_verification["valid"]:
+        last_hash = chain_verification.get("last_hash")
+        if not isinstance(last_hash, str) or not _SHA256.fullmatch(last_hash):
+            raise ValueError("verified chain must include a valid last_hash")
+        chain_status = (
+            '<p class="chain verified">Evidence chain verified across '
+            + str(chain_verification["records_checked"])
+            + ' stored record(s). This verifies local hash consistency, not authorship or timestamp.</p>'
+        )
+    else:
+        invalid_sequence = chain_verification.get("invalid_sequence")
+        reason = chain_verification.get("reason")
+        if type(invalid_sequence) is not int or invalid_sequence < 1:
+            raise ValueError("failed chain verification must include invalid_sequence")
+        if not isinstance(reason, str) or not 1 <= len(reason) <= 80:
+            raise ValueError("failed chain verification must include a bounded reason")
+        chain_status = (
+            '<p class="chain failed">Evidence chain verification FAILED at sequence '
+            + str(invalid_sequence)
+            + ': '
+            + html.escape(reason, quote=True)
+            + '.</p>'
+        )
     brand = html.escape(brand_name.strip(), quote=True)
     generated_text = html.escape(generated, quote=True)
     accent = html.escape(accent_color, quote=True)
@@ -188,14 +220,19 @@ def build_html_report(
         "justify-content:space-between;border-top:1px solid var(--line);padding:9px 0}"
         "details{margin-top:16px;color:var(--muted);font-size:12px}code{overflow-wrap:anywhere}"
         ".disclaimer{background:#fff;border-left:4px solid var(--accent);padding:16px;"
-        "margin:24px 0;color:var(--muted)}footer{border-top:1px solid var(--line);"
+        "margin:24px 0;color:var(--muted)}.chain{padding:12px 14px;border-radius:8px;"
+        "background:white;border:1px solid var(--line);font-weight:600}"
+        ".chain.verified{color:#147a45}.chain.failed{color:#b42318}"
+        ".chain.neutral{color:var(--muted)}footer{border-top:1px solid var(--line);"
         "padding-top:18px;color:var(--muted);font-size:12px}"
         "@media print{body{background:white}main{padding:0}.run{box-shadow:none}}"
         "</style></head><body><main><header><p class=\"eyebrow\">"
         + brand
         + "</p><h1>Agent Assurance Evidence Report</h1><p class=\"meta\">Generated "
         + generated_text
-        + "</p></header><p class=\"disclaimer\">This report records the outcomes "
+        + "</p></header>"
+        + chain_status
+        + '<p class="disclaimer">This report records the outcomes '
         "of the tests shown. It describes only the scenarios and conditions "
         "actually tested and does not guarantee that an AI agent is safe, secure, "
         "or free from defects. Hashes are displayed as recorded; use the local "
@@ -207,6 +244,25 @@ def build_html_report(
     if len(document.encode("utf-8")) > _MAX_REPORT_BYTES:
         raise ValueError("generated HTML report exceeds the 5 MiB size limit")
     return document
+
+
+
+def build_store_html_report(
+    store: Any,
+    *,
+    limit: int = 100,
+    **options: Any,
+) -> str:
+    """Build a report from an EvidenceStore and verify its complete stored hash chain."""
+    if not hasattr(store, "list_runs") or not hasattr(store, "verify_chain"):
+        raise ValueError("store must provide list_runs() and verify_chain()")
+    records = store.list_runs(limit)
+    verification = store.verify_chain()
+    return build_html_report(
+        records,
+        chain_verification=verification,
+        **options,
+    )
 
 
 def write_html_report(
