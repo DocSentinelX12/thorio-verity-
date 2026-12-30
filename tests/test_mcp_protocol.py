@@ -270,6 +270,90 @@ class MCPProtocolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_discover_response(response, expected_id=7)
 
+    def test_parses_modern_tool_call_result_and_sanitizes_non_text_blocks(self):
+        from verity_engine.mcp_protocol import parse_tool_call_response
+
+        response = {
+            "jsonrpc": "2.0",
+            "id": "call-1",
+            "result": {
+                "resultType": "complete",
+                "content": [
+                    {"type": "text", "text": "The operation completed."},
+                    {"type": "image", "data": "large-base64-payload"},
+                ],
+                "isError": False,
+                "structuredContent": {"ok": True, "count": 2},
+            },
+        }
+        result = parse_tool_call_response(response, expected_id="call-1")
+        self.assertFalse(result["is_error"])
+        self.assertEqual(result["content"], [
+            {"type": "text", "text": "The operation completed."},
+            {"type": "image"},
+        ])
+        self.assertEqual(result["structured_content"], {"ok": True, "count": 2})
+        self.assertNotIn("large-base64-payload", str(result))
+
+    def test_parses_legacy_tool_call_result_without_result_type(self):
+        from verity_engine.mcp_protocol import parse_tool_call_response
+
+        response = {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "result": {
+                "content": [{"type": "text", "text": "legacy result"}],
+            },
+        }
+        result = parse_tool_call_response(response, expected_id=4)
+        self.assertEqual(result["result_type"], "complete")
+        self.assertFalse(result["is_error"])
+
+    def test_preserves_tool_execution_error_as_result_not_protocol_failure(self):
+        from verity_engine.mcp_protocol import parse_tool_call_response
+
+        response = {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "result": {
+                "resultType": "complete",
+                "content": [{"type": "text", "text": "The requested action was denied."}],
+                "isError": True,
+            },
+        }
+        result = parse_tool_call_response(response, expected_id=4)
+        self.assertTrue(result["is_error"])
+        self.assertEqual(result["content"][0]["text"], "The requested action was denied.")
+
+    def test_rejects_malformed_or_unbounded_tool_call_results(self):
+        from verity_engine.mcp_protocol import parse_tool_call_response
+
+        malformed = [
+            {"jsonrpc": "2.0", "id": 4, "result": {"resultType": "input_required", "content": []}},
+            {"jsonrpc": "2.0", "id": 4, "result": {"resultType": "complete", "content": "not-list"}},
+            {"jsonrpc": "2.0", "id": 4, "result": {"resultType": "complete", "content": [{"type": "text", "text": 7}]}},
+            {"jsonrpc": "2.0", "id": 4, "result": {"resultType": "complete", "content": [], "isError": "false"}},
+            {"jsonrpc": "2.0", "id": 4, "result": {"resultType": "complete", "content": [{"type": "text", "text": "x" * 600000}]}},
+        ]
+        for response in malformed:
+            with self.subTest(response=response):
+                with self.assertRaises(ValueError):
+                    parse_tool_call_response(response, expected_id=4)
+
+    def test_rejects_tool_call_response_id_mismatch_and_protocol_error(self):
+        from verity_engine.mcp_protocol import parse_tool_call_response
+
+        with self.assertRaises(ValueError):
+            parse_tool_call_response(
+                {"jsonrpc": "2.0", "id": "other", "result": {"resultType": "complete", "content": []}},
+                expected_id="call-1",
+            )
+        with self.assertRaises(ValueError):
+            parse_tool_call_response(
+                {"jsonrpc": "2.0", "id": "call-1", "error": {"code": -32602, "message": "bad args"}},
+                expected_id="call-1",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

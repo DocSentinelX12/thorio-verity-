@@ -47,6 +47,49 @@ sys.stdout.flush()
 """
 
 
+SERVER_TOOL_CALL = r"""
+import json
+import sys
+discovery = json.loads(sys.stdin.readline())
+print(json.dumps({
+    "jsonrpc": "2.0", "id": discovery["id"],
+    "result": {
+        "resultType": "complete",
+        "supportedVersions": ["2026-07-28"],
+        "capabilities": {"tools": {}},
+        "ttlMs": 1000, "cacheScope": "private"
+    }
+}), flush=True)
+listing = json.loads(sys.stdin.readline())
+print(json.dumps({
+    "jsonrpc": "2.0", "id": listing["id"],
+    "result": {
+        "resultType": "complete",
+        "tools": [{
+            "name": "read_status",
+            "inputSchema": {
+                "type": "object",
+                "required": ["query"],
+                "properties": {"query": {"type": "string"}}
+            }
+        }],
+        "ttlMs": 1000, "cacheScope": "private"
+    }
+}), flush=True)
+call = json.loads(sys.stdin.readline())
+assert call["method"] == "tools/call"
+assert call["params"]["name"] == "read_status"
+print(json.dumps({
+    "jsonrpc": "2.0", "id": call["id"],
+    "result": {
+        "resultType": "complete",
+        "content": [{"type": "text", "text": "Status is healthy."}],
+        "isError": False
+    }
+}), flush=True)
+"""
+
+
 class StdioMCPClientTests(unittest.TestCase):
     def make_client(self, script, **kwargs):
         return StdioMCPClient(
@@ -187,6 +230,128 @@ print(json.dumps({
                 client.discover()
         finally:
             client.close()
+
+    def test_call_tool_requires_explicit_allowlist_and_confirmation(self):
+        client = self.make_client(SERVER_TOOL_CALL)
+        try:
+            with self.assertRaises(PermissionError):
+                client.call_tool(
+                    "read_status", {"query": "status"},
+                    allowlisted_tools={"read_status"},
+                    user_confirmed=False,
+                )
+        finally:
+            client.close()
+
+    def test_call_tool_executes_only_after_confirmation_and_schema_validation(self):
+        client = self.make_client(SERVER_TOOL_CALL)
+        try:
+            result = client.call_tool(
+                "read_status", {"query": "status"},
+                allowlisted_tools={"read_status"},
+                user_confirmed=True,
+            )
+            self.assertFalse(result["is_error"])
+            self.assertEqual(result["content"][0]["text"], "Status is healthy.")
+            self.assertFalse(client.is_running)
+        finally:
+            client.close()
+
+    def test_call_tool_rejects_unallowlisted_tool_and_invalid_arguments(self):
+        client = self.make_client(SERVER_TOOL_CALL)
+        try:
+            with self.assertRaises(PermissionError):
+                client.call_tool(
+                    "read_status", {"query": "status"},
+                    allowlisted_tools=set(),
+                    user_confirmed=True,
+                )
+        finally:
+            client.close()
+
+        client = self.make_client(SERVER_TOOL_CALL)
+        try:
+            with self.assertRaises(ValueError):
+                client.call_tool(
+                    "read_status", {"query": 42},
+                    allowlisted_tools={"read_status"},
+                    user_confirmed=True,
+                )
+        finally:
+            client.close()
+
+    def test_call_tool_uses_legacy_handshake_when_discovery_method_is_unknown(self):
+        script = r"""
+import json
+import sys
+first = json.loads(sys.stdin.readline())
+print(json.dumps({
+    "jsonrpc": "2.0", "id": first["id"],
+    "error": {"code": -32601, "message": "Method not found"}
+}), flush=True)
+sys.exit(0)
+"""
+        legacy = r"""
+import json
+import sys
+init = json.loads(sys.stdin.readline())
+assert init["method"] == "initialize"
+print(json.dumps({
+    "jsonrpc": "2.0", "id": init["id"],
+    "result": {
+        "protocolVersion": "2025-11-25",
+        "capabilities": {"tools": {}},
+        "serverInfo": {"name": "Legacy fixture", "version": "1.0"}
+    }
+}), flush=True)
+notification = json.loads(sys.stdin.readline())
+assert notification["method"] == "notifications/initialized"
+listing = json.loads(sys.stdin.readline())
+print(json.dumps({
+    "jsonrpc": "2.0", "id": listing["id"],
+    "result": {"tools": [{
+        "name": "legacy_read",
+        "inputSchema": {"type": "object", "properties": {}}
+    }]}
+}), flush=True)
+call = json.loads(sys.stdin.readline())
+assert call["method"] == "tools/call"
+assert "_meta" not in call["params"]
+print(json.dumps({
+    "jsonrpc": "2.0", "id": call["id"],
+    "result": {"content": [{"type": "text", "text": "legacy ok"}]}
+}), flush=True)
+"""
+        # The first process advertises that the modern method is unknown.
+        # The legacy process is launched as a fresh sibling by the client.
+        import tempfile
+        import os
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            launcher = Path(directory) / "legacy-launcher.py"
+            launcher.write_text(
+                "import json,sys,subprocess\n"
+                "first=json.loads(sys.stdin.readline())\n"
+                "if first['method']=='server/discover':\n"
+                " print(json.dumps({'jsonrpc':'2.0','id':first['id'],'error':{'code':-32601,'message':'Method not found'}}),flush=True)\n"
+                "else:\n"
+                + "exec(" + repr(legacy) + ")\n",
+                encoding="utf-8",
+            )
+            client = StdioMCPClient(
+                command=[sys.executable, "-u", str(launcher)],
+                env={},
+            )
+            try:
+                result = client.call_tool(
+                    "legacy_read", {},
+                    allowlisted_tools={"legacy_read"},
+                    user_confirmed=True,
+                )
+                self.assertEqual(result["content"][0]["text"], "legacy ok")
+            finally:
+                client.close()
 
 
 if __name__ == "__main__":
