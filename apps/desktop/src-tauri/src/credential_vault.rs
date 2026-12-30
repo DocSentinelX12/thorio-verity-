@@ -80,7 +80,7 @@ mod tests {
         assert!(validate_secret("sk-test-12345").is_ok());
         assert!(validate_secret("").is_err());
         assert!(validate_secret("contains space").is_err());
-        assert!(validate_secret("line\\nbreak").is_err());
+        assert!(validate_secret("line\nbreak").is_err());
         let long_secret = "x".repeat(8193);
         assert!(validate_secret(&long_secret).is_err());
     }
