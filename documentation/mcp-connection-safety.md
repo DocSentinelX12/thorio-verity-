@@ -118,7 +118,7 @@ prove that the server will behave safely during execution.
   been reviewed.
 
 
-## Implemented local stdio discovery
+## Implemented local stdio discovery and one-shot tool execution
 
 The current code includes a one-shot `StdioMCPClient` that supports the
 modern `2026-07-28` lifecycle and the legacy handshake lifecycle (through
