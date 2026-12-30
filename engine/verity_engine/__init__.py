@@ -30,6 +30,7 @@ from .reports import (
 from .runner import run_scenario, validate_scenario
 from .scenario_io import load_scenario
 from .suite import run_agent_suite
+from .tool_audit import evaluate_tool_usage_policy
 from .trace_io import load_otlp_json
 
 __all__ = [
@@ -44,6 +45,7 @@ __all__ = [
     "verify_passport",
     "write_passport",
     "load_otlp_json",
+    "evaluate_tool_usage_policy",
     "AgentProfile",
     "compare_agent_versions",
     "run_agent_suite",
