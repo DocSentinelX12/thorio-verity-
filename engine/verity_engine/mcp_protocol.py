@@ -8,6 +8,7 @@ tools. Transport code must be a separate, explicitly invoked layer.
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Any
 
 MCP_PROTOCOL_VERSION = "2026-07-28"
@@ -16,6 +17,16 @@ CLIENT_VERSION = "0.1.0"
 _VERSION_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _MAX_VERSIONS = 32
 _MAX_CAPABILITIES_BYTES = 64 * 1024
+
+
+def _is_protocol_version(value: Any) -> bool:
+    if not isinstance(value, str) or not _VERSION_PATTERN.fullmatch(value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
 
 
 def build_discover_request(request_id: str | int) -> dict[str, Any]:
@@ -87,7 +98,7 @@ def parse_discover_response(
         not isinstance(versions, list)
         or not versions
         or len(versions) > _MAX_VERSIONS
-        or any(not isinstance(v, str) or not _VERSION_PATTERN.fullmatch(v) for v in versions)
+        or any(not _is_protocol_version(v) for v in versions)
         or len(set(versions)) != len(versions)
     ):
         raise ValueError("MCP supportedVersions must be a unique list of valid date versions")
@@ -101,7 +112,7 @@ def parse_discover_response(
         capability_bytes = json.dumps(
             capabilities, ensure_ascii=False, separators=(",", ":"), allow_nan=False
         ).encode("utf-8")
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, RecursionError) as exc:
         raise ValueError("MCP capabilities must contain JSON-compatible values") from exc
     if len(capability_bytes) > _MAX_CAPABILITIES_BYTES:
         raise ValueError("MCP capabilities exceed the maximum supported size")
@@ -220,7 +231,7 @@ def parse_list_tools_response(
             schema_bytes = json.dumps(
                 schema, ensure_ascii=False, separators=(",", ":"), allow_nan=False
             ).encode("utf-8")
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, RecursionError) as exc:
             raise ValueError(f"MCP tool {name!r} inputSchema is not valid JSON data") from exc
         if len(schema_bytes) > _MAX_TOOL_SCHEMA_BYTES:
             raise ValueError(f"MCP tool {name!r} inputSchema exceeds the size limit")
