@@ -81,7 +81,13 @@
             <div><label class="field-label" for="agent-version">Agent version (optional)</label><input id="agent-version" type="text" placeholder="Your version label, if known"></div>
           </div>
           <label class="field-label" for="agent-api-key">API key (optional for local models)</label>
-          <input id="agent-api-key" type="password" autocomplete="off" placeholder="Customer-provided key, kept in memory only">
+          <input id="agent-api-key" type="password" autocomplete="off" placeholder="Temporary key or key to save securely">
+          <div class="grid-two">
+            <div><label class="field-label" for="agent-credential-id">Secure credential label</label><input id="agent-credential-id" type="text" value="default-agent" placeholder="e.g. support-agent"></div>
+            <div class="button-group credential-buttons"><button class="subtle-button" id="save-agent-key">Save securely</button><button class="subtle-button" id="delete-agent-key">Delete saved key</button></div>
+          </div>
+          <label class="check-row"><input type="checkbox" id="agent-use-saved-key"> Use the saved operating-system credential for this run.</label>
+          <p class="muted small">Saved keys use Windows Credential Manager, macOS Keychain, or Linux Secret Service. If the OS credential store is unavailable, saving fails. No plaintext file fallback is used.</p>
           <label class="field-label" for="agent-evidence-database">Local evidence database</label>
           <div class="inline-form"><input id="agent-evidence-database" type="text" placeholder="Choose an existing local evidence database"><button class="subtle-button" id="browse-agent-database">Browse</button></div>
           <label class="check-row"><input type="checkbox" id="agent-run-confirm"> I approve sending this scenario to this endpoint for one run. I understand remote provider usage may be billable.</label>

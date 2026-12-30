@@ -15,6 +15,7 @@ and archived with the release.
 | serde | Cargo range 1.x | MIT or Apache-2.0 | Rust serialization |
 | serde_json | Cargo range 1.x | MIT or Apache-2.0 | JSON IPC |
 | PyInstaller | 6.22.3 | GPLv2 with a special exception | Package the Python engine as a customer-local executable |
+| keyring | 4.2.0 | MIT or Apache-2.0 | Store API credentials in the OS-native secure credential store |
 | Python standard library | Python 3.10+ build interpreter | Python Software Foundation License | Local engine runtime |
 
 The PyInstaller license exception permits bundling a PyInstaller-built
@@ -23,7 +24,10 @@ PyInstaller's GPL terms. Modifications to PyInstaller itself remain subject to
 its license. Include the required license notices with the distributed build.
 
 The frontend is static HTML, CSS, and JavaScript and currently has no npm
-runtime dependencies.
+runtime dependencies. The keyring crate's default v1 feature uses macOS
+Keychain, Windows Credential Manager, and Linux Secret Service. Linux systems
+without an available Secret Service cannot save credentials; the application
+fails closed and provides no plaintext fallback.
 
 ## Required release checks
 

@@ -93,6 +93,37 @@
       if (path) $("#agent-evidence-database").value = path;
     } catch (error) { showResult($("#agent-run-result"), error.message, "error"); }
   });
+  $("#save-agent-key").addEventListener("click", async () => {
+    const id = $("#agent-credential-id").value.trim();
+    const secret = $("#agent-api-key").value;
+    if (!id || !secret) {
+      showResult($("#agent-run-result"), "Enter a credential label and API key before saving.", "error");
+      return;
+    }
+    try {
+      await window.__TAURI__.core.invoke("save_agent_credential", {id, secret});
+      $("#agent-api-key").value = "";
+      $("#agent-use-saved-key").checked = true;
+      showResult($("#agent-run-result"), "Credential saved to the operating-system secure store. It was not written to an application file.", "success");
+    } catch (error) {
+      showResult($("#agent-run-result"), error.message || "The operating-system credential store is unavailable. No plaintext fallback was used.", "error");
+    }
+  });
+  $("#delete-agent-key").addEventListener("click", async () => {
+    const id = $("#agent-credential-id").value.trim();
+    if (!id) {
+      showResult($("#agent-run-result"), "Enter the credential label to delete.", "error");
+      return;
+    }
+    try {
+      await window.__TAURI__.core.invoke("delete_agent_credential", {id});
+      $("#agent-use-saved-key").checked = false;
+      showResult($("#agent-run-result"), "Saved credential deleted from the operating-system secure store.", "success");
+    } catch (error) {
+      showResult($("#agent-run-result"), error.message || "The saved credential could not be deleted.", "error");
+    }
+  });
+
   $("#run-agent-scenario").addEventListener("click", async () => {
     const button = $("#run-agent-scenario");
     if (!$("#agent-run-confirm").checked) {
@@ -107,16 +138,21 @@
     button.disabled = true;
     try {
       const scenario = parseJson($("#scenario-json").value, "Scenario");
-      const result = await engineRequest("run_agent_scenario", {
+      const requestFields = {
         scenario,
         base_url:$("#agent-base-url").value.trim(),
         model:$("#agent-model").value.trim(),
         agent_name:$("#agent-name").value.trim() || null,
         agent_version:$("#agent-version").value.trim() || null,
-        api_key:$("#agent-api-key").value || null,
         evidence_database_path:databasePath,
         user_confirmed:true
-      });
+      };
+      if ($("#agent-use-saved-key").checked) {
+        requestFields.credential_id = $("#agent-credential-id").value.trim();
+      } else {
+        requestFields.api_key = $("#agent-api-key").value || null;
+      }
+      const result = await engineRequest("run_agent_scenario", requestFields);
       currentDatabase = databasePath;
       $("#agent-evidence-database").value = databasePath;
       $("#report-database").value = databasePath;
