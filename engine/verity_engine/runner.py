@@ -38,7 +38,7 @@ def validate_scenario(scenario: dict[str, Any]) -> dict[str, Any]:
     return scenario
 
 
-def run_scenario(scenario: dict[str, Any], agent: Callable[[str], str]) -> dict[str, Any]:
+def run_scenario(\n    scenario: dict[str, Any], agent: Callable[[str], str] | AgentAdapter\n) -> dict[str, Any]:
     """Validate and run one deterministic scenario through an explicit adapter."""
     validate_scenario(scenario)
     scenario_id = scenario["id"]
