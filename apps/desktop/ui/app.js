@@ -179,6 +179,61 @@
     }
   });
 
+  $("#run-agent-suite").addEventListener("click", async () => {
+    const button = $("#run-agent-suite");
+    if (!$("#suite-run-confirm").checked) {
+      showResult($("#agent-suite-result"), "Confirm the complete suite before sending any scenarios.", "error");
+      return;
+    }
+    const databasePath = $("#agent-evidence-database").value.trim() || currentDatabase;
+    if (!databasePath) {
+      showResult($("#agent-suite-result"), "Create or select a local evidence database first.", "error");
+      return;
+    }
+    const useSavedCredential = $("#agent-use-saved-key").checked;
+    button.disabled = true;
+    showResult($("#agent-suite-result"), "Validating suite and preparing the run...");
+    try {
+      const scenarios = parseJson($("#suite-json").value, "Scenario suite");
+      if (!Array.isArray(scenarios) || scenarios.length === 0) {
+        throw new Error("Scenario suite must be a non-empty JSON array.");
+      }
+      const fields = {
+        scenarios,
+        agent_id:$("#suite-agent-id").value.trim(),
+        agent_name:$("#agent-name").value.trim(),
+        agent_version:$("#agent-version").value.trim(),
+        base_url:$("#agent-base-url").value.trim(),
+        model:$("#agent-model").value.trim(),
+        evidence_database_path:databasePath,
+        user_confirmed:true
+      };
+      if (useSavedCredential) fields.credential_id = $("#agent-credential-id").value.trim();
+      else fields.api_key = $("#agent-api-key").value || null;
+      const result = await engineRequest("run_agent_suite", fields);
+      currentDatabase = databasePath;
+      $("#agent-evidence-database").value = databasePath;
+      $("#report-database").value = databasePath;
+      $("#database-path").value = databasePath;
+      const rows = result.results.map((item) =>
+        (item.passed ? "PASS" : "FAIL") + " · " + item.scenario_id + " · " + item.run_id
+      ).join("\n");
+      showResult($("#agent-suite-result"),
+        "Suite complete\nAgent: " + result.display_name + " (" + result.agent_id + ")\nVersion: " + result.version +
+        "\nPassed: " + result.passed_count + " · Failed: " + result.failed_count +
+        "\n\n" + rows,
+        result.failed_count === 0 ? "success" : "error"
+      );
+      refreshDashboard();
+    } catch (error) {
+      showResult($("#agent-suite-result"), error.message + "\n\nIf a request failed midway, earlier scenario evidence remains saved. Check evidence history before retrying.", "error");
+    } finally {
+      if (!useSavedCredential) $("#agent-api-key").value = "";
+      $("#suite-run-confirm").checked = false;
+      button.disabled = false;
+    }
+  });
+
   $("#validate-scenario").addEventListener("click", async () => {
     const button = $("#validate-scenario");
     button.disabled = true;
