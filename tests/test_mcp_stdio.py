@@ -26,6 +26,24 @@ response = {
 }
 sys.stdout.write(json.dumps(response) + "\n")
 sys.stdout.flush()
+tools_request = json.loads(sys.stdin.readline())
+assert tools_request["method"] == "tools/list"
+tools_response = {
+    "jsonrpc": "2.0",
+    "id": tools_request["id"],
+    "result": {
+        "resultType": "complete",
+        "tools": [{
+            "name": "read_status",
+            "description": "Read a status value",
+            "inputSchema": {"type": "object", "properties": {}}
+        }],
+        "ttlMs": 30000,
+        "cacheScope": "private"
+    }
+}
+sys.stdout.write(json.dumps(tools_response) + "\n")
+sys.stdout.flush()
 """
 
 
