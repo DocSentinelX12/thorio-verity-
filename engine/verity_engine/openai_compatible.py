@@ -67,7 +67,7 @@ class OpenAICompatibleAdapter:
         if api_key is not None and (
             not isinstance(api_key, str)
             or len(api_key) > 8192
-            or any(char in api_key for char in ("\r", "\n", "\x00"))
+            or any(ord(char) < 33 or ord(char) > 126 for char in api_key)
         ):
             raise ValueError("api_key must be a bounded string without control-line characters")
         if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)):

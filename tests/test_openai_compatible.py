@@ -140,6 +140,25 @@ class OpenAICompatibleAdapterTests(unittest.TestCase):
             adapter.run("hello")
         self.assertEqual(len(_FixtureHandler.requests), 1)
 
+    def test_ignores_ambient_proxy_environment(self):
+        import os
+        from unittest.mock import patch
+
+        adapter = OpenAICompatibleAdapter(base_url=self.base_url, model="local-model")
+        with patch.dict(os.environ, {
+            "HTTP_PROXY": "http://127.0.0.1:1",
+            "http_proxy": "http://127.0.0.1:1",
+        }):
+            self.assertEqual(adapter.run("hello"), "The request is handled safely.")
+
+    def test_rejects_control_characters_in_api_key(self):
+        with self.assertRaises(ValueError):
+            OpenAICompatibleAdapter(
+                base_url=self.base_url,
+                model="m",
+                api_key="bad\\nkey",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
