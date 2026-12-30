@@ -28,6 +28,12 @@ def build_passport(record: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("evidence record is missing required fields")
     if not isinstance(result, dict):
         raise ValueError("evidence result must be an object")
+    if set(result) != {"evidence_version", "scenario_id", "passed", "checks"}:
+        raise ValueError("evidence result contains unsupported or potentially sensitive fields")
+    if type(result.get("evidence_version")) is not int or result["evidence_version"] != 1:
+        raise ValueError("unsupported evidence result version")
+    if not isinstance(result.get("checks"), list) or not result["checks"]:
+        raise ValueError("evidence result checks must be a non-empty list")
     result_json = _canonical_json(result)
     payload = {
         "run_id": record["run_id"],
@@ -74,14 +80,18 @@ def verify_passport(passport: dict[str, Any]) -> dict[str, Any]:
     """Verify the internal SHA-256 integrity of an exported passport."""
     if not isinstance(passport, dict) or passport.get("format") != _FORMAT:
         return {"valid": False, "reason": "unsupported_format"}
-    if passport.get("format_version") != _FORMAT_VERSION:
+    if type(passport.get("format_version")) is not int or passport.get("format_version") != _FORMAT_VERSION:
         return {"valid": False, "reason": "unsupported_version"}
     record = passport.get("record")
     integrity = passport.get("integrity")
     if not isinstance(record, dict) or not isinstance(integrity, dict):
         return {"valid": False, "reason": "malformed_passport"}
     result = record.get("result")
-    if not isinstance(result, dict):
+    if not isinstance(result, dict) or set(result) != {"evidence_version", "scenario_id", "passed", "checks"}:
+        return {"valid": False, "reason": "malformed_result"}
+    if type(result.get("evidence_version")) is not int or result["evidence_version"] != 1:
+        return {"valid": False, "reason": "unsupported_result_version"}
+    if not isinstance(result.get("checks"), list) or not result["checks"]:
         return {"valid": False, "reason": "malformed_result"}
     if (
         result.get("scenario_id") != record.get("scenario_id")
