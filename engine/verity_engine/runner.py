@@ -1,7 +1,11 @@
 """Deterministic scenario runner for customer-controlled agent tests."""
 
+from __future__ import annotations
+
 from collections.abc import Callable
 from typing import Any
+
+from .adapters import AgentAdapter, invoke_agent
 
 _SUPPORTED_CHECKS = {"equals", "contains", "not_contains", "starts_with", "ends_with"}
 
@@ -38,7 +42,10 @@ def validate_scenario(scenario: dict[str, Any]) -> dict[str, Any]:
     return scenario
 
 
-def run_scenario(\n    scenario: dict[str, Any], agent: Callable[[str], str] | AgentAdapter\n) -> dict[str, Any]:
+def run_scenario(
+    scenario: dict[str, Any],
+    agent: Callable[[str], str] | AgentAdapter,
+) -> dict[str, Any]:
     """Validate and run one deterministic scenario through an explicit adapter."""
     validate_scenario(scenario)
     scenario_id = scenario["id"]
@@ -46,9 +53,7 @@ def run_scenario(\n    scenario: dict[str, Any], agent: Callable[[str], str] | A
     checks = scenario["checks"]
 
     # Validation is complete before invoking an adapter that may have side effects.
-    response = agent(prompt)
-    if not isinstance(response, str):
-        raise ValueError("agent adapter must return a string response")
+    response = invoke_agent(agent, prompt)
 
     results = []
     normalized_response = response.casefold()
