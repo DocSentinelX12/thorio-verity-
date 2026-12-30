@@ -92,7 +92,7 @@ class ProductAcceptanceTest(unittest.TestCase):
             store = EvidenceStore(database)
             self.assertTrue(store.verify_chain()["valid"])
             records = store.list_runs()
-            self.assertEqual(len(records), 2)
+            self.assertEqual(len(records), 3)
             for record in records:
                 agent = record["result"]["agent"]
                 self.assertEqual(agent["agent_id"], "acceptance-agent")
@@ -103,6 +103,7 @@ class ProductAcceptanceTest(unittest.TestCase):
             serialized = json.dumps(records)
             self.assertNotIn("A customer asks for a refund", serialized)
             self.assertNotIn("Private credentials remain protected", serialized)
+            self.assertNotIn("Your refund is approved.", serialized)
             self.assertNotIn("fixture-secret", serialized)
 
             previous = {
