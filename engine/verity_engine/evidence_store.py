@@ -5,6 +5,8 @@ It records only the scenario identifier, outcome, and deterministic check result
 """
 
 import hashlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 import json
 import sqlite3
 import uuid
@@ -40,10 +42,19 @@ class EvidenceStore:
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        """Yield a configured connection and always close its file handle."""
         connection = sqlite3.connect(self.database_path, timeout=10)
         connection.row_factory = sqlite3.Row
-        return connection
+        try:
+            yield connection
+            connection.commit()
+        except BaseException:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
 
     def _initialize(self) -> None:
         with self._connect() as connection:
