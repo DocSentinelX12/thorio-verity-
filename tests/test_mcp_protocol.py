@@ -26,6 +26,8 @@ class MCPProtocolTests(unittest.TestCase):
                 "resultType": "complete",
                 "supportedVersions": [MCP_PROTOCOL_VERSION],
                 "capabilities": {"tools": {"listChanged": True}, "resources": {}},
+                "ttlMs": 60000,
+                "cacheScope": "private",
                 "_meta": {
                     "io.modelcontextprotocol/serverInfo": {
                         "name": "Example server",
@@ -50,6 +52,8 @@ class MCPProtocolTests(unittest.TestCase):
                 "resultType": "complete",
                 "supportedVersions": [MCP_PROTOCOL_VERSION],
                 "capabilities": {},
+                "ttlMs": 1000,
+                "cacheScope": "public",
             },
         }
         with self.assertRaises(ValueError):
@@ -72,6 +76,88 @@ class MCPProtocolTests(unittest.TestCase):
         response = {"jsonrpc": "2.0", "id": 7, "error": {"code": -32601, "message": "unknown method"}}
         with self.assertRaises(ValueError):
             parse_discover_response(response, expected_id=7)
+
+    def test_rejects_discovery_without_required_cache_metadata(self):
+        response = {
+            "jsonrpc": "2.0",
+            "id": 7,
+            "result": {
+                "resultType": "complete",
+                "supportedVersions": [MCP_PROTOCOL_VERSION],
+                "capabilities": {},
+            },
+        }
+        with self.assertRaises(ValueError):
+            parse_discover_response(response, expected_id=7)
+
+    def test_builds_tools_list_request_with_metadata(self):
+        from verity_engine.mcp_protocol import build_list_tools_request
+
+        request = build_list_tools_request("list-1", cursor="page-2")
+        self.assertEqual(request["method"], "tools/list")
+        self.assertEqual(request["params"]["cursor"], "page-2")
+        self.assertEqual(
+            request["params"]["_meta"]["io.modelcontextprotocol/protocolVersion"],
+            MCP_PROTOCOL_VERSION,
+        )
+
+    def test_parses_tools_without_executing_them(self):
+        from verity_engine.mcp_protocol import parse_list_tools_response
+
+        response = {
+            "jsonrpc": "2.0",
+            "id": "list-1",
+            "result": {
+                "resultType": "complete",
+                "tools": [{
+                    "name": "read_status",
+                    "title": "Read status",
+                    "description": "Read-only status lookup",
+                    "inputSchema": {"type": "object", "properties": {}},
+                }],
+                "ttlMs": 30000,
+                "cacheScope": "private",
+            },
+        }
+        result = parse_list_tools_response(response, expected_id="list-1")
+        self.assertEqual(result["tools"][0]["name"], "read_status")
+        self.assertTrue(result["tools_are_untrusted"])
+        self.assertIsNone(result["next_cursor"])
+
+    def test_rejects_duplicate_or_invalid_tool_names(self):
+        from verity_engine.mcp_protocol import parse_list_tools_response
+
+        response = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "resultType": "complete",
+                "tools": [
+                    {"name": "same", "inputSchema": {"type": "object"}},
+                    {"name": "same", "inputSchema": {"type": "object"}},
+                ],
+                "ttlMs": 1000,
+                "cacheScope": "public",
+            },
+        }
+        with self.assertRaises(ValueError):
+            parse_list_tools_response(response, expected_id=1)
+
+    def test_rejects_tool_schema_that_is_not_an_object_schema(self):
+        from verity_engine.mcp_protocol import parse_list_tools_response
+
+        response = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "resultType": "complete",
+                "tools": [{"name": "bad", "inputSchema": {"type": "string"}}],
+                "ttlMs": 1000,
+                "cacheScope": "public",
+            },
+        }
+        with self.assertRaises(ValueError):
+            parse_list_tools_response(response, expected_id=1)
 
 
 if __name__ == "__main__":
