@@ -200,12 +200,18 @@ def dispatch(request: Any) -> dict[str, Any]:
                         raise ValueError(f"{field} must be plain text of at most 256 characters")
                     agent_metadata["name" if field == "agent_name" else "version"] = value
             safe_agent_metadata = EvidenceStore._sanitize_agent_metadata(agent_metadata)
-            adapter = OpenAICompatibleAdapter(
-                base_url=request.get("base_url"),
-                model=request.get("model"),
-                api_key=request.get("api_key"),
-                timeout_seconds=request.get("timeout_seconds", 45.0),
-            )
+            api_key = request.get("api_key")
+            try:
+                adapter = OpenAICompatibleAdapter(
+                    base_url=request.get("base_url"),
+                    model=request.get("model"),
+                    api_key=api_key,
+                    timeout_seconds=request.get("timeout_seconds", 45.0),
+                )
+            finally:
+                if "api_key" in request:
+                    request["api_key"] = None
+                del api_key
             result = execute_and_record(
                 scenario,
                 adapter,
