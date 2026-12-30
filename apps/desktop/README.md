@@ -14,6 +14,7 @@ scenario, database, executable, and report files.
 - Create a new local SQLite evidence workspace without overwriting an existing file.
 - Scenario JSON validation and one-shot testing through a customer-controlled
   OpenAI-compatible endpoint, with deterministic checks and local evidence.
+- Optional local model endpoints that do not require an API key.
 - MCP stdio discovery and individually confirmed single-tool execution.
 - Local SQLite evidence listing and hash-chain verification.
 - Offline HTML evidence report export.

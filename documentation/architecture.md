@@ -21,7 +21,15 @@ observed names with a workspace allowlist. Missing trace metadata produces an
 indeterminate result, not a pass.
 
 ### Adapters
-Adapters isolate external agent interfaces from the core engine. An adapter must declare:
+Adapters isolate external agent interfaces from the core engine. The initial
+customer-controlled OpenAI-compatible adapter sends one prompt and receives
+one text response. It uses the Python standard library, requires HTTPS for
+remote endpoints, permits plain HTTP only on loopback, blocks redirects and
+ambient proxy inheritance, applies size/time limits, and never retries. API
+keys are kept in process memory only. This is a single-turn test adapter, not
+a complete multi-turn agent runtime or tool-cycle orchestrator.
+
+An adapter must declare:
 - Supported protocol and version
 - Required permissions
 - Required credentials, if any
