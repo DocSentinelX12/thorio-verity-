@@ -10,7 +10,7 @@ authorization, evidence history, and offline report screens.
 The frontend communicates with the Rust host through allowlisted IPC commands
 for local engine requests and native file dialogs. Rust starts one fixed engine
 executable for each engine request, sends one bounded JSON-lines request,
-closes stdin, reads a bounded response, enforces a 15-second process limit,
+closes stdin, reads a bounded response, enforces a per-action process limit with a short shutdown grace period,
 and exits. The
 frontend cannot supply an executable path or shell command. The optional
 `THORIO_VERITY_ENGINE` override is for developer builds only and must be set

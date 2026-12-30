@@ -81,6 +81,8 @@ class DesktopPackageTests(unittest.TestCase):
         self.assertIn("fn pick_save_file", rust)
         self.assertIn("pick_open_file", rust)
         self.assertIn("pick_save_file", rust)
+        self.assertIn('"run_agent_scenario" => 45.0', rust)
+        self.assertIn('Duration::from_secs_f64(requested)', rust)
         self.assertIn('id="browse-scenario"', html)
         self.assertIn('id="browse-database"', html)
         self.assertIn('id="browse-scenario"', html)

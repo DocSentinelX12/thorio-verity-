@@ -9,7 +9,23 @@ use tauri::{path::BaseDirectory, AppHandle, Manager};
 
 const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 const MAX_RESPONSE_BYTES: usize = 5 * 1024 * 1024;
-const ENGINE_TIMEOUT: Duration = Duration::from_secs(15);
+const ENGINE_GRACE_PERIOD: Duration = Duration::from_secs(5);
+
+fn request_timeout(request: &Value) -> Duration {
+    let action = request.get("action").and_then(Value::as_str).unwrap_or("");
+    let default_seconds = match action {
+        "run_agent_scenario" => 45.0,
+        "discover_mcp" | "call_mcp_tool" => 10.0,
+        _ => 15.0,
+    };
+    let requested = request
+        .get("timeout_seconds")
+        .and_then(Value::as_f64)
+        .filter(|value| value.is_finite())
+        .unwrap_or(default_seconds)
+        .clamp(0.05, 120.0);
+    Duration::from_secs_f64(requested) + ENGINE_GRACE_PERIOD
+}
 
 #[tauri::command]
 fn pick_open_file(kind: String) -> Result<Option<String>, String> {
@@ -118,7 +134,8 @@ fn engine_request(app: AppHandle, request: Value) -> Result<Value, String> {
     }
     drop(stdin);
 
-    let deadline = Instant::now() + ENGINE_TIMEOUT;
+    let engine_timeout = request_timeout(&request);
+    let deadline = Instant::now() + engine_timeout;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
@@ -127,7 +144,10 @@ fn engine_request(app: AppHandle, request: Value) -> Result<Value, String> {
                 let _ = child.kill();
                 let _ = child.wait();
                 let _ = reader.join();
-                return Err("The local engine did not respond within 15 seconds.".to_string());
+                return Err(format!(
+                    "The local engine did not respond within {:.0} seconds.",
+                    engine_timeout.as_secs_f64()
+                ));
             }
             Err(_) => {
                 let _ = child.kill();

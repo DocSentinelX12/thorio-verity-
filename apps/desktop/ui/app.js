@@ -133,7 +133,7 @@
       );
       refreshDashboard();
     } catch (error) {
-      showResult($("#agent-run-result"), error.message + "\n\nIf the request timed out, check the provider or agent before retrying. The request may already have completed.", "error");
+      showResult($("#agent-run-result"), error.message + "\n\nIf the request or evidence save failed, check the provider and local database before retrying. The request may already have completed.", "error");
     } finally {
       $("#agent-run-confirm").checked = false;
       button.disabled = false;
