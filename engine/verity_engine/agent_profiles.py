@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import re
 from typing import Any
 
-_ALLOWED_ADAPTERS = {"callable", "mcp", "otlp_json"}
+_ALLOWED_ADAPTERS = {"callable", "mcp", "otlp_json", "openai-compatible-chat"}
 _AGENT_ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
 
 
