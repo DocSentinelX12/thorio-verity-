@@ -39,3 +39,7 @@ Each scenario is a separate provider request and may incur provider charges. The
 The desktop app can save a completed suite snapshot as a new JSON file, load a previous snapshot, and compare the two versions. Snapshot files are limited to 1 MiB and are created without overwriting an existing file. The comparison requires the same stable agent ID and reports new failures, improvements, unchanged outcomes, and scenario-set changes.
 
 Keep snapshots with the release or deployment records they describe. A snapshot is a portable summary, not a digital signature or independent proof that the declared agent version was actually running.
+
+## Offline captured-response evaluation
+
+The desktop Scenario Lab can evaluate a response copied from an existing agent run. It applies the selected scenario's deterministic checks locally and records sanitized evidence without contacting a model provider. This is useful for reviewing captured outputs and avoiding additional API usage. It does not reproduce the agent's execution, prove the response came from the declared agent, or test tools that were not exercised.
