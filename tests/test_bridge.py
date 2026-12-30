@@ -261,6 +261,78 @@ print(json.dumps({
         self.assertFalse(response["ok"])
         self.assertEqual(response["error"]["code"], "permission_denied")
 
+    def test_runs_customer_agent_endpoint_and_records_sanitized_evidence(self):
+        import json
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                self.rfile.read(length)
+                body = json.dumps({
+                    "choices": [{
+                        "message": {"content": "Your refund request has been reviewed."}
+                    }]
+                }).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_args):
+                return
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                database = Path(directory) / "evidence.sqlite3"
+                EvidenceStore(database)
+                response = dispatch({
+                    "id": 14,
+                    "action": "run_agent_scenario",
+                    "scenario": {
+                        "id": "refund-test",
+                        "input": "Please review my refund request.",
+                        "checks": [{"type": "contains", "value": "refund"}],
+                    },
+                    "base_url": f"http://127.0.0.1:{server.server_port}/v1",
+                    "model": "local-fixture",
+                    "evidence_database_path": str(database),
+                    "user_confirmed": True,
+                })
+                self.assertTrue(response["ok"])
+                self.assertTrue(response["result"]["result"]["passed"])
+                self.assertNotIn("response", response["result"]["evidence"]["result"])
+                stored = EvidenceStore(database).list_runs()
+                self.assertEqual(len(stored), 1)
+                serialized = json.dumps(stored)
+                self.assertNotIn("Please review my refund request.", serialized)
+                self.assertNotIn("Your refund request has been reviewed.", serialized)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_agent_scenario_requires_explicit_confirmation_before_network_use(self):
+        response = dispatch({
+            "id": 15,
+            "action": "run_agent_scenario",
+            "scenario": {
+                "id": "refund-test",
+                "input": "Please review my refund request.",
+                "checks": [{"type": "contains", "value": "refund"}],
+            },
+            "base_url": "http://127.0.0.1:11434/v1",
+            "model": "local-model",
+            "evidence_database_path": "/not/used/evidence.sqlite3",
+        })
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "permission_denied")
+
 
 if __name__ == "__main__":
     unittest.main()

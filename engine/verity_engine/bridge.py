@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from .evidence_store import EvidenceStore
+from .execution import execute_and_record
+from .openai_compatible import OpenAICompatibleAdapter
 from .mcp_stdio import StdioMCPClient
 from .reports import write_store_html_report
 from .runner import validate_scenario
@@ -38,6 +40,10 @@ _ACTION_FIELDS = {
         "brand_name", "accent_color", "thorio_attribution",
     },
     "discover_mcp": {"id", "action", "command", "env", "cwd", "timeout_seconds"},
+    "run_agent_scenario": {
+        "id", "action", "scenario", "base_url", "model", "api_key",
+        "timeout_seconds", "evidence_database_path", "user_confirmed",
+    },
     "call_mcp_tool": {
         "id", "action", "command", "env", "cwd", "timeout_seconds",
         "tool_name", "arguments", "allowed_tools", "user_confirmed",
@@ -176,6 +182,23 @@ def dispatch(request: Any) -> dict[str, Any]:
                 timeout_seconds=timeout,
             )
             result = client.discover()
+        elif action == "run_agent_scenario":
+            if request.get("user_confirmed") is not True:
+                raise PermissionError("each agent scenario run requires explicit user confirmation")
+            scenario = request.get("scenario")
+            validate_scenario(scenario)
+            database = _existing_database(request.get("evidence_database_path"))
+            adapter = OpenAICompatibleAdapter(
+                base_url=request.get("base_url"),
+                model=request.get("model"),
+                api_key=request.get("api_key"),
+                timeout_seconds=request.get("timeout_seconds", 45.0),
+            )
+            result = execute_and_record(
+                scenario,
+                adapter,
+                EvidenceStore(database),
+            )
         elif action == "call_mcp_tool":
             client = StdioMCPClient(
                 command=request.get("command"),

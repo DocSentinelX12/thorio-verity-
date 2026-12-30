@@ -3,13 +3,14 @@
 from collections.abc import Callable
 from typing import Any
 
+from .adapters import AgentAdapter
 from .evidence_store import EvidenceStore
 from .runner import run_scenario
 
 
 def execute_and_record(
     scenario: dict[str, Any],
-    agent: Callable[[str], str],
+    agent: Callable[[str], str] | AgentAdapter,
     evidence_store: EvidenceStore,
 ) -> dict[str, Any]:
     """Run through an explicit adapter, then persist sanitized evidence.

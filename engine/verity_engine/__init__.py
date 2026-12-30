@@ -20,6 +20,7 @@ from .mcp_protocol import (
     parse_tool_call_response,
 )
 from .mcp_schema import validate_tool_arguments
+from .openai_compatible import OpenAICompatibleAdapter
 from .mcp_stdio import StdioMCPClient
 from .passport import build_passport, verify_passport, write_passport
 from .reports import (
@@ -65,6 +66,7 @@ __all__ = [
     "parse_legacy_tools_list_response",
     "StdioMCPClient",
     "validate_tool_arguments",
+    "OpenAICompatibleAdapter",
     "build_html_report",
     "build_store_html_report",
     "write_html_report",
