@@ -92,8 +92,8 @@
         <div class="page-intro"><div><div class="eyebrow">TAMPER-EVIDENT HISTORY</div><h2>Evidence history</h2><p>Inspect records saved in your local SQLite evidence database.</p></div><span class="status-tag">LOCAL DATABASE</span></div>
         <div class="panel">
           <label class="field-label" for="database-path">Absolute path to evidence database</label>
-          <div class="inline-form"><input id="database-path" type="text" placeholder="Select or enter your evidence.sqlite3 path"><button class="primary-button" id="load-evidence">Load evidence</button></div>
-          <div class="editor-footer"><span class="muted small">The database must already exist on this device.</span><button class="subtle-button" id="verify-evidence">Verify integrity</button></div>
+          <div class="inline-form"><input id="database-path" type="text" placeholder="Absolute path for your evidence.sqlite3 file"><button class="primary-button" id="create-database">Create workspace</button><button class="subtle-button" id="load-evidence">Load evidence</button></div>
+          <div class="editor-footer"><span class="muted small">Create a new local database or load an existing one.</span><button class="subtle-button" id="verify-evidence">Verify integrity</button></div>
           <div id="evidence-result" class="result-box" role="status" aria-live="polite">Choose a local evidence database to begin.</div>
           <div id="evidence-table" class="table-wrap"></div>
         </div>
