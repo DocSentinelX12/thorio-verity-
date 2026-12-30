@@ -126,6 +126,68 @@ sys.stdout.flush()
         client.close()
         self.assertFalse(client.is_running)
 
+    def test_falls_back_to_legacy_handshake_on_unknown_discovery_method(self):
+        script = r"""
+import json
+import sys
+first = json.loads(sys.stdin.readline())
+if first["method"] == "server/discover":
+    print(json.dumps({
+        "jsonrpc": "2.0", "id": first["id"],
+        "error": {"code": -32601, "message": "Method not found"}
+    }), flush=True)
+    sys.exit(0)
+assert first["method"] == "initialize"
+print(json.dumps({
+    "jsonrpc": "2.0", "id": first["id"],
+    "result": {
+        "protocolVersion": "2025-11-25",
+        "capabilities": {"tools": {}},
+        "serverInfo": {"name": "LegacyFixture", "version": "1.0"}
+    }
+}), flush=True)
+initialized = json.loads(sys.stdin.readline())
+assert initialized["method"] == "notifications/initialized"
+tools_request = json.loads(sys.stdin.readline())
+assert tools_request["method"] == "tools/list"
+print(json.dumps({
+    "jsonrpc": "2.0", "id": tools_request["id"],
+    "result": {"tools": [{
+        "name": "legacy_read",
+        "inputSchema": {"type": "object", "properties": {}}
+    }]}
+}), flush=True)
+"""
+        client = self.make_client(script)
+        try:
+            result = client.discover()
+            self.assertEqual(result["protocol_era"], "legacy")
+            self.assertEqual(result["protocol_version"], "2025-11-25")
+            self.assertEqual(result["tools"][0]["name"], "legacy_read")
+        finally:
+            client.close()
+
+    def test_does_not_downgrade_recognized_modern_version_error(self):
+        script = r"""
+import json
+import sys
+request = json.loads(sys.stdin.readline())
+print(json.dumps({
+    "jsonrpc": "2.0", "id": request["id"],
+    "error": {
+        "code": -32022,
+        "message": "Unsupported protocol version",
+        "data": {"supported": ["2025-11-25"], "requested": "2026-07-28"}
+    }
+}), flush=True)
+"""
+        client = self.make_client(script)
+        try:
+            with self.assertRaises(ValueError):
+                client.discover()
+        finally:
+            client.close()
+
 
 if __name__ == "__main__":
     unittest.main()
