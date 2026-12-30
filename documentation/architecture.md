@@ -86,3 +86,10 @@ The initial evidence store uses Python's standard-library SQLite support. It sto
 By default it does not persist scenario input or raw agent responses. This reduces accidental retention of sensitive customer content, but check expectations and scenario identifiers may themselves contain sensitive information; customers should avoid secrets and personal data in them.
 
 The hash chain detects modification of retained rows and broken links. It is not a digital signature, external timestamp, trusted certification, or protection against replacement of the entire database or deletion of the final record. Stronger provenance requires exporting and retaining evidence outside the same database under customer-controlled controls.
+
+
+## 8. Portable Evidence Passport (initial implementation)
+
+The engine can build, write, and verify a versioned JSON Evidence Passport from a stored evidence record. Export uses exclusive file creation and refuses to overwrite an existing destination. The exported artifact includes the sanitized outcome, check details, preceding-record hash, and a SHA-256 integrity value.
+
+The verifier detects changes to the fields covered by the hash. This is an integrity check, not a digital signature or proof of identity, authorship, execution environment, or timestamp. A customer can preserve exported passports in a separately controlled archive for stronger retention. The initial implementation exports JSON; a formatted PDF report and cryptographic signing are not yet implemented.
