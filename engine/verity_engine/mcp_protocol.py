@@ -61,7 +61,13 @@ def parse_discover_response(
         raise ValueError("MCP response must be an object")
     if response.get("jsonrpc") != "2.0":
         raise ValueError("MCP response must use JSON-RPC 2.0")
-    if not _valid_request_id(expected_id) or response.get("id") != expected_id:
+    response_id = response.get("id")
+    if (
+        not _valid_request_id(expected_id)
+        or not _valid_request_id(response_id)
+        or type(response_id) is not type(expected_id)
+        or response_id != expected_id
+    ):
         raise ValueError("MCP response id does not match the discovery request")
     if "error" in response:
         error = response["error"]
@@ -104,7 +110,7 @@ def parse_discover_response(
     cache_scope = result.get("cacheScope")
     if type(ttl_ms) is not int or ttl_ms < 0:
         raise ValueError("MCP discovery ttlMs must be a non-negative integer")
-    if cache_scope not in {"public", "private"}:
+    if not isinstance(cache_scope, str) or cache_scope not in {"public", "private"}:
         raise ValueError("MCP discovery cacheScope must be public or private")
 
     metadata = result.get("_meta", {})
@@ -166,7 +172,14 @@ def parse_list_tools_response(
     """Validate a tools/list page and return bounded tool definitions as untrusted data."""
     if not isinstance(response, dict):
         raise ValueError("MCP tools/list response must be an object")
-    if response.get("jsonrpc") != "2.0" or response.get("id") != expected_id:
+    response_id = response.get("id")
+    if (
+        response.get("jsonrpc") != "2.0"
+        or not _valid_request_id(expected_id)
+        or not _valid_request_id(response_id)
+        or type(response_id) is not type(expected_id)
+        or response_id != expected_id
+    ):
         raise ValueError("MCP tools/list response envelope is invalid")
     if "error" in response:
         error = response["error"]
@@ -182,7 +195,7 @@ def parse_list_tools_response(
     cache_scope = result.get("cacheScope")
     if type(ttl_ms) is not int or ttl_ms < 0:
         raise ValueError("MCP tools/list ttlMs must be a non-negative integer")
-    if cache_scope not in {"public", "private"}:
+    if not isinstance(cache_scope, str) or cache_scope not in {"public", "private"}:
         raise ValueError("MCP tools/list cacheScope must be public or private")
     tools = result.get("tools")
     if not isinstance(tools, list) or len(tools) > _MAX_TOOLS:
@@ -302,7 +315,13 @@ def parse_legacy_initialize_response(
     """Validate the legacy initialize response and extract its negotiated version."""
     if not isinstance(response, dict) or response.get("jsonrpc") != "2.0":
         raise ValueError("legacy MCP initialize response must be a JSON-RPC 2.0 object")
-    if response.get("id") != expected_id:
+    response_id = response.get("id")
+    if (
+        not _valid_request_id(expected_id)
+        or not _valid_request_id(response_id)
+        or type(response_id) is not type(expected_id)
+        or response_id != expected_id
+    ):
         raise ValueError("legacy MCP initialize response id does not match")
     if "error" in response:
         error = response["error"]
@@ -349,7 +368,13 @@ def parse_legacy_tools_list_response(
     """Validate legacy tools/list data using the shared bounded tool parser."""
     if not isinstance(response, dict) or response.get("jsonrpc") != "2.0":
         raise ValueError("legacy MCP tools/list response must be a JSON-RPC 2.0 object")
-    if response.get("id") != expected_id:
+    response_id = response.get("id")
+    if (
+        not _valid_request_id(expected_id)
+        or not _valid_request_id(response_id)
+        or type(response_id) is not type(expected_id)
+        or response_id != expected_id
+    ):
         raise ValueError("legacy MCP tools/list response id does not match")
     if "error" in response:
         error = response["error"]
@@ -403,11 +428,37 @@ def _authorize_tool_call_request(
     if not isinstance(arguments, dict):
         raise ValueError("tool-call arguments must be an object")
     import json
+    def check_json_value(value: Any, *, depth: int = 0, budget: list[int] | None = None) -> None:
+        if budget is None:
+            budget = [0]
+        budget[0] += 1
+        if depth > 32 or budget[0] > 10000:
+            raise ValueError("tool-call arguments exceed structural limits")
+        if value is None or isinstance(value, (str, bool, int)):
+            return
+        if isinstance(value, float):
+            import math
+            if not math.isfinite(value):
+                raise ValueError("tool-call arguments must not contain non-finite numbers")
+            return
+        if isinstance(value, list):
+            for item in value:
+                check_json_value(item, depth=depth + 1, budget=budget)
+            return
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if not isinstance(key, str):
+                    raise ValueError("tool-call argument object keys must be strings")
+                check_json_value(item, depth=depth + 1, budget=budget)
+            return
+        raise ValueError("tool-call arguments must contain JSON-compatible values")
+
+    check_json_value(arguments)
     try:
         encoded_arguments = json.dumps(
             arguments, ensure_ascii=False, separators=(",", ":"), allow_nan=False
         ).encode("utf-8")
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, RecursionError) as exc:
         raise ValueError("tool-call arguments must contain JSON-compatible values") from exc
     if len(encoded_arguments) > _MAX_TOOL_ARGUMENT_BYTES:
         raise ValueError("tool-call arguments exceed the 64 KiB size limit")
