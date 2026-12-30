@@ -153,15 +153,49 @@ sys.stdout.flush()
         finally:
             client.close()
 
-    def test_times_out_and_stops_server(self):
-        script = "import sys, time; sys.stdin.readline(); time.sleep(10)"
-        client = self.make_client(script, timeout_seconds=0.1)
-        try:
-            with self.assertRaises(TimeoutError):
-                client.discover()
-            self.assertFalse(client.is_running)
-        finally:
-            client.close()
+    def test_times_out_and_stops_server_without_legacy_downgrade(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / "launch-count.txt"
+            script = (
+                "import sys,time; "
+                + f"open({str(marker)!r}, 'a', encoding='utf-8').write('started\\n'); "
+                + "sys.stdin.readline(); time.sleep(10)"
+            )
+            client = self.make_client(script, timeout_seconds=0.1)
+            try:
+                with self.assertRaises(TimeoutError):
+                    client.discover()
+                self.assertFalse(client.is_running)
+            finally:
+                client.close()
+            self.assertEqual(marker.read_text(encoding="utf-8").splitlines(), ["started"])
+
+    def test_tool_call_timeout_does_not_start_a_legacy_fallback_process(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / "launch-count.txt"
+            script = (
+                "import sys,time; "
+                + f"open({str(marker)!r}, 'a', encoding='utf-8').write('started\\n'); "
+                + "sys.stdin.readline(); time.sleep(10)"
+            )
+            client = self.make_client(script, timeout_seconds=0.1)
+            try:
+                with self.assertRaises(TimeoutError):
+                    client.call_tool(
+                        "read_status", {"query": "status"},
+                        allowlisted_tools={"read_status"},
+                        user_confirmed=True,
+                    )
+                self.assertFalse(client.is_running)
+            finally:
+                client.close()
+            self.assertEqual(marker.read_text(encoding="utf-8").splitlines(), ["started"])
 
     def test_close_is_safe_to_call_more_than_once(self):
         client = self.make_client(SERVER_OK)

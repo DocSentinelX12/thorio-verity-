@@ -237,18 +237,9 @@ class StdioMCPClient:
             raise RuntimeError("MCP stdio client is closed")
         self._start()
         try:
-            try:
-                discovery_response = self._exchange(
-                    build_discover_request(_REQUEST_ID)
-                )
-            except TimeoutError:
-                self.close()
-                return self._new_sibling_client()._discover_legacy()
-            except RuntimeError as exc:
-                if str(exc) != "MCP server closed stdout without a response":
-                    raise
-                self.close()
-                return self._new_sibling_client()._discover_legacy()
+            discovery_response = self._exchange(
+                build_discover_request(_REQUEST_ID)
+            )
 
             if "error" in discovery_response:
                 error = discovery_response["error"]
@@ -258,8 +249,10 @@ class StdioMCPClient:
                     raise ValueError(
                         "MCP server is modern but does not support this client's protocol version"
                     )
-                self.close()
-                return self._new_sibling_client()._discover_legacy()
+                if error["code"] == -32601:
+                    self.close()
+                    return self._new_sibling_client()._discover_legacy()
+                raise ValueError(f"MCP discovery failed with JSON-RPC code {error['code']}")
 
             discovery = parse_discover_response(
                 discovery_response, expected_id=_REQUEST_ID
@@ -405,21 +398,9 @@ class StdioMCPClient:
             raise RuntimeError("MCP stdio client is closed")
         self._start()
         try:
-            try:
-                discovery_response = self._exchange(
-                    build_discover_request(_REQUEST_ID)
-                )
-            except RuntimeError as exc:
-                if str(exc) != "MCP server closed stdout without a response":
-                    raise
-                self.close()
-                return self._new_sibling_client()._call_tool_legacy_session(
-                    tool_name,
-                    arguments,
-                    allowlisted_tools=allowlisted_tools,
-                    user_confirmed=user_confirmed,
-                    allow_incomplete_schema_validation=allow_incomplete_schema_validation,
-                )
+            discovery_response = self._exchange(
+                build_discover_request(_REQUEST_ID)
+            )
 
             if "error" in discovery_response:
                 error = discovery_response["error"]
