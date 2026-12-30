@@ -48,7 +48,7 @@ produce separate native sidecars for Windows, macOS, and Linux. The desktop
 screens currently support scenario validation, MCP discovery-only, evidence
 listing/verification, and offline HTML report export. Live agent execution,
 native file pickers, credential storage, and verified installers remain under
-development. See [desktop application status](documentation/desktop-application.md).
+development. See [desktop application status](documentation/desktop-application.md). Native installer builds are available through a manually triggered GitHub Actions workflow.
 
 ## MCP integration progress
 
