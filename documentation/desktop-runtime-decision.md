@@ -56,6 +56,9 @@ already enforces bounded JSON messages and a fixed allowlist of local actions.
 ## Commercial and security checks before release
 
 - Pin Tauri, PyInstaller, Rust crates, and all transitive dependencies.
+- Generate and commit `Cargo.lock` and a fully pinned, preferably hash-checked
+  Python build dependency lock before release. The current repository pins
+  direct build dependencies but does not yet contain those complete lockfiles.
 - Generate an SBOM and review every license and known vulnerability.
 - Keep the PyInstaller build environment isolated and reproducible.
 - Keep sidecar permissions limited to the app's required local files.
@@ -66,6 +69,8 @@ already enforces bounded JSON messages and a fixed allowlist of local actions.
   and notarization options must be evaluated before broad commercial release.
 - Verify installers and offline startup on each target OS before claiming
   release readiness.
+- Exercise credential save, retrieval, and deletion against the native
+  credential store on Windows, macOS, and supported Linux desktop sessions.
 
 ## Official references
 

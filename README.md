@@ -50,7 +50,7 @@ customer-controlled OpenAI-compatible endpoints, MCP discovery and explicitly
 approved single-tool calls, native file pickers, local evidence workspace
 creation, evidence listing/verification, and offline HTML report export.
 OS-native credential storage is now available. Multi-turn agent orchestration
-and verified installers remain under development. See [desktop application status](documentation/desktop-application.md). Native installer builds are available through a manually triggered GitHub Actions workflow.
+and verified installers remain under development. See [desktop application status](documentation/desktop-application.md). A manually triggered native packaging workflow is configured, but installer artifacts have not yet been verified.
 
 ## MCP integration progress
 
