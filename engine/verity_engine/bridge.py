@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from .evidence_store import EvidenceStore
+from .agent_profiles import AgentProfile
+from .suite import run_agent_suite
 from .execution import execute_and_record
 from .openai_compatible import OpenAICompatibleAdapter
 from .mcp_stdio import StdioMCPClient
@@ -40,6 +42,11 @@ _ACTION_FIELDS = {
         "brand_name", "accent_color", "thorio_attribution",
     },
     "discover_mcp": {"id", "action", "command", "env", "cwd", "timeout_seconds"},
+    "run_agent_suite": {
+        "id", "action", "scenarios", "agent_id", "agent_name", "agent_version",
+        "base_url", "model", "api_key", "timeout_seconds",
+        "evidence_database_path", "user_confirmed",
+    },
     "run_agent_scenario": {
         "id", "action", "scenario", "base_url", "model", "api_key",
         "timeout_seconds", "evidence_database_path", "user_confirmed",
@@ -218,6 +225,45 @@ def dispatch(request: Any) -> dict[str, Any]:
                 EvidenceStore(database),
                 agent_metadata=safe_agent_metadata,
             )
+        elif action == "run_agent_suite":
+            if request.get("user_confirmed") is not True:
+                raise PermissionError("each agent suite requires explicit user confirmation")
+            scenarios = request.get("scenarios")
+            database = _existing_database(request.get("evidence_database_path"))
+            agent_id = request.get("agent_id")
+            agent_name = request.get("agent_name")
+            agent_version = request.get("agent_version")
+            model = request.get("model")
+            for field, value in (("agent_id", agent_id), ("agent_name", agent_name),
+                                 ("agent_version", agent_version), ("model", model)):
+                if not isinstance(value, str) or not value.strip() or len(value) > 256:
+                    raise ValueError(f"{field} must be non-empty plain text of at most 256 characters")
+            profile = AgentProfile(
+                agent_id=agent_id,
+                display_name=agent_name,
+                version=agent_version,
+                adapter_type="openai-compatible-chat",
+            )
+            api_key = request.get("api_key")
+            key_holder = [api_key]
+            try:
+                def invoke(prompt: str) -> str:
+                    adapter = OpenAICompatibleAdapter(
+                        base_url=request.get("base_url"),
+                        model=model,
+                        api_key=key_holder[0],
+                        timeout_seconds=request.get("timeout_seconds", 45.0),
+                    )
+                    return adapter.run(prompt)
+
+                result = run_agent_suite(
+                    profile, scenarios, invoke, EvidenceStore(database)
+                )
+            finally:
+                key_holder[0] = None
+                if "api_key" in request:
+                    request["api_key"] = None
+                api_key = None
         elif action == "call_mcp_tool":
             client = StdioMCPClient(
                 command=request.get("command"),
