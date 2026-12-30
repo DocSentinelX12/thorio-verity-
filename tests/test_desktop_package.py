@@ -51,6 +51,17 @@ class DesktopPackageTests(unittest.TestCase):
         self.assertIn("6.22.3", script.read_text(encoding="utf-8"))
         self.assertIn("pyinstaller==6.22.3", requirements.read_text(encoding="utf-8"))
 
+    def test_manual_package_workflow_covers_all_desktop_platforms(self):
+        workflow = ROOT / ".github" / "workflows" / "desktop-package.yml"
+        self.assertTrue(workflow.is_file())
+        content = workflow.read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch:", content)
+        self.assertIn("windows-latest", content)
+        self.assertIn("macos-latest", content)
+        self.assertIn("ubuntu-latest", content)
+        self.assertIn("python packaging/build_sidecar.py", content)
+        self.assertIn("cargo tauri build", content)
+
     def test_desktop_frontend_has_core_navigation_and_no_remote_assets(self):
         ui = ROOT / "apps" / "desktop" / "ui"
         html = (ui / "index.html").read_text(encoding="utf-8")
