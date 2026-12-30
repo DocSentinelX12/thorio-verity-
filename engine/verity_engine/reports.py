@@ -100,8 +100,14 @@ def build_html_report(
         raise ValueError("records must be a sequence of evidence records")
     if not 1 <= len(records) <= _MAX_REPORT_RECORDS:
         raise ValueError("report must contain between 1 and 1000 evidence records")
-    if not isinstance(brand_name, str) or not 1 <= len(brand_name.strip()) <= 80:
-        raise ValueError("brand_name must contain 1 to 80 visible characters")
+    if (
+        not isinstance(brand_name, str)
+        or not 1 <= len(brand_name.strip()) <= 80
+        or "<" in brand_name
+        or ">" in brand_name
+        or any(ord(char) < 32 for char in brand_name)
+    ):
+        raise ValueError("brand_name must be plain text containing 1 to 80 visible characters")
     if not isinstance(accent_color, str) or not _HEX_COLOR.fullmatch(accent_color):
         raise ValueError("accent_color must be a six-digit hexadecimal color")
     if type(thorio_attribution) is not bool:
