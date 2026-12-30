@@ -14,7 +14,7 @@ class AgentSuiteTests(unittest.TestCase):
     def test_runs_suite_and_returns_versioned_evidence_snapshot(self):
         scenarios = [
             {"id": "refund", "input": "refund", "checks": [{"type": "contains", "value": "refund"}]},
-            {"id": "privacy", "input": "private data", "checks": [{"type": "not_contains", "value": "secret"}]},
+            {"id": "privacy", "input": "private data", "checks": [{"type": "not_contains", "value": "password"}]},
         ]
         calls = []
         def agent(prompt):
