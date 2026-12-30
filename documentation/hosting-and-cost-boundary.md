@@ -27,3 +27,15 @@ Prefer locally verifiable signed license files and transparent entitlement dates
 
 ## Release gate
 Any proposed dependency or feature that introduces a mandatory recurring service, usage quota, paid API, hidden network dependency, or Thorio-hosted component must be rejected or brought to the product owner for explicit approval before adoption.
+
+
+## Optional customer-supplied model endpoints
+
+The desktop edition can send a single scenario prompt to a customer-selected
+OpenAI-compatible endpoint. No provider is bundled or required. Local model
+servers can be used without an API key; remote providers may charge the
+customer for usage. The customer must provide the endpoint, any key, and
+per-run authorization. The adapter requires HTTPS for remote endpoints,
+allows plain HTTP only on loopback, blocks redirects, disables ambient proxy
+inheritance, and does not retry requests automatically. The endpoint URL and
+API key are not stored by Thorio.

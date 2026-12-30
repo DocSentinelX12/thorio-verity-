@@ -35,8 +35,15 @@ must be absolute local paths.
   and perform discovery only.
 - `call_mcp_tool`: execute one advertised MCP tool after explicit per-call
   confirmation, exact allowlisting, and bounded input-schema validation.
+- `run_agent_scenario`: send one scenario input to a customer-configured
+  OpenAI-compatible chat endpoint, evaluate deterministic checks, and persist
+  sanitized evidence to a selected local database.
 
-The bridge action accepts `user_confirmed` and an explicit
+The agent-run bridge action requires `user_confirmed: true` for each run and
+a pre-existing local evidence database. It does not persist the API key,
+scenario input, or raw response.
+
+The MCP bridge action accepts `user_confirmed` and an explicit
 `allowed_tools` collection. The desktop UI supplies only the selected tool
 as the one-call allowlist. Unsupported input-schema constraints fail closed
 in the current UI.

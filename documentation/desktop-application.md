@@ -18,11 +18,15 @@ outside the application by the developer.
 
 ## Current limitations
 
-- The scenario UI validates definitions but does not execute a live agent.
+- The scenario UI can send one prompt to a customer-controlled
+  OpenAI-compatible chat-completion endpoint and compare the text response
+  against deterministic checks. It does not yet run multi-turn conversations,
+  orchestrate agent tool cycles, or inspect all internal agent actions.
 - MCP tools can be called one at a time only after explicit confirmation and
   input-schema validation. This is direct tool testing, not an AI-agent
   conversation or a complete end-to-end agent test.
-- The evidence screen can create a new local database or load an existing one.
+- Each agent scenario run requires a selected local evidence database and
+  records sanitized outcomes. Raw prompt and response text are not stored.
 - Native file pickers are implemented for scenarios, databases, executables,
   and report destinations.
 - The sidecar resource must be built separately for each target OS.
@@ -42,3 +46,26 @@ Users can create a new SQLite evidence workspace through the engine bridge.
 Creation uses exclusive file creation and refuses to overwrite an existing
 file. The first version still asks the user to choose a local path; the
 application does not silently select a location or move customer files.
+
+
+## Customer-controlled chat-completion adapter
+
+The local engine includes a standard-library OpenAI-compatible chat-completion
+adapter. It sends one user prompt to the customer-configured endpoint, checks
+the returned text against the scenario's expected conditions, and saves only
+the scenario ID, expected check values, pass/fail results, and hash-chained
+evidence metadata.
+
+- Remote endpoints must use HTTPS.
+- Plain HTTP is accepted only for localhost or loopback addresses, supporting
+  local model servers such as Ollama when configured with a compatible API.
+- Redirects and ambient system proxy settings are disabled.
+- API keys are optional for local models and remain in process memory only.
+- Prompts and raw responses are not persisted by the evidence store.
+- There are no automatic retries. A timeout may leave the provider's outcome
+  uncertain, so the user must inspect the endpoint before retrying.
+- Remote provider usage may incur charges. The user must supply and authorize
+  the endpoint and any credentials.
+
+This is a single prompt/response test adapter. It is not yet a complete
+multi-turn agent runtime or a certification of the endpoint's internal tools.

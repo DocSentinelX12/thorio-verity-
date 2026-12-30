@@ -12,7 +12,8 @@ scenario, database, executable, and report files.
 - Native file open/save dialogs for scenarios, traces, evidence databases,
   MCP executables, and report destinations.
 - Create a new local SQLite evidence workspace without overwriting an existing file.
-- Scenario JSON validation.
+- Scenario JSON validation and one-shot testing through a customer-controlled
+  OpenAI-compatible endpoint, with deterministic checks and local evidence.
 - MCP stdio discovery and individually confirmed single-tool execution.
 - Local SQLite evidence listing and hash-chain verification.
 - Offline HTML evidence report export.
