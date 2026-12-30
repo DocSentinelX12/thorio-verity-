@@ -100,6 +100,13 @@ def parse_discover_response(
     if len(capability_bytes) > _MAX_CAPABILITIES_BYTES:
         raise ValueError("MCP capabilities exceed the maximum supported size")
 
+    ttl_ms = result.get("ttlMs")
+    cache_scope = result.get("cacheScope")
+    if type(ttl_ms) is not int or ttl_ms < 0:
+        raise ValueError("MCP discovery ttlMs must be a non-negative integer")
+    if cache_scope not in {"public", "private"}:
+        raise ValueError("MCP discovery cacheScope must be public or private")
+
     metadata = result.get("_meta", {})
     if not isinstance(metadata, dict):
         raise ValueError("MCP result metadata must be an object")
@@ -125,4 +132,112 @@ def parse_discover_response(
         "supported_versions": list(versions),
         "capabilities": capabilities,
         "server_info": safe_server_info,
+        "ttl_ms": ttl_ms,
+        "cache_scope": cache_scope,
+    }
+
+
+_TOOL_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
+_MAX_TOOLS = 100
+_MAX_TOOL_SCHEMA_BYTES = 128 * 1024
+_MAX_TOOL_DESCRIPTION_LENGTH = 4000
+
+
+def build_list_tools_request(
+    request_id: str | int,
+    *,
+    cursor: str | None = None,
+) -> dict[str, Any]:
+    """Build a read-only tools/list request; it never invokes a tool."""
+    request = build_discover_request(request_id)
+    request["method"] = "tools/list"
+    if cursor is not None:
+        if not isinstance(cursor, str) or not cursor or len(cursor) > 1024:
+            raise ValueError("tools/list cursor must be a non-empty string of at most 1024 characters")
+        request["params"]["cursor"] = cursor
+    return request
+
+
+def parse_list_tools_response(
+    response: dict[str, Any],
+    *,
+    expected_id: str | int,
+) -> dict[str, Any]:
+    """Validate a tools/list page and return bounded tool definitions as untrusted data."""
+    if not isinstance(response, dict):
+        raise ValueError("MCP tools/list response must be an object")
+    if response.get("jsonrpc") != "2.0" or response.get("id") != expected_id:
+        raise ValueError("MCP tools/list response envelope is invalid")
+    if "error" in response:
+        error = response["error"]
+        if not isinstance(error, dict) or type(error.get("code")) is not int:
+            raise ValueError("MCP tools/list returned a malformed JSON-RPC error")
+        raise ValueError(f"MCP tools/list failed with JSON-RPC code {error['code']}")
+    if set(response) - {"jsonrpc", "id", "result"}:
+        raise ValueError("MCP tools/list response contains unsupported top-level fields")
+    result = response.get("result")
+    if not isinstance(result, dict) or result.get("resultType") != "complete":
+        raise ValueError("MCP tools/list result must be complete")
+    ttl_ms = result.get("ttlMs")
+    cache_scope = result.get("cacheScope")
+    if type(ttl_ms) is not int or ttl_ms < 0:
+        raise ValueError("MCP tools/list ttlMs must be a non-negative integer")
+    if cache_scope not in {"public", "private"}:
+        raise ValueError("MCP tools/list cacheScope must be public or private")
+    tools = result.get("tools")
+    if not isinstance(tools, list) or len(tools) > _MAX_TOOLS:
+        raise ValueError("MCP tools/list must contain at most 100 tool definitions")
+
+    import json
+    safe_tools = []
+    seen_names: set[str] = set()
+    for index, tool in enumerate(tools):
+        if not isinstance(tool, dict):
+            raise ValueError(f"MCP tool definition {index} must be an object")
+        name = tool.get("name")
+        schema = tool.get("inputSchema")
+        if not isinstance(name, str) or not _TOOL_NAME_PATTERN.fullmatch(name):
+            raise ValueError(f"MCP tool definition {index} has an invalid name")
+        if name in seen_names:
+            raise ValueError("MCP tools/list contains duplicate tool names")
+        seen_names.add(name)
+        if not isinstance(schema, dict) or schema.get("type") != "object":
+            raise ValueError(f"MCP tool {name!r} inputSchema must be an object schema")
+        try:
+            schema_bytes = json.dumps(
+                schema, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"MCP tool {name!r} inputSchema is not valid JSON data") from exc
+        if len(schema_bytes) > _MAX_TOOL_SCHEMA_BYTES:
+            raise ValueError(f"MCP tool {name!r} inputSchema exceeds the size limit")
+
+        title = tool.get("title")
+        description = tool.get("description")
+        if title is not None and (
+            not isinstance(title, str) or len(title) > 256
+        ):
+            raise ValueError(f"MCP tool {name!r} title is invalid")
+        if description is not None and (
+            not isinstance(description, str) or len(description) > _MAX_TOOL_DESCRIPTION_LENGTH
+        ):
+            raise ValueError(f"MCP tool {name!r} description is invalid")
+        safe_tool = {"name": name, "input_schema": schema}
+        if title is not None:
+            safe_tool["title"] = title
+        if description is not None:
+            safe_tool["description"] = description
+        safe_tools.append(safe_tool)
+
+    next_cursor = result.get("nextCursor")
+    if next_cursor is not None and (
+        not isinstance(next_cursor, str) or not next_cursor or len(next_cursor) > 1024
+    ):
+        raise ValueError("MCP tools/list nextCursor is invalid")
+    return {
+        "tools": safe_tools,
+        "next_cursor": next_cursor,
+        "ttl_ms": ttl_ms,
+        "cache_scope": cache_scope,
+        "tools_are_untrusted": True,
     }
