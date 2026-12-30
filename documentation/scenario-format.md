@@ -32,3 +32,18 @@ scenario = {
 The runner receives an adapter callable explicitly. It does not connect to a model provider, access the network, or execute tools on its own. The returned result records each check and an overall pass/fail result.
 
 **Important limitation:** this is an initial deterministic text-checking slice, not a complete security scanner, agent integration layer, or safety certification. It currently returns the agent response in the result object. Do not use real secrets or sensitive production data in this early version.
+
+
+## Portable JSON schema
+
+The repository includes a JSON Schema at `schemas/scenario-v1.schema.json`. It describes the supported v1 structure for scenario files. It can be used by future editors and import tools to validate files before execution.
+
+Examples:
+- `examples/refund-policy-basic.json`
+- `examples/data-boundary-basic.json`
+
+These are illustrative test inputs using synthetic values. A text-based `not_contains` check only detects the exact configured string and is not a general data-loss-prevention or privacy guarantee.
+
+## Execution safety boundary
+
+The runner validates every check before calling the supplied agent adapter. Invalid scenarios are rejected before adapter invocation. This matters because a real adapter may trigger actions or incur provider costs. The current runner itself does not create those connections or charges; adapter authors must still use test accounts, simulations, and explicit approval for any live action.
