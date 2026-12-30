@@ -21,7 +21,12 @@ from .mcp_protocol import (
 from .mcp_schema import validate_tool_arguments
 from .mcp_stdio import StdioMCPClient
 from .passport import build_passport, verify_passport, write_passport
-from .reports import build_html_report, build_store_html_report, write_html_report
+from .reports import (
+    build_html_report,
+    build_store_html_report,
+    write_html_report,
+    write_store_html_report,
+)
 from .runner import run_scenario, validate_scenario
 from .scenario_io import load_scenario
 from .suite import run_agent_suite
@@ -60,4 +65,5 @@ __all__ = [
     "build_store_html_report",
     "build_store_html_report",
     "write_html_report",
+    "write_store_html_report",
 ]
