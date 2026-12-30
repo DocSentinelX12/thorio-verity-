@@ -57,8 +57,10 @@ mod tests {
 
     #[test]
     fn rejects_empty_long_or_path_like_labels() {
-        for id in ["", "../secret", "contains spaces", "bad:name", &"x".repeat(65)] {
+        for id in ["", "../secret", "contains spaces", "bad:name"] {
             assert!(validate_id(id).is_err());
         }
+        let long_id = "x".repeat(65);
+        assert!(validate_id(&long_id).is_err());
     }
 }

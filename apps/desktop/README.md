@@ -53,3 +53,12 @@ a Windows binary into a macOS or Linux build.
 For Rust-side local development without a packaged sidecar, set
 `THORIO_VERITY_ENGINE` to the absolute path of a locally built executable.
 The override selects one exact executable path and does not invoke a shell.
+
+
+## Credential storage
+
+Saved credentials use the native OS credential store through the MIT/Apache
+licensed keyring library. Windows uses Credential Manager, macOS uses Keychain,
+and Linux uses Secret Service. If the Linux Secret Service is not available,
+the save action fails and no plaintext file is created. Customers may use a
+temporary API key for a single run instead.

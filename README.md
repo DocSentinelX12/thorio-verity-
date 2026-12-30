@@ -49,8 +49,8 @@ screens currently support scenario validation and one-shot testing through
 customer-controlled OpenAI-compatible endpoints, MCP discovery and explicitly
 approved single-tool calls, native file pickers, local evidence workspace
 creation, evidence listing/verification, and offline HTML report export.
-Multi-turn agent orchestration, credential storage, and verified installers
-remain under development. See [desktop application status](documentation/desktop-application.md). Native installer builds are available through a manually triggered GitHub Actions workflow.
+OS-native credential storage is now available. Multi-turn agent orchestration
+and verified installers remain under development. See [desktop application status](documentation/desktop-application.md). Native installer builds are available through a manually triggered GitHub Actions workflow.
 
 ## MCP integration progress
 

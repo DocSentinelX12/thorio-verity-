@@ -70,3 +70,21 @@ evidence metadata.
 
 This is a single prompt/response test adapter. It is not yet a complete
 multi-turn agent runtime or a certification of the endpoint's internal tools.
+
+
+## OS-native credential vault
+
+Saved agent API keys are stored through the operating-system credential
+manager: Windows Credential Manager, macOS Keychain, or Linux Secret Service.
+The app does not fall back to plaintext files if the native store is
+unavailable. On Linux, a working Secret Service session is required.
+
+The customer can save, select, and delete a credential by label. The secret is
+retrieved by the Rust host only for an explicitly confirmed scenario run and
+passed to the local engine. The key is not included in evidence, reports,
+configuration files, or Thorio-hosted services. Temporary keys can also be
+entered for a single run without saving them.
+
+Selected Rust and Python in-memory buffers are cleared after use, but this is
+not a guarantee that every copy in the operating system, runtime, or provider
+has been erased. Credential storage is local to the customer's device.

@@ -47,4 +47,6 @@ fails closed and provides no plaintext fallback.
 - rfd: https://crates.io/crates/rfd
 - PyInstaller: https://pyinstaller.org/en/stable/license.html
 - Serde: https://github.com/serde-rs/serde
+- keyring: https://crates.io/crates/keyring
+- zeroize: https://crates.io/crates/zeroize
 - Python: https://docs.python.org/3/license.html
