@@ -36,3 +36,23 @@ print(trace["span_count"])
 ```
 
 The returned structure is a normalized metadata summary, not a replayable trace. This first importer does not prove that a trace is authentic, complete, or unmodified. It is an offline import utility, not an agent connection adapter.
+
+
+## Optional tool-usage audit
+
+By default, the importer continues to discard all span attributes. Call
+`load_otlp_json(path, include_tool_metadata=True)` only when tool auditing is
+needed. In that opt-in mode it retains a small allowlist of bounded string
+fields: `gen_ai.tool.name`, `mcp.tool.name`, `tool.name`,
+`gen_ai.operation.name`, and `mcp.method`. It still discards arguments,
+prompts, tool results, and every other attribute value.
+
+The `evaluate_tool_usage_policy(trace, allowed_tools=...)` helper compares
+observed tool names against an explicit allowlist. A known tool-call operation
+without a tool name is a violation. If the trace contains no observable tool
+metadata, the result is indeterminate, not a pass.
+
+This is an audit of metadata present in an imported trace, not proof that all
+tool actions were captured. Different agent frameworks emit different
+attributes, and the importer does not infer tool calls from arbitrary span
+names.
