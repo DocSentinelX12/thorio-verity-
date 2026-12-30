@@ -99,11 +99,10 @@ def load_otlp_json(path: str | Path) -> dict[str, Any]:
                     raise ValueError("traceId must be a non-zero 32-character hexadecimal string")
                 if not isinstance(span_id, str) or not _HEX_SPAN_ID.fullmatch(span_id) or int(span_id, 16) == 0:
                     raise ValueError("spanId must be a non-zero 16-character hexadecimal string")
-                if parent_id and (
-                    not isinstance(parent_id, str)
-                    or not _HEX_SPAN_ID.fullmatch(parent_id)
+                if not isinstance(parent_id, str) or (parent_id and (
+                    not _HEX_SPAN_ID.fullmatch(parent_id)
                     or int(parent_id, 16) == 0
-                ):
+                )):
                     raise ValueError("parentSpanId must be empty or a non-zero 16-character hexadecimal string")
                 identity = (trace_id.lower(), span_id.lower())
                 if identity in seen_ids:
