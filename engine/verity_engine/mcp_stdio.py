@@ -80,6 +80,11 @@ class StdioMCPClient:
                     raise ValueError("environment keys and values must be valid strings")
                 safe_env[key] = value
 
+        if os.name == "nt":
+            system_root = os.environ.get("SystemRoot")
+            if system_root and "SystemRoot" not in safe_env:
+                safe_env["SystemRoot"] = system_root
+
         resolved_cwd: str | None = None
         if cwd is not None:
             working_directory = Path(cwd)

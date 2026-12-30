@@ -58,9 +58,10 @@ stored in evidence.
 
 The bridge accepts commands only from its parent process through stdin. It
 does not persist requests or environment variables. MCP environment variables may be passed only in the explicit environment
-mapping for a discovery or tool-call process. The host process environment is
-not inherited, and supplied variables are not copied into evidence or returned
-by the bridge. Agent API keys may be retrieved by the Rust host from the local
+mapping for a discovery or tool-call process. The host process environment is not inherited, except for the non-secret
+Windows `SystemRoot` value needed for native process startup. `PATH` and
+ambient credentials are not inherited. Supplied variables are not copied into
+evidence or returned by the bridge. Agent API keys may be retrieved by the Rust host from the local
 OS credential store and passed to the engine for one explicitly confirmed
 scenario run. They are not stored in evidence or returned by the bridge.
 
