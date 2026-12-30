@@ -1,0 +1,203 @@
+"""Local JSON-lines bridge for the Thorio Verity desktop application.
+
+The bridge uses stdin/stdout only. It does not open a network listener or
+contact Thorio-hosted services. Every operation is an explicit request.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any, BinaryIO
+
+from .evidence_store import EvidenceStore
+from .mcp_stdio import StdioMCPClient
+from .reports import write_store_html_report
+from .runner import validate_scenario
+from .scenario_io import load_scenario
+from .tool_audit import evaluate_tool_usage_policy
+from .trace_io import load_otlp_json
+
+_MAX_REQUEST_BYTES = 1024 * 1024
+_MAX_RESPONSE_BYTES = 5 * 1024 * 1024
+_ENGINE_VERSION = "0.1.0"
+
+_ACTION_FIELDS = {
+    "health": {"id", "action"},
+    "validate_scenario": {"id", "action", "scenario"},
+    "import_scenario": {"id", "action", "path"},
+    "import_trace": {"id", "action", "path", "include_tool_metadata"},
+    "audit_tool_usage": {"id", "action", "path", "allowed_tools"},
+    "list_evidence": {"id", "action", "database_path", "limit"},
+    "verify_evidence": {"id", "action", "database_path"},
+    "export_report": {
+        "id", "action", "database_path", "output_path", "limit",
+        "brand_name", "accent_color", "thorio_attribution",
+    },
+    "discover_mcp": {"id", "action", "command", "env", "cwd", "timeout_seconds"},
+}
+
+
+def _error(request_id: Any, code: str, message: str) -> dict[str, Any]:
+    return {
+        "id": request_id,
+        "ok": False,
+        "error": {"code": code, "message": message},
+    }
+
+
+def _existing_database(path_value: Any) -> Path:
+    if not isinstance(path_value, str) or not path_value:
+        raise ValueError("database_path must be a non-empty path string")
+    path = Path(path_value)
+    if not path.is_absolute() or not path.is_file():
+        raise FileNotFoundError("the selected local evidence database does not exist")
+    return path
+
+
+def dispatch(request: Any) -> dict[str, Any]:
+    """Dispatch one explicit local engine request and return a JSON-safe result."""
+    if not isinstance(request, dict):
+        return _error(None, "invalid_request", "request must be a JSON object")
+    request_id = request.get("id")
+    if (
+        isinstance(request_id, bool)
+        or not isinstance(request_id, (str, int))
+        or (isinstance(request_id, str) and not 1 <= len(request_id) <= 128)
+        or (isinstance(request_id, int) and abs(request_id) > 2**53 - 1)
+    ):
+        return _error(None, "invalid_request", "request id must be a bounded string or safe integer")
+    action = request.get("action")
+    if not isinstance(action, str) or action not in _ACTION_FIELDS:
+        return _error(request_id, "unknown_action", "action is not supported")
+    unknown_fields = set(request) - _ACTION_FIELDS[action]
+    if unknown_fields:
+        return _error(request_id, "unknown_field", "request contains unsupported fields")
+
+    try:
+        if action == "health":
+            result = {
+                "engine": "Thorio Verity",
+                "version": _ENGINE_VERSION,
+                "transport": "local-stdin-stdout",
+                "network_listener": False,
+                "actions": sorted(_ACTION_FIELDS),
+            }
+        elif action == "validate_scenario":
+            scenario = request.get("scenario")
+            result = validate_scenario(scenario)
+        elif action == "import_scenario":
+            path = request.get("path")
+            if not isinstance(path, str) or not path:
+                raise ValueError("path must be a non-empty local file path")
+            result = load_scenario(path)
+        elif action == "import_trace":
+            path = request.get("path")
+            if not isinstance(path, str) or not path:
+                raise ValueError("path must be a non-empty local file path")
+            include_metadata = request.get("include_tool_metadata", False)
+            if type(include_metadata) is not bool:
+                raise ValueError("include_tool_metadata must be a boolean")
+            result = load_otlp_json(path, include_tool_metadata=include_metadata)
+        elif action == "audit_tool_usage":
+            path = request.get("path")
+            if not isinstance(path, str) or not path:
+                raise ValueError("path must be a non-empty local file path")
+            trace = load_otlp_json(path, include_tool_metadata=True)
+            allowed_tools = request.get("allowed_tools")
+            result = evaluate_tool_usage_policy(trace, allowed_tools=allowed_tools)
+        elif action == "list_evidence":
+            database = _existing_database(request.get("database_path"))
+            limit = request.get("limit", 100)
+            if type(limit) is not int or not 1 <= limit <= 1000:
+                raise ValueError("limit must be an integer between 1 and 1000")
+            store = EvidenceStore(database)
+            result = {"records": store.list_runs(limit)}
+        elif action == "verify_evidence":
+            database = _existing_database(request.get("database_path"))
+            store = EvidenceStore(database)
+            result = store.verify_chain()
+        elif action == "export_report":
+            database = _existing_database(request.get("database_path"))
+            output_path = request.get("output_path")
+            if not isinstance(output_path, str) or not output_path:
+                raise ValueError("output_path must be a non-empty local file path")
+            options = {
+                "limit": request.get("limit", 100),
+                "brand_name": request.get("brand_name", "Thorio Verity"),
+                "accent_color": request.get("accent_color", "#2457D6"),
+                "thorio_attribution": request.get("thorio_attribution", True),
+            }
+            report_path = write_store_html_report(
+                output_path, EvidenceStore(database), **options
+            )
+            result = {"report_path": str(report_path), "format": "html"}
+        elif action == "discover_mcp":
+            command = request.get("command")
+            env = request.get("env", {})
+            cwd = request.get("cwd")
+            timeout = request.get("timeout_seconds", 10.0)
+            client = StdioMCPClient(
+                command=command,
+                env=env,
+                cwd=cwd,
+                timeout_seconds=timeout,
+            )
+            result = client.discover()
+        else:
+            return _error(request_id, "unknown_action", "action is not supported")
+        return {"id": request_id, "ok": True, "result": result}
+    except FileNotFoundError as exc:
+        return _error(request_id, "not_found", str(exc))
+    except FileExistsError:
+        return _error(request_id, "already_exists", "the destination already exists")
+    except PermissionError as exc:
+        return _error(request_id, "permission_denied", str(exc))
+    except TimeoutError as exc:
+        return _error(request_id, "timeout", str(exc))
+    except ValueError as exc:
+        return _error(request_id, "invalid_request", str(exc))
+    except OSError:
+        return _error(request_id, "local_io_error", "a local file operation failed")
+    except Exception:
+        return _error(request_id, "operation_failed", "the local engine operation failed")
+
+
+def serve(input_stream: BinaryIO, output_stream: BinaryIO) -> None:
+    """Serve bounded newline-delimited JSON requests until stdin is closed."""
+    while True:
+        line = input_stream.readline(_MAX_REQUEST_BYTES + 1)
+        if not line:
+            break
+        if len(line) > _MAX_REQUEST_BYTES:
+            while line and not line.endswith(b"\n"):
+                line = input_stream.readline(_MAX_REQUEST_BYTES + 1)
+            response = _error(None, "request_too_large", "request exceeds the 1 MiB size limit")
+        else:
+            try:
+                request = json.loads(line.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                response = _error(None, "invalid_json", "request line is not valid UTF-8 JSON")
+            else:
+                response = dispatch(request)
+        try:
+            encoded = json.dumps(
+                response, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8") + b"\n"
+        except (TypeError, ValueError, RecursionError):
+            encoded = b'{"id":null,"ok":false,"error":{"code":"serialization_error","message":"response could not be serialized"}}\n'
+        if len(encoded) > _MAX_RESPONSE_BYTES:
+            encoded = b'{"id":null,"ok":false,"error":{"code":"response_too_large","message":"response exceeds the 5 MiB size limit"}}\n'
+        output_stream.write(encoded)
+        output_stream.flush()
+
+
+def main() -> int:
+    """Run the local JSON-lines bridge; no network socket is opened."""
+    serve(sys.stdin.buffer, sys.stdout.buffer)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
