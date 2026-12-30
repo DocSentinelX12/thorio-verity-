@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Thorio Verity",
+  "version": "0.1.0",
+  "identifier": "co.thorio.verity",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Thorio Verity",
+        "width": 1280,
+        "height": 860,
+        "minWidth": 900,
+        "minHeight": 650,
+        "resizable": true,
+        "devtools": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' asset: data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["msi", "nsis", "dmg", "app", "deb", "rpm"],
+    "category": "DeveloperTool",
+    "shortDescription": "Independent AI agent assurance",
+    "longDescription": "Test AI agents, inspect failures, and produce tamper-evident evidence locally.",
+    "resources": [
+      "resources/verity-engine"
+    ]
+  }
+}
