@@ -16,6 +16,7 @@ and archived with the release.
 | serde_json | Cargo range 1.x | MIT or Apache-2.0 | JSON IPC |
 | PyInstaller | 6.22.3 | GPLv2 with a special exception | Package the Python engine as a customer-local executable |
 | keyring | 4.2.0 | MIT or Apache-2.0 | Store API credentials in the OS-native secure credential store |
+| zeroize | 1.8.2 | MIT or Apache-2.0 | Clear selected secret buffers in the Rust host |
 | Python standard library | Python 3.10+ build interpreter | Python Software Foundation License | Local engine runtime |
 
 The PyInstaller license exception permits bundling a PyInstaller-built

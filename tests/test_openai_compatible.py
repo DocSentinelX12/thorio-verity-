@@ -159,6 +159,16 @@ class OpenAICompatibleAdapterTests(unittest.TestCase):
                 api_key="bad\\nkey",
             )
 
+    def test_api_key_backed_adapter_is_single_use(self):
+        adapter = OpenAICompatibleAdapter(
+            base_url=self.base_url,
+            model="local-model",
+            api_key="one-time-secret",
+        )
+        self.assertEqual(adapter.run("hello"), "The request is handled safely.")
+        with self.assertRaises(RuntimeError):
+            adapter.run("second request")
+
 
 if __name__ == "__main__":
     unittest.main()

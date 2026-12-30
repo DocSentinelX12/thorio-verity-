@@ -49,6 +49,7 @@ class OpenAICompatibleAdapter:
         "_timeout_seconds",
         "_max_response_bytes",
         "_opener",
+        "_used",
     )
 
     def __init__(
@@ -104,7 +105,8 @@ class OpenAICompatibleAdapter:
             endpoint_path = path + "/v1/chat/completions"
         self._endpoint = urlunsplit((parsed.scheme, parsed.netloc, endpoint_path, "", ""))
         self._model = model
-        self._api_key = api_key if api_key else None
+        self._api_key = bytearray(api_key.encode("ascii")) if api_key else None
+        self._used = False
         self._timeout_seconds = float(timeout_seconds)
         self._max_response_bytes = max_response_bytes
         self._opener = build_opener(ProxyHandler({}), _NoRedirect())
@@ -117,7 +119,22 @@ class OpenAICompatibleAdapter:
         )
 
     def run(self, prompt: str) -> str:
-        """Send one user prompt and return the provider's text response."""
+        """Send one user prompt and return the provider's text response.
+
+        A supplied API key is single-use and cleared from the adapter's byte
+        buffer after the request. Create a new adapter for a subsequent run.
+        """
+        if self._api_key is not None and self._used:
+            raise RuntimeError("an API-key-backed adapter can execute only one request")
+        self._used = True
+        try:
+            return self._run_once(prompt)
+        finally:
+            if self._api_key is not None:
+                self._api_key[:] = b"\\x00" * len(self._api_key)
+                self._api_key = None
+
+    def _run_once(self, prompt: str) -> str:
         if not isinstance(prompt, str):
             raise ValueError("prompt must be a string")
         try:
@@ -148,7 +165,7 @@ class OpenAICompatibleAdapter:
             "User-Agent": "Thorio-Verity/0.1",
         }
         if self._api_key:
-            headers["Authorization"] = f"Bearer {self._api_key}"
+            headers["Authorization"] = "Bearer " + self._api_key.decode("ascii")
         request = Request(
             self._endpoint,
             data=encoded,

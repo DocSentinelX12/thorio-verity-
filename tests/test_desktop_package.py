@@ -78,6 +78,7 @@ class DesktopPackageTests(unittest.TestCase):
         script = (ROOT / "apps" / "desktop" / "ui" / "app.js").read_text(encoding="utf-8")
         self.assertIn('rfd = { version = "=0.18.0"', cargo)
         self.assertIn('keyring = "=4.2.0"', cargo)
+        self.assertIn('zeroize = "=1.8.2"', cargo)
         self.assertIn("fn pick_open_file", rust)
         self.assertIn("fn pick_save_file", rust)
         self.assertIn("fn save_agent_credential", rust)

@@ -6,6 +6,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{path::BaseDirectory, AppHandle, Manager};
+use zeroize::{Zeroize, Zeroizing};
 
 mod credential_vault;
 
@@ -70,8 +71,10 @@ fn pick_save_file(kind: String) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-fn save_agent_credential(id: String, secret: String) -> Result<(), String> {
-    credential_vault::save(&id, &secret)
+fn save_agent_credential(id: String, mut secret: String) -> Result<(), String> {
+    let result = credential_vault::save(&id, &secret);
+    secret.zeroize();
+    result
 }
 
 #[tauri::command]
@@ -82,18 +85,23 @@ fn delete_agent_credential(id: String) -> Result<(), String> {
 #[tauri::command]
 fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
     if request.get("action").and_then(Value::as_str) == Some("run_agent_scenario") {
-        if let Some(credential_value) = request.get("credential_id") {
-            let credential_id = credential_value
-                .as_str()
-                .ok_or_else(|| "Saved credential identifier is invalid.".to_string())?;
+        let credential_id = request
+            .get("credential_id")
+            .map(|value| {
+                value
+                    .as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| "Saved credential identifier is invalid.".to_string())
+            })
+            .transpose()?;
+        if let Some(credential_id) = credential_id {
             if request
                 .get("api_key")
-                .and_then(Value::as_str)
-                .is_some_and(|value| !value.is_empty())
+                .is_some_and(|value| !value.is_null() && value.as_str().is_none_or(|key| !key.is_empty()))
             {
                 return Err("Choose either a saved credential or a temporary API key, not both.".to_string());
             }
-            let secret = credential_vault::get(credential_id)?;
+            let secret = credential_vault::get(&credential_id)?;
             let object = request
                 .as_object_mut()
                 .ok_or_else(|| "Engine request must be a JSON object.".to_string())?;
@@ -109,8 +117,16 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
         return Err("Engine request requires an id and action.".to_string());
     }
 
-    let mut payload = serde_json::to_vec(&request)
-        .map_err(|_| "Engine request could not be serialized.".to_string())?;
+    let serialized = serde_json::to_vec(&request);
+    if let Some(Value::String(secret)) = request
+        .as_object_mut()
+        .and_then(|object| object.get_mut("api_key"))
+    {
+        secret.zeroize();
+    }
+    let mut payload = Zeroizing::new(
+        serialized.map_err(|_| "Engine request could not be serialized.".to_string())?
+    );
     if payload.len() > MAX_REQUEST_BYTES {
         return Err("Engine request exceeds the 1 MiB size limit.".to_string());
     }
