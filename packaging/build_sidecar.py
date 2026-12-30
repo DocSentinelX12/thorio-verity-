@@ -36,6 +36,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="thorio-verity-build-") as temporary:
         build_root = Path(temporary)
+        (build_root / "spec").mkdir(parents=True, exist_ok=True)
         command = [
             sys.executable,
             "-m",
