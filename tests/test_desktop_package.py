@@ -61,6 +61,8 @@ class DesktopPackageTests(unittest.TestCase):
         self.assertIn("ubuntu-latest", content)
         self.assertIn("python packaging/build_sidecar.py", content)
         self.assertIn("cargo tauri build", content)
+        self.assertIn("cargo fmt --all -- --check", content)
+        self.assertIn("cargo test", content)
 
     def test_desktop_frontend_has_core_navigation_and_no_remote_assets(self):
         ui = ROOT / "apps" / "desktop" / "ui"
@@ -85,7 +87,9 @@ class DesktopPackageTests(unittest.TestCase):
         self.assertIn("fn save_agent_credential", rust)
         self.assertIn("fn delete_agent_credential", rust)
         self.assertIn("credential_vault::get", rust)
-        self.assertIn("credential_vault::get", rust)
+        vault = (ROOT / "apps" / "desktop" / "src-tauri" / "src" / "credential_vault.rs").read_text(encoding="utf-8")
+        self.assertIn("fn validate_secret", vault)
+        self.assertIn("fn accepts_and_rejects_expected_secret_shapes", vault)
         self.assertIn("pick_open_file", rust)
         self.assertIn("pick_save_file", rust)
         self.assertIn('"run_agent_scenario" => 45.0', rust)
