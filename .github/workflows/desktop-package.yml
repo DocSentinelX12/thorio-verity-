@@ -59,6 +59,13 @@ jobs:
         run: cargo tauri icon ../../../packaging/verity-icon.svg
         shell: bash
 
+      - name: Verify Rust formatting and credential vault tests
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo fmt --all -- --check
+          cargo test
+        shell: bash
+
       - name: Build native desktop installer
         working-directory: apps/desktop/src-tauri
         run: cargo tauri build --bundles ${{ matrix.bundles }}
