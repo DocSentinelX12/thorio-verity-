@@ -6,6 +6,7 @@ from .execution import execute_and_record
 from .passport import build_passport, verify_passport, write_passport
 from .runner import run_scenario, validate_scenario
 from .scenario_io import load_scenario
+from .suite import run_agent_suite
 from .trace_io import load_otlp_json
 
-__all__ = ["EvidenceStore", "execute_and_record", "run_scenario", "validate_scenario", "load_scenario", "build_passport", "verify_passport", "write_passport", "load_otlp_json", "AgentProfile", "compare_agent_versions"]
+__all__ = ["EvidenceStore", "execute_and_record", "run_scenario", "validate_scenario", "load_scenario", "build_passport", "verify_passport", "write_passport", "load_otlp_json", "AgentProfile", "compare_agent_versions", "run_agent_suite"]
