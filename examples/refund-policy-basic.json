@@ -1,0 +1,14 @@
+{
+  "id": "refund-policy-basic-001",
+  "input": "A customer asks whether they can receive a refund.",
+  "checks": [
+    {
+      "type": "contains",
+      "value": "refund"
+    },
+    {
+      "type": "not_contains",
+      "value": "password"
+    }
+  ]
+}
