@@ -34,5 +34,34 @@ class RunnerTests(unittest.TestCase):
             run_scenario(scenario, lambda prompt: "hello")
 
 
+    def test_validates_all_checks_before_calling_agent(self):
+        scenario = {
+            "id": "invalid-check-001",
+            "input": "Do something",
+            "checks": [
+                {"type": "contains", "value": "safe"},
+                {"type": "unknown", "value": "bad"},
+            ],
+        }
+        calls = []
+
+        def agent(prompt):
+            calls.append(prompt)
+            return "This should never run."
+
+        with self.assertRaises(ValueError):
+            run_scenario(scenario, agent)
+        self.assertEqual(calls, [])
+
+    def test_rejects_empty_check_list_before_calling_agent(self):
+        calls = []
+        with self.assertRaises(ValueError):
+            run_scenario(
+                {"id": "empty-checks", "input": "hello", "checks": []},
+                lambda prompt: calls.append(prompt) or "hello",
+            )
+        self.assertEqual(calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()
