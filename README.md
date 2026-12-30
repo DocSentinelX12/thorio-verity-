@@ -42,16 +42,18 @@ The repository contains the initial product specifications and a growing local a
 ## MCP integration progress
 
 The repository now includes a local, one-shot MCP stdio discovery client for
-protocol revision `2026-07-28`. It starts only a customer-selected executable
-when `discover()` is explicitly called, uses `shell=False` and a supplied
+both modern protocol revision `2026-07-28` and supported legacy handshake
+revisions. It starts only a customer-selected executable when
+`discover()` is explicitly called, uses `shell=False` and a supplied
 environment mapping, applies timeouts and message-size limits, and always
 stops the process after discovery.
 
-It performs `server/discover` and, when advertised, `tools/list`. Returned
-tool names and schemas are validated and marked as untrusted. The client does
-not call tools, read resources, retrieve prompts, or make network requests.
-Legacy handshake support, Streamable HTTP, tool execution, and pagination are
-not yet implemented. See [MCP connection safety](documentation/mcp-connection-safety.md).
+It performs modern `server/discover` or the legacy `initialize` handshake,
+then requests `tools/list` when the server advertises that capability.
+Returned tool names and schemas are validated and marked as untrusted. The
+client does not call tools, read resources, retrieve prompts, or make network
+requests. Streamable HTTP, tool execution, and pagination are not yet
+implemented. See [MCP connection safety](documentation/mcp-connection-safety.md).
 
 ## Non-goals
 
