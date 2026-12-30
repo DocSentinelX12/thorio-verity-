@@ -11,7 +11,7 @@ import ipaddress
 import json
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from typing import Any
 
 _MAX_PROMPT_BYTES = 256 * 1024
@@ -107,7 +107,7 @@ class OpenAICompatibleAdapter:
         self._api_key = api_key if api_key else None
         self._timeout_seconds = float(timeout_seconds)
         self._max_response_bytes = max_response_bytes
-        self._opener = build_opener(_NoRedirect())
+        self._opener = build_opener(ProxyHandler({}), _NoRedirect())
 
     def __repr__(self) -> str:
         return (
