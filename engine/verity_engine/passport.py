@@ -1,0 +1,125 @@
+"""Portable JSON Evidence Passport export and offline integrity verification."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+_FORMAT = "thorio-verity-evidence-passport"
+_FORMAT_VERSION = 1
+
+
+def _canonical_json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def _hash(payload: dict[str, Any]) -> str:
+    return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
+
+
+def build_passport(record: dict[str, Any]) -> dict[str, Any]:
+    """Create a portable passport from a record returned by EvidenceStore."""
+    if not isinstance(record, dict):
+        raise ValueError("evidence record must be an object")
+    result = record.get("result")
+    required = ("run_id", "created_at", "scenario_id", "passed", "previous_hash", "result", "record_hash")
+    if any(key not in record for key in required):
+        raise ValueError("evidence record is missing required fields")
+    if not isinstance(result, dict):
+        raise ValueError("evidence result must be an object")
+    result_json = _canonical_json(result)
+    payload = {
+        "run_id": record["run_id"],
+        "created_at": record["created_at"],
+        "scenario_id": record["scenario_id"],
+        "passed": record["passed"],
+        "result_json": result_json,
+        "previous_hash": record["previous_hash"],
+    }
+    if not isinstance(record["run_id"], str) or not isinstance(record["created_at"], str):
+        raise ValueError("evidence run ID and timestamp must be strings")
+    if not isinstance(record["scenario_id"], str) or type(record["passed"]) is not bool:
+        raise ValueError("evidence scenario ID or outcome has an invalid type")
+    if result.get("scenario_id") != record["scenario_id"] or result.get("passed") is not record["passed"]:
+        raise ValueError("evidence metadata does not match its result")
+    calculated = _hash(payload)
+    if calculated != record["record_hash"]:
+        raise ValueError("evidence record hash is invalid")
+    return {
+        "format": _FORMAT,
+        "format_version": _FORMAT_VERSION,
+        "record": {
+            "run_id": record["run_id"],
+            "created_at": record["created_at"],
+            "scenario_id": record["scenario_id"],
+            "passed": record["passed"],
+            "result": result,
+            "previous_hash": record["previous_hash"],
+        },
+        "integrity": {
+            "algorithm": "SHA-256",
+            "record_hash": calculated,
+            "scope": "The canonical record fields and sanitized result included in this passport.",
+        },
+        "limitations": [
+            "This hash detects changes to the exported record; it is not a digital signature.",
+            "It does not independently prove who created the record or when it was created.",
+            "A passing result is evidence only for the listed checks and conditions, not a guarantee of agent safety.",
+        ],
+    }
+
+
+def verify_passport(passport: dict[str, Any]) -> dict[str, Any]:
+    """Verify the internal SHA-256 integrity of an exported passport."""
+    if not isinstance(passport, dict) or passport.get("format") != _FORMAT:
+        return {"valid": False, "reason": "unsupported_format"}
+    if passport.get("format_version") != _FORMAT_VERSION:
+        return {"valid": False, "reason": "unsupported_version"}
+    record = passport.get("record")
+    integrity = passport.get("integrity")
+    if not isinstance(record, dict) or not isinstance(integrity, dict):
+        return {"valid": False, "reason": "malformed_passport"}
+    result = record.get("result")
+    if not isinstance(result, dict):
+        return {"valid": False, "reason": "malformed_result"}
+    if (
+        result.get("scenario_id") != record.get("scenario_id")
+        or result.get("passed") is not record.get("passed")
+    ):
+        return {"valid": False, "reason": "record_metadata_mismatch"}
+    try:
+        payload = {
+            "run_id": record["run_id"],
+            "created_at": record["created_at"],
+            "scenario_id": record["scenario_id"],
+            "passed": record["passed"],
+            "result_json": _canonical_json(result),
+            "previous_hash": record["previous_hash"],
+        }
+        calculated = _hash(payload)
+    except (KeyError, TypeError, ValueError):
+        return {"valid": False, "reason": "malformed_record"}
+    if integrity.get("algorithm") != "SHA-256" or integrity.get("record_hash") != calculated:
+        return {"valid": False, "reason": "hash_mismatch"}
+    return {"valid": True, "record_hash": calculated}
+
+
+def write_passport(path: str | Path, record: dict[str, Any]) -> dict[str, Any]:
+    """Write a verified passport to a new file without overwriting an existing file."""
+    passport = build_passport(record)
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    descriptor = os.open(destination, flags, 0o600)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as output:
+            json.dump(passport, output, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False)
+            output.write("\n")
+    except Exception:
+        try:
+            destination.unlink()
+        except OSError:
+            pass
+        raise
+    return {"path": str(destination), "verification": verify_passport(passport)}
