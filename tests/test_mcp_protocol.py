@@ -225,6 +225,36 @@ class MCPProtocolTests(unittest.TestCase):
         self.assertEqual(result["tools"][0]["name"], "legacy_lookup")
         self.assertTrue(result["tools_are_untrusted"])
 
+    def test_rejects_boolean_response_id_when_integer_id_is_expected(self):
+        response = {
+            "jsonrpc": "2.0",
+            "id": True,
+            "result": {
+                "resultType": "complete",
+                "supportedVersions": [MCP_PROTOCOL_VERSION],
+                "capabilities": {},
+                "ttlMs": 1000,
+                "cacheScope": "public",
+            },
+        }
+        with self.assertRaises(ValueError):
+            parse_discover_response(response, expected_id=1)
+
+    def test_rejects_non_string_cache_scope_without_type_error(self):
+        response = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "resultType": "complete",
+                "supportedVersions": [MCP_PROTOCOL_VERSION],
+                "capabilities": {},
+                "ttlMs": 1000,
+                "cacheScope": {},
+            },
+        }
+        with self.assertRaises(ValueError):
+            parse_discover_response(response, expected_id=1)
+
 
 if __name__ == "__main__":
     unittest.main()
