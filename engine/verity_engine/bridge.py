@@ -7,6 +7,7 @@ contact Thorio-hosted services. Every operation is an explicit request.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -29,6 +30,7 @@ _ACTION_FIELDS = {
     "import_scenario": {"id", "action", "path"},
     "import_trace": {"id", "action", "path", "include_tool_metadata"},
     "audit_tool_usage": {"id", "action", "path", "allowed_tools"},
+    "create_evidence_store": {"id", "action", "database_path"},
     "list_evidence": {"id", "action", "database_path", "limit"},
     "verify_evidence": {"id", "action", "database_path"},
     "export_report": {
@@ -107,6 +109,30 @@ def dispatch(request: Any) -> dict[str, Any]:
             trace = load_otlp_json(path, include_tool_metadata=True)
             allowed_tools = request.get("allowed_tools")
             result = evaluate_tool_usage_policy(trace, allowed_tools=allowed_tools)
+        elif action == "create_evidence_store":
+            path_value = request.get("database_path")
+            if not isinstance(path_value, str) or not path_value:
+                raise ValueError("database_path must be a non-empty path string")
+            database = Path(path_value)
+            if not database.is_absolute():
+                raise ValueError("database_path must be an absolute local path")
+            database.parent.mkdir(parents=True, exist_ok=True)
+            descriptor = os.open(
+                database,
+                os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+                0o600,
+            )
+            os.close(descriptor)
+            try:
+                EvidenceStore(database)
+            except BaseException:
+                database.unlink(missing_ok=True)
+                raise
+            result = {
+                "database_path": str(database),
+                "created": True,
+                "records": 0,
+            }
         elif action == "list_evidence":
             database = _existing_database(request.get("database_path"))
             limit = request.get("limit", 100)
