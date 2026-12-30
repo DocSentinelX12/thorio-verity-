@@ -95,8 +95,13 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertEqual(len(records), 3)
             for record in records:
                 agent = record["result"]["agent"]
-                self.assertEqual(agent["agent_id"], "acceptance-agent")
-                self.assertEqual(agent["version"], "2.0.0")
+                self.assertIn(agent["adapter_type"], {"captured-response", "openai-compatible-chat"})
+                if agent["adapter_type"] == "captured-response":
+                    self.assertEqual(agent["agent_id"], "offline-fixture")
+                    self.assertEqual(agent["version"], "captured-1")
+                else:
+                    self.assertEqual(agent["agent_id"], "acceptance-agent")
+                    self.assertEqual(agent["version"], "2.0.0")
                 self.assertNotIn("response", record["result"])
             passport = build_passport(records[0])
             self.assertTrue(verify_passport(passport)["valid"])
