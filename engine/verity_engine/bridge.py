@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from .evidence_store import EvidenceStore
-from .agent_profiles import AgentProfile
+from .agent_profiles import AgentProfile, compare_agent_versions
 from .suite import run_agent_suite
 from .execution import execute_and_record
 from .openai_compatible import OpenAICompatibleAdapter
@@ -42,6 +42,9 @@ _ACTION_FIELDS = {
         "brand_name", "accent_color", "thorio_attribution",
     },
     "discover_mcp": {"id", "action", "command", "env", "cwd", "timeout_seconds"},
+    "export_suite_snapshot": {"id", "action", "snapshot", "output_path"},
+    "load_suite_snapshot": {"id", "action", "path"},
+    "compare_agent_versions": {"id", "action", "before", "after"},
     "run_agent_suite": {
         "id", "action", "scenarios", "agent_id", "agent_name", "agent_version", "credential_id",
         "base_url", "model", "api_key", "timeout_seconds",
@@ -224,6 +227,38 @@ def dispatch(request: Any) -> dict[str, Any]:
                 adapter,
                 EvidenceStore(database),
                 agent_metadata=safe_agent_metadata,
+            )
+        elif action == "export_suite_snapshot":
+            snapshot = request.get("snapshot")
+            compare_agent_versions(snapshot, snapshot)
+            output_value = request.get("output_path")
+            if not isinstance(output_value, str) or not output_value or not Path(output_value).is_absolute():
+                raise ValueError("output_path must be an absolute local file path")
+            encoded = json.dumps(
+                snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8")
+            if len(encoded) > 1024 * 1024:
+                raise ValueError("suite snapshot exceeds the 1 MiB size limit")
+            descriptor = os.open(
+                output_value, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
+            )
+            try:
+                with os.fdopen(descriptor, "wb") as output:
+                    output.write(encoded)
+            except BaseException:
+                Path(output_value).unlink(missing_ok=True)
+                raise
+            result = {"snapshot_path": output_value, "bytes": len(encoded)}
+        elif action == "load_suite_snapshot":
+            path = _absolute_file(request.get("path"), "suite snapshot")
+            if path.stat().st_size > 1024 * 1024:
+                raise ValueError("suite snapshot exceeds the 1 MiB size limit")
+            snapshot = json.loads(path.read_text(encoding="utf-8"))
+            compare_agent_versions(snapshot, snapshot)
+            result = {"snapshot": snapshot}
+        elif action == "compare_agent_versions":
+            result = compare_agent_versions(
+                request.get("before"), request.get("after")
             )
         elif action == "run_agent_suite":
             if request.get("user_confirmed") is not True:
