@@ -83,6 +83,8 @@ class DesktopPackageTests(unittest.TestCase):
         self.assertIn("pick_save_file", rust)
         self.assertIn('id="browse-scenario"', html)
         self.assertIn('id="browse-database"', html)
+        self.assertIn('id="browse-scenario"', html)
+        self.assertIn('id="browse-report-database"', html)
         self.assertIn('id="browse-report"', html)
         self.assertIn('id="browse-mcp"', html)
         self.assertIn('pick_open_file', script)
