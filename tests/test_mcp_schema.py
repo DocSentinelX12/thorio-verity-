@@ -72,9 +72,10 @@ class MCPToolSchemaTests(unittest.TestCase):
         self.assertFalse(result["complete"])
 
     def test_enforces_depth_and_node_limits(self):
-        schema = {"type": "object", "properties": {"a": {"type": "string"}}}
+        schema = {"type": "string"}
         value = "x"
         for _ in range(40):
+            schema = {"type": "object", "properties": {"a": schema}}
             value = {"a": value}
         result = validate_tool_arguments(schema, value)
         self.assertFalse(result["valid"])
