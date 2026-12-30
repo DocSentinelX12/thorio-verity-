@@ -226,7 +226,8 @@ class EvidenceStore:
                     "reason": "invalid_result_json",
                 }
             if (
-                parsed.get("scenario_id") != row["scenario_id"]
+                not isinstance(parsed, dict)
+                or parsed.get("scenario_id") != row["scenario_id"]
                 or parsed.get("passed") is not bool(row["passed"])
             ):
                 return {
