@@ -1,0 +1,207 @@
+"""Explicit, local-only MCP stdio discovery transport.
+
+The client starts a customer-selected executable only when discover() is
+called. It sends exactly one server/discover request and never invokes tools.
+No shell, network access, automatic package installation, or ambient
+environment inheritance is used.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import queue
+import subprocess
+import threading
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+from .mcp_protocol import build_discover_request, parse_discover_response
+
+_DEFAULT_TIMEOUT_SECONDS = 10.0
+_DEFAULT_MAX_MESSAGE_BYTES = 1024 * 1024
+_REQUEST_ID = "verity-discovery-1"
+
+
+class StdioMCPClient:
+    """One-shot MCP stdio discovery client for a customer-configured process."""
+
+    def __init__(
+        self,
+        *,
+        command: Sequence[str],
+        env: Mapping[str, str] | None = None,
+        cwd: str | os.PathLike[str] | None = None,
+        timeout_seconds: float = _DEFAULT_TIMEOUT_SECONDS,
+        max_message_bytes: int = _DEFAULT_MAX_MESSAGE_BYTES,
+    ) -> None:
+        if isinstance(command, (str, bytes)) or not isinstance(command, Sequence) or not command:
+            raise ValueError("command must be a non-empty sequence of executable and arguments")
+        if any(not isinstance(part, str) or not part or "\x00" in part for part in command):
+            raise ValueError("every command argument must be a non-empty string without NUL")
+        executable = Path(command[0])
+        if not executable.is_absolute() or not executable.is_file():
+            raise ValueError("command executable must be an existing absolute file path")
+        if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)):
+            raise ValueError("timeout_seconds must be a number")
+        if not 0.05 <= float(timeout_seconds) <= 60:
+            raise ValueError("timeout_seconds must be between 0.05 and 60")
+        if type(max_message_bytes) is not int or not 128 <= max_message_bytes <= 8 * 1024 * 1024:
+            raise ValueError("max_message_bytes must be between 128 bytes and 8 MiB")
+
+        safe_env: dict[str, str] = {}
+        if env is not None:
+            if not isinstance(env, Mapping):
+                raise ValueError("env must be a mapping of explicit environment variables")
+            for key, value in env.items():
+                if (
+                    not isinstance(key, str)
+                    or not key
+                    or "=" in key
+                    or "\x00" in key
+                    or not isinstance(value, str)
+                    or "\x00" in value
+                ):
+                    raise ValueError("environment keys and values must be valid strings")
+                safe_env[key] = value
+
+        resolved_cwd: str | None = None
+        if cwd is not None:
+            working_directory = Path(cwd)
+            if not working_directory.is_absolute() or not working_directory.is_dir():
+                raise ValueError("cwd must be an existing absolute directory")
+            resolved_cwd = str(working_directory)
+
+        self._command = tuple(command)
+        self._env = safe_env
+        self._cwd = resolved_cwd
+        self._timeout_seconds = float(timeout_seconds)
+        self._max_message_bytes = max_message_bytes
+        self._process: subprocess.Popen[bytes] | None = None
+        self._reader_thread: threading.Thread | None = None
+        self._messages: queue.Queue[bytes | BaseException | None] = queue.Queue(maxsize=4)
+        self._closed = False
+
+    @property
+    def is_running(self) -> bool:
+        """Whether the one-shot child process is currently alive."""
+        return self._process is not None and self._process.poll() is None
+
+    def _read_one_line(self, stream: Any) -> None:
+        try:
+            line = stream.readline(self._max_message_bytes + 1)
+            self._messages.put(line)
+        except BaseException as exc:
+            self._messages.put(exc)
+
+    def _start(self) -> None:
+        if self._closed:
+            raise RuntimeError("MCP stdio client is closed")
+        if self._process is not None:
+            raise RuntimeError("MCP stdio discovery can only be started once")
+        try:
+            self._process = subprocess.Popen(
+                self._command,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                cwd=self._cwd,
+                env=self._env,
+                shell=False,
+                close_fds=True,
+                bufsize=0,
+            )
+        except OSError as exc:
+            raise RuntimeError("could not start the configured MCP server process") from exc
+
+    def _receive_line(self) -> bytes:
+        process = self._process
+        if process is None or process.stdout is None:
+            raise RuntimeError("MCP server process is not running")
+        reader = threading.Thread(
+            target=self._read_one_line,
+            args=(process.stdout,),
+            name="verity-mcp-stdout-reader",
+            daemon=True,
+        )
+        self._reader_thread = reader
+        reader.start()
+        try:
+            message = self._messages.get(timeout=self._timeout_seconds)
+        except queue.Empty as exc:
+            raise TimeoutError("MCP server did not respond before the discovery timeout") from exc
+        if isinstance(message, BaseException):
+            raise RuntimeError("could not read MCP server output") from message
+        if not message:
+            raise RuntimeError("MCP server closed stdout without a discovery response")
+        if len(message) > self._max_message_bytes:
+            raise ValueError("MCP server response exceeds the configured message-size limit")
+        if not message.endswith(b"\n"):
+            raise ValueError("MCP stdio response must end with a newline")
+        return message[:-1]
+
+    def discover(self) -> dict[str, Any]:
+        """Start the configured process, exchange discovery, then always stop it."""
+        if self._closed:
+            raise RuntimeError("MCP stdio client is closed")
+        self._start()
+        try:
+            process = self._process
+            if process is None or process.stdin is None:
+                raise RuntimeError("MCP server process did not expose stdin")
+            request = build_discover_request(_REQUEST_ID)
+            encoded = json.dumps(
+                request, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8") + b"\n"
+            if len(encoded) > self._max_message_bytes:
+                raise ValueError("MCP discovery request exceeds the configured message-size limit")
+            process.stdin.write(encoded)
+            process.stdin.flush()
+
+            raw_response = self._receive_line()
+            try:
+                response = json.loads(raw_response.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError("MCP server returned invalid UTF-8 JSON") from exc
+            if not isinstance(response, dict):
+                raise ValueError("MCP server response must be a JSON object")
+            if "method" in response:
+                raise ValueError("MCP server sent an unsupported server-to-client request or notification")
+            return parse_discover_response(response, expected_id=_REQUEST_ID)
+        finally:
+            self.close()
+
+    def close(self) -> None:
+        """Close stdin and stop the child process; safe to call repeatedly."""
+        if self._closed:
+            return
+        self._closed = True
+        process = self._process
+        if process is None:
+            return
+        if process.stdin is not None:
+            try:
+                process.stdin.close()
+            except OSError:
+                pass
+        if process.poll() is None:
+            try:
+                process.wait(timeout=0.25)
+            except subprocess.TimeoutExpired:
+                process.terminate()
+                try:
+                    process.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=1.0)
+        if process.stdout is not None:
+            process.stdout.close()
+        self._process = None
+
+    def __enter__(self) -> "StdioMCPClient":
+        if self._closed:
+            raise RuntimeError("MCP stdio client is closed")
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> None:
+        self.close()
