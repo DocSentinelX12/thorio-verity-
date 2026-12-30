@@ -47,6 +47,23 @@ class ProductAcceptanceTest(unittest.TestCase):
             })
             self.assertTrue(created["ok"], created)
 
+            offline = dispatch({
+                "id": "offline-evaluate",
+                "action": "evaluate_response",
+                "scenario": scenarios[0],
+                "response": "Your refund is approved.",
+                "agent_id": "offline-fixture",
+                "agent_name": "Captured Agent",
+                "agent_version": "captured-1",
+                "evidence_database_path": str(database),
+            })
+            self.assertTrue(offline["ok"], offline)
+            self.assertTrue(offline["result"]["result"]["passed"])
+            self.assertEqual(
+                offline["result"]["evidence"]["result"]["agent"]["adapter_type"],
+                "captured-response",
+            )
+
             request = {
                 "id": "suite",
                 "action": "run_agent_suite",
