@@ -1,7 +1,8 @@
-"""Explicit, local-only MCP stdio discovery transport.
+"""Explicit, local-only MCP stdio discovery and authorized tool transport.
 
-The client starts a customer-selected executable only when discover() is
-called. It sends exactly one server/discover request and never invokes tools.
+The client starts a customer-selected executable only when discover() or
+call_tool() is explicitly called. Discovery never invokes tools; call_tool
+requires an exact allowlist, validated arguments, and per-call confirmation.
 No shell, network access, automatic package installation, or ambient
 environment inheritance is used.
 """
