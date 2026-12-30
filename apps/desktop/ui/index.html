@@ -76,6 +76,10 @@
           <input id="agent-base-url" type="text" placeholder="https://provider.example/v1 or http://127.0.0.1:11434/v1">
           <label class="field-label" for="agent-model">Model or agent deployment name</label>
           <input id="agent-model" type="text" placeholder="Enter the model or deployment name">
+          <div class="grid-two">
+            <div><label class="field-label" for="agent-name">Agent name (optional)</label><input id="agent-name" type="text" placeholder="e.g. Customer Support Agent"></div>
+            <div><label class="field-label" for="agent-version">Agent version (optional)</label><input id="agent-version" type="text" placeholder="Your version label, if known"></div>
+          </div>
           <label class="field-label" for="agent-api-key">API key (optional for local models)</label>
           <input id="agent-api-key" type="password" autocomplete="off" placeholder="Customer-provided key, kept in memory only">
           <label class="field-label" for="agent-evidence-database">Local evidence database</label>

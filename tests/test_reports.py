@@ -149,6 +149,14 @@ class HTMLReportTests(unittest.TestCase):
         self.assertIn("release-4", report)
         self.assertIn("local-model", report)
 
+    def test_rejects_agent_metadata_without_adapter_identity(self):
+        record = {
+            **SAMPLE_RECORD,
+            "result": {**SAMPLE_RECORD["result"], "agent": {"name": "Unknown"}},
+        }
+        with self.assertRaises(ValueError):
+            build_html_report([record])
+
 
 if __name__ == "__main__":
     unittest.main()

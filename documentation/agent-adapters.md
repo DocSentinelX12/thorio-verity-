@@ -61,3 +61,12 @@ This adapter is a single prompt/response interface. It does not yet:
 
 The separate MCP integration supports discovery and individually confirmed
 single-tool calls, but it is not yet a complete agent conversation runtime.
+
+
+## Agent identity in evidence
+
+The customer can optionally supply an agent name and version label. The
+evidence store records those user-reported labels with the adapter type and
+model name. Thorio does not independently verify a user-entered version label
+or attest that the endpoint is running that exact build. API keys, endpoint
+credentials, prompts, and raw responses are not included in the stored record.

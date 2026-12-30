@@ -111,6 +111,8 @@
         scenario,
         base_url:$("#agent-base-url").value.trim(),
         model:$("#agent-model").value.trim(),
+        agent_name:$("#agent-name").value.trim() || null,
+        agent_version:$("#agent-version").value.trim() || null,
         api_key:$("#agent-api-key").value || null,
         evidence_database_path:databasePath,
         user_confirmed:true

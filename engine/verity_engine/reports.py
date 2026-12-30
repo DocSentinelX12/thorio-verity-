@@ -60,7 +60,11 @@ def _validate_record(record: Any) -> dict[str, Any]:
     if "agent" in result:
         agent = result["agent"]
         allowed_agent_fields = {"name", "version", "adapter_type", "model"}
-        if not isinstance(agent, dict) or set(agent) - allowed_agent_fields:
+        if (
+            not isinstance(agent, dict)
+            or set(agent) - allowed_agent_fields
+            or "adapter_type" not in agent
+        ):
             raise ValueError("evidence agent metadata is malformed")
         safe_agent = {}
         for field, value in agent.items():
