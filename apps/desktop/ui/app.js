@@ -119,6 +119,7 @@
       });
       currentDatabase = databasePath;
       $("#agent-evidence-database").value = databasePath;
+      $("#report-database").value = databasePath;
       $("#evidence-count").textContent = "Updated";
       const run = result.result;
       const checks = run.checks.map((check) => (check.passed ? "PASS" : "FAIL") + " · " + check.type + " · " + check.expected).join("\n");
@@ -243,7 +244,8 @@
         tool_name,
         arguments:argumentsValue,
         allowed_tools:[tool_name],
-        user_confirmed:true
+        user_confirmed:true,
+        timeout_seconds:60
       });
       showResult($("#mcp-call-result"), pretty(result), result.is_error ? "error" : "success");
     } catch (error) {
