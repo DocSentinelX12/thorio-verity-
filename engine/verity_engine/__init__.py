@@ -4,7 +4,13 @@ from .adapters import AgentAdapter, CallableAgentAdapter
 from .agent_profiles import AgentProfile, compare_agent_versions
 from .evidence_store import EvidenceStore
 from .execution import execute_and_record
-from .mcp_protocol import MCP_PROTOCOL_VERSION, build_discover_request, parse_discover_response
+from .mcp_protocol import (
+    MCP_PROTOCOL_VERSION,
+    build_discover_request,
+    build_list_tools_request,
+    parse_discover_response,
+    parse_list_tools_response,
+)
 from .mcp_stdio import StdioMCPClient
 from .passport import build_passport, verify_passport, write_passport
 from .runner import run_scenario, validate_scenario
@@ -29,6 +35,8 @@ __all__ = [
     "run_agent_suite",
     "MCP_PROTOCOL_VERSION",
     "build_discover_request",
+    "build_list_tools_request",
     "parse_discover_response",
+    "parse_list_tools_response",
     "StdioMCPClient",
 ]
