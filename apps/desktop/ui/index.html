@@ -55,7 +55,7 @@
       <section class="view" id="view-scenarios" data-view-panel="scenarios">
         <div class="page-intro"><div><div class="eyebrow">REPEATABLE TESTING</div><h2>Scenario lab</h2><p>Describe the expected behavior, then validate the test definition before execution.</p></div><span class="status-tag">DETERMINISTIC CHECKS</span></div>
         <div class="panel editor-panel">
-          <div class="panel-heading"><div><div class="eyebrow">SCENARIO DEFINITION</div><h3>Test case JSON</h3></div><button class="subtle-button" id="load-example">Load example</button></div>
+          <div class="panel-heading"><div><div class="eyebrow">SCENARIO DEFINITION</div><h3>Test case JSON</h3></div><div class="button-group"><button class="subtle-button" id="browse-scenario">Open scenario file</button><button class="subtle-button" id="load-example">Load example</button></div></div>
           <label class="field-label" for="scenario-json">Scenario definition</label>
           <textarea id="scenario-json" class="code-editor" spellcheck="false" aria-describedby="scenario-help">{
   "id": "refund-policy-check",
@@ -77,7 +77,7 @@
         <div class="page-intro"><div><div class="eyebrow">AGENT CONNECTION CENTER</div><h2>Connections</h2><p>Discover an MCP server running under your control. No tool actions are executed.</p></div><span class="status-tag">DISCOVERY ONLY</span></div>
         <div class="panel">
           <div class="panel-heading"><div><div class="eyebrow">LOCAL MCP SERVER</div><h3>Server launch configuration</h3></div><span class="panel-symbol">⇄</span></div>
-          <label class="field-label" for="mcp-command">Executable and arguments (JSON array)</label>
+          <div class="field-row"><label class="field-label" for="mcp-command">Executable and arguments (JSON array)</label><button class="subtle-button" id="browse-mcp">Choose executable</button></div>
           <textarea id="mcp-command" class="code-editor compact" spellcheck="false">["/absolute/path/to/your-mcp-server", "--stdio"]</textarea>
           <p class="muted small">Enter the executable and each argument separately. No shell command is interpreted. Only enter a program you trust.</p>
           <label class="field-label" for="mcp-env">Additional environment variables (JSON object)</label>
@@ -92,7 +92,7 @@
         <div class="page-intro"><div><div class="eyebrow">TAMPER-EVIDENT HISTORY</div><h2>Evidence history</h2><p>Inspect records saved in your local SQLite evidence database.</p></div><span class="status-tag">LOCAL DATABASE</span></div>
         <div class="panel">
           <label class="field-label" for="database-path">Absolute path to evidence database</label>
-          <div class="inline-form"><input id="database-path" type="text" placeholder="Absolute path for your evidence.sqlite3 file"><button class="primary-button" id="create-database">Create workspace</button><button class="subtle-button" id="load-evidence">Load evidence</button></div>
+          <div class="inline-form"><input id="database-path" type="text" placeholder="Choose a local evidence database"><button class="subtle-button" id="browse-database">Browse</button><button class="primary-button" id="create-database">Create workspace</button><button class="subtle-button" id="load-evidence">Load evidence</button></div>
           <div class="editor-footer"><span class="muted small">Create a new local database or load an existing one.</span><button class="subtle-button" id="verify-evidence">Verify integrity</button></div>
           <div id="evidence-result" class="result-box" role="status" aria-live="polite">Choose a local evidence database to begin.</div>
           <div id="evidence-table" class="table-wrap"></div>
@@ -103,8 +103,8 @@
         <div class="page-intro"><div><div class="eyebrow">CLIENT-READY EVIDENCE</div><h2>Reports</h2><p>Export an offline HTML report from a verified local evidence history.</p></div><span class="status-tag">OFFLINE EXPORT</span></div>
         <div class="panel">
           <div class="panel-heading"><div><div class="eyebrow">REPORT SETTINGS</div><h3>Generate an evidence report</h3></div><span class="panel-symbol">▧</span></div>
-          <label class="field-label" for="report-database">Evidence database path</label><input id="report-database" type="text" placeholder="Absolute path to evidence.sqlite3">
-          <label class="field-label" for="report-output">New report output path</label><input id="report-output" type="text" placeholder="Absolute path ending in .html">
+          <label class="field-label" for="report-database">Evidence database path</label><div class="inline-form"><input id="report-database" type="text" placeholder="Choose a local evidence database"><button class="subtle-button" id="browse-report-database">Browse</button></div>
+          <label class="field-label" for="report-output">New report output path</label><div class="inline-form"><input id="report-output" type="text" placeholder="Choose where to save your HTML report"><button class="subtle-button" id="browse-report">Save as</button></div>
           <label class="field-label" for="report-brand">Report brand name</label><input id="report-brand" type="text" value="Thorio Verity">
           <label class="check-row"><input type="checkbox" id="report-attribution" checked> Include Thorio Verity attribution</label>
           <div class="editor-footer"><span class="muted small">Existing files will not be overwritten.</span><button class="primary-button" id="export-report">Export report <span>→</span></button></div>
