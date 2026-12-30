@@ -39,6 +39,16 @@ Both editions are intended to share the same assurance engine. The Business edit
 
 The repository contains the initial product specifications and the first working deterministic scenario-runner slice. The runner evaluates an explicitly supplied agent adapter response against case-insensitive text checks. It makes no network calls and requires no third-party packages. This is an early engine component, not a complete agent testing product.
 
+## MCP integration progress
+
+The repository now includes a side-effect-free MCP discovery message builder
+and validator for protocol revision `2026-07-28`. It validates JSON-RPC
+response IDs, supported protocol versions, capability structure and size,
+and optional server identity. It intentionally does not launch a server,
+open a network connection, list tools, or execute tools. A real transport
+adapter and a separately tested legacy compatibility path are still future
+work. See [MCP connection safety](documentation/mcp-connection-safety.md).
+
 ## Non-goals
 
 - A Thorio-hosted SaaS product
