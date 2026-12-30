@@ -255,6 +255,21 @@ class MCPProtocolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_discover_response(response, expected_id=1)
 
+    def test_rejects_impossible_calendar_date_as_protocol_version(self):
+        response = {
+            "jsonrpc": "2.0",
+            "id": 7,
+            "result": {
+                "resultType": "complete",
+                "supportedVersions": ["2026-19-45"],
+                "capabilities": {},
+                "ttlMs": 1000,
+                "cacheScope": "private",
+            },
+        }
+        with self.assertRaises(ValueError):
+            parse_discover_response(response, expected_id=7)
+
 
 if __name__ == "__main__":
     unittest.main()
