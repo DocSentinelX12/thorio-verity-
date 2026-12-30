@@ -198,7 +198,8 @@ def build_html_report(
         + "</p></header><p class=\"disclaimer\">This report records the outcomes "
         "of the tests shown. It describes only the scenarios and conditions "
         "actually tested and does not guarantee that an AI agent is safe, secure, "
-        "or free from defects.</p>"
+        "or free from defects. Hashes are displayed as recorded; use the local "
+        "evidence-chain verifier to verify the stored sequence.</p>"
         + "".join(cards)
         + attribution
         + "</main></body></html>"
