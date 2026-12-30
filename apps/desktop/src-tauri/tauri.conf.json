@@ -30,7 +30,7 @@
     "shortDescription": "Independent AI agent assurance",
     "longDescription": "Test AI agents, inspect failures, and produce tamper-evident evidence locally.",
     "resources": [
-      "resources/verity-engine"
+      "resources/"
     ]
   }
 }
