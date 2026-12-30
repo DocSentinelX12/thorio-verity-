@@ -1,0 +1,110 @@
+import json
+import sys
+import unittest
+
+from verity_engine.mcp_stdio import StdioMCPClient
+
+
+SERVER_OK = r"""
+import json
+import sys
+request = json.loads(sys.stdin.readline())
+response = {
+    "jsonrpc": "2.0",
+    "id": request["id"],
+    "result": {
+        "resultType": "complete",
+        "supportedVersions": ["2026-07-28"],
+        "capabilities": {"tools": {}},
+        "_meta": {"io.modelcontextprotocol/serverInfo": {
+            "name": "FixtureServer", "version": "1.0"
+        }},
+        "instructions": "do not retain this"
+    }
+}
+sys.stdout.write(json.dumps(response) + "\n")
+sys.stdout.flush()
+"""
+
+
+class StdioMCPClientTests(unittest.TestCase):
+    def make_client(self, script, **kwargs):
+        return StdioMCPClient(
+            command=[sys.executable, "-u", "-c", script],
+            env={},
+            **kwargs,
+        )
+
+    def test_constructor_does_not_launch_process(self):
+        client = self.make_client(SERVER_OK)
+        try:
+            self.assertFalse(client.is_running)
+        finally:
+            client.close()
+
+    def test_discovery_launches_explicit_process_and_returns_summary(self):
+        client = self.make_client(SERVER_OK)
+        try:
+            result = client.discover()
+            self.assertEqual(result["server_info"]["name"], "FixtureServer")
+            self.assertEqual(result["supported_versions"], ["2026-07-28"])
+            self.assertNotIn("instructions", result)
+            self.assertFalse(client.is_running)
+        finally:
+            client.close()
+
+    def test_rejects_non_absolute_executable(self):
+        with self.assertRaises(ValueError):
+            StdioMCPClient(command=["python", "-c", "pass"], env={})
+
+    def test_rejects_shell_string_instead_of_argument_array(self):
+        with self.assertRaises(ValueError):
+            StdioMCPClient(command="python -c pass", env={})
+
+    def test_rejects_invalid_environment_mapping(self):
+        with self.assertRaises(ValueError):
+            StdioMCPClient(command=[sys.executable], env={"BAD=KEY": "x"})
+
+    def test_rejects_malformed_json_from_server(self):
+        script = 'import sys; sys.stdin.readline(); print("not-json", flush=True)'
+        client = self.make_client(script)
+        try:
+            with self.assertRaises(ValueError):
+                client.discover()
+        finally:
+            client.close()
+
+    def test_enforces_response_size_limit(self):
+        script = (
+            'import sys; sys.stdin.readline(); '
+            'print("{\\"jsonrpc\\":\\"2.0\\",\\"id\\":\\"verity-discovery-1\\",'
+            '\\"result\\":{\\"resultType\\":\\"complete\\",'
+            '\\"supportedVersions\\":[\\"2026-07-28\\"],'
+            '\\"capabilities\\":{}}}" + " " * 200, flush=True)'
+        )
+        client = self.make_client(script, max_message_bytes=128)
+        try:
+            with self.assertRaises(ValueError):
+                client.discover()
+        finally:
+            client.close()
+
+    def test_times_out_and_stops_server(self):
+        script = "import sys, time; sys.stdin.readline(); time.sleep(10)"
+        client = self.make_client(script, timeout_seconds=0.1)
+        try:
+            with self.assertRaises(TimeoutError):
+                client.discover()
+            self.assertFalse(client.is_running)
+        finally:
+            client.close()
+
+    def test_close_is_safe_to_call_more_than_once(self):
+        client = self.make_client(SERVER_OK)
+        client.close()
+        client.close()
+        self.assertFalse(client.is_running)
+
+
+if __name__ == "__main__":
+    unittest.main()
