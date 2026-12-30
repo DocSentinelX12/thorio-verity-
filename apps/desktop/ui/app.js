@@ -200,7 +200,7 @@
       }
       const fields = {
         scenarios,
-        agent_id:$("#suite-agent-id").value.trim(),
+        agent_id:$("#suite-agent-id").value.trim() || $("#agent-name").value.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64),
         agent_name:$("#agent-name").value.trim(),
         agent_version:$("#agent-version").value.trim(),
         base_url:$("#agent-base-url").value.trim(),
@@ -216,7 +216,7 @@
       $("#report-database").value = databasePath;
       $("#database-path").value = databasePath;
       const rows = result.results.map((item) =>
-        (item.passed ? "PASS" : "FAIL") + " · " + item.scenario_id + " · " + item.run_id
+        (item.passed ? "PASS" : "FAIL") + " · " + item.scenario_id + " · " + item.run_id + " · " + item.record_hash
       ).join("\n");
       showResult($("#agent-suite-result"),
         "Suite complete\nAgent: " + result.display_name + " (" + result.agent_id + ")\nVersion: " + result.version +
