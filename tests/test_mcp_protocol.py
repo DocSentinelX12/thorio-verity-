@@ -26,8 +26,6 @@ class MCPProtocolTests(unittest.TestCase):
                 "resultType": "complete",
                 "supportedVersions": [MCP_PROTOCOL_VERSION],
                 "capabilities": {"tools": {"listChanged": True}, "resources": {}},
-                "ttlMs": 60000,
-                "cacheScope": "private",
                 "_meta": {
                     "io.modelcontextprotocol/serverInfo": {
                         "name": "Example server",
@@ -36,6 +34,7 @@ class MCPProtocolTests(unittest.TestCase):
                 },
                 "instructions": "Contains private operational details",
                 "ttlMs": 1000,
+                "cacheScope": "private",
             },
         }
         result = parse_discover_response(response, expected_id=7)
@@ -67,6 +66,8 @@ class MCPProtocolTests(unittest.TestCase):
                 "resultType": "complete",
                 "supportedVersions": ["not-a-version"],
                 "capabilities": {},
+                "ttlMs": 1000,
+                "cacheScope": "public",
             },
         }
         with self.assertRaises(ValueError):
