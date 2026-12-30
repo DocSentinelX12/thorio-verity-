@@ -30,12 +30,14 @@ python packaging/build_sidecar.py
 
 The script builds the executable on the current operating system and places it
 in the Tauri resource directory. Each target OS needs its own native sidecar.
-Then install the Tauri CLI and run:
+Generate the platform icon set from the included SVG source, then install the
+Tauri CLI and run:
 
 ```bash
 cargo install tauri-cli --version 2.13.1 --locked
 cd apps/desktop/src-tauri
-tauri dev
+cargo tauri icon ../../../packaging/verity-icon.svg
+cargo tauri dev
 ```
 
 A complete packaged build must include the engine resource. Each operating
