@@ -7,6 +7,7 @@ tools. Transport code must be a separate, explicitly invoked layer.
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import date
 from typing import Any
@@ -266,6 +267,100 @@ def parse_list_tools_response(
         "ttl_ms": ttl_ms,
         "cache_scope": cache_scope,
         "tools_are_untrusted": True,
+    }
+
+_MAX_TOOL_RESULT_BLOCKS = 100
+_MAX_TOOL_TEXT_BYTES = 512 * 1024
+_MAX_STRUCTURED_RESULT_BYTES = 512 * 1024
+
+
+def parse_tool_call_response(
+    response: dict[str, Any],
+    *,
+    expected_id: str | int,
+) -> dict[str, Any]:
+    """Validate a tools/call result and return bounded, privacy-conscious output.
+
+    Text blocks are retained for the user. Image, audio, resource, and extension
+    blocks are represented by type only; their potentially large or sensitive
+    payloads are not copied into the desktop bridge response.
+    """
+    if not isinstance(response, dict):
+        raise ValueError("MCP tools/call response must be an object")
+    response_id = response.get("id")
+    if (
+        response.get("jsonrpc") != "2.0"
+        or not _valid_request_id(expected_id)
+        or not _valid_request_id(response_id)
+        or type(response_id) is not type(expected_id)
+        or response_id != expected_id
+    ):
+        raise ValueError("MCP tools/call response envelope is invalid")
+    if set(response) - {"jsonrpc", "id", "result", "error"}:
+        raise ValueError("MCP tools/call response contains unsupported top-level fields")
+    if "error" in response:
+        error = response["error"]
+        if (
+            not isinstance(error, dict)
+            or type(error.get("code")) is not int
+            or not isinstance(error.get("message"), str)
+            or len(error["message"]) > 2000
+        ):
+            raise ValueError("MCP tools/call returned a malformed JSON-RPC error")
+        raise ValueError(f"MCP tools/call failed with JSON-RPC code {error['code']}")
+
+    result = response.get("result")
+    if not isinstance(result, dict):
+        raise ValueError("MCP tools/call result must be an object")
+    result_type = result.get("resultType", "complete")
+    if result_type != "complete":
+        raise ValueError("MCP tools/call returned an unsupported incomplete result")
+    content = result.get("content")
+    if not isinstance(content, list) or len(content) > _MAX_TOOL_RESULT_BLOCKS:
+        raise ValueError("MCP tools/call content must be a list of at most 100 blocks")
+
+    is_error = result.get("isError", False)
+    if type(is_error) is not bool:
+        raise ValueError("MCP tools/call isError must be a boolean")
+
+    safe_content = []
+    total_text_bytes = 0
+    for index, block in enumerate(content):
+        if not isinstance(block, dict):
+            raise ValueError(f"MCP tool result content[{index}] must be an object")
+        block_type = block.get("type")
+        if not isinstance(block_type, str) or not 1 <= len(block_type) <= 64:
+            raise ValueError(f"MCP tool result content[{index}] has an invalid type")
+        if block_type == "text":
+            text = block.get("text")
+            if not isinstance(text, str):
+                raise ValueError(f"MCP tool result content[{index}].text must be a string")
+            total_text_bytes += len(text.encode("utf-8"))
+            if total_text_bytes > _MAX_TOOL_TEXT_BYTES:
+                raise ValueError("MCP tool text output exceeds the 512 KiB limit")
+            safe_content.append({"type": "text", "text": text})
+        else:
+            safe_content.append({"type": block_type})
+
+    structured_content = result.get("structuredContent")
+    if "structuredContent" in result:
+        try:
+            encoded = json.dumps(
+                structured_content,
+                ensure_ascii=False,
+                separators=(",", ":"),
+                allow_nan=False,
+            ).encode("utf-8")
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise ValueError("MCP structuredContent must be JSON-compatible") from exc
+        if len(encoded) > _MAX_STRUCTURED_RESULT_BYTES:
+            raise ValueError("MCP structuredContent exceeds the 512 KiB limit")
+
+    return {
+        "result_type": "complete",
+        "is_error": is_error,
+        "content": safe_content,
+        "structured_content": structured_content,
     }
 
 
