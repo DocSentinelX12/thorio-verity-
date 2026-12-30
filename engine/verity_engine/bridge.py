@@ -43,7 +43,7 @@ _ACTION_FIELDS = {
     },
     "discover_mcp": {"id", "action", "command", "env", "cwd", "timeout_seconds"},
     "run_agent_suite": {
-        "id", "action", "scenarios", "agent_id", "agent_name", "agent_version",
+        "id", "action", "scenarios", "agent_id", "agent_name", "agent_version", "credential_id",
         "base_url", "model", "api_key", "timeout_seconds",
         "evidence_database_path", "user_confirmed",
     },
