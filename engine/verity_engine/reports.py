@@ -99,7 +99,12 @@ def build_html_report(
     """Render a standalone HTML report without external assets or raw responses."""
     if not isinstance(records, Sequence) or isinstance(records, (str, bytes)):
         raise ValueError("records must be a sequence of evidence records")
-    if not 1 <= len(records) <= _MAX_REPORT_RECORDS:
+    allow_empty_integrity_failure = (
+        isinstance(chain_verification, dict)
+        and chain_verification.get("valid") is False
+        and len(records) == 0
+    )
+    if not allow_empty_integrity_failure and not 1 <= len(records) <= _MAX_REPORT_RECORDS:
         raise ValueError("report must contain between 1 and 1000 evidence records")
     if (
         not isinstance(brand_name, str)
@@ -233,7 +238,7 @@ def build_html_report(
         + "</p></header>"
         + chain_status
         + '<p class="disclaimer">This report records the outcomes '
-        "of the tests shown. It describes only the scenarios and conditions "
+        "where outcomes are displayed. It describes only the scenarios and conditions "
         "actually tested and does not guarantee that an AI agent is safe, secure, "
         "or free from defects. Hashes are displayed as recorded; use the local "
         "evidence-chain verifier to verify the stored sequence.</p>"
@@ -256,8 +261,9 @@ def build_store_html_report(
     """Build a report from an EvidenceStore and verify its complete stored hash chain."""
     if not hasattr(store, "list_runs") or not hasattr(store, "verify_chain"):
         raise ValueError("store must provide list_runs() and verify_chain()")
-    records = store.list_runs(limit)
     verification = store.verify_chain()
+    # If the chain is invalid, do not display potentially tampered run data.
+    records = store.list_runs(limit) if verification.get("valid") is True else []
     return build_html_report(
         records,
         chain_verification=verification,
