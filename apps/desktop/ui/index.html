@@ -97,7 +97,7 @@
         <div class="notice"><strong>Safety and cost:</strong> Use a test or simulation account. The endpoint receives the scenario prompt and any API key used for authentication, and may perform actions through its own tools. Remote providers may charge for usage. Plain HTTP is permitted only for local loopback model servers. No Thorio-hosted service receives your prompts, API key, or results.</div>
         <div class="panel agent-run-panel">
           <div class="panel-heading"><div><div class="eyebrow">REGRESSION TESTING</div><h3>Run a complete scenario suite</h3></div><span class="panel-symbol">✓</span></div>
-          <p class="muted small">Paste a JSON array of scenarios. Every scenario is validated before the first agent request. Each result is saved separately to your local evidence database.</p>
+          <p class="muted small">Paste a JSON array of scenarios. Up to 10 scenarios. The entire suite is validated before the first agent request. Each result is saved separately to your local evidence database.</p>
           <label class="field-label" for="suite-agent-id">Stable agent ID</label>
           <input id="suite-agent-id" type="text" placeholder="e.g. customer-support-agent">
           <label class="field-label" for="suite-json">Scenario suite (JSON array)</label>
