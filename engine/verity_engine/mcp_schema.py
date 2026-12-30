@@ -69,8 +69,11 @@ def validate_tool_arguments(
     errors: list[dict[str, str]] = []
     unsupported: set[str] = set()
     nodes = [0]
+    schema_complete = [True]
 
     def add_error(path: str, keyword: str, message: str) -> None:
+        if keyword in {"schema", "complexity"}:
+            schema_complete[0] = False
         if len(errors) < _MAX_ERRORS:
             errors.append({"path": path, "keyword": keyword, "message": message})
 
@@ -180,7 +183,7 @@ def validate_tool_arguments(
                     add_error(f"{path}.{name}", "additionalProperties", "property is not allowed")
 
     validate(input_schema, arguments, "$", 0)
-    complete = not unsupported
+    complete = not unsupported and schema_complete[0]
     valid: bool | None = False if errors else (True if complete else None)
     return {
         "valid": valid,
@@ -198,7 +201,12 @@ def _matches_type(value: Any, declared_type: str) -> bool:
     if declared_type == "string":
         return isinstance(value, str)
     if declared_type == "integer":
-        return type(value) is int
+        return (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(float(value))
+            and float(value).is_integer()
+        )
     if declared_type == "number":
         return isinstance(value, (int, float)) and not isinstance(value, bool)
     if declared_type == "boolean":
