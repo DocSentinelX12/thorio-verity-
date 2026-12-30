@@ -16,6 +16,8 @@ response = {
         "resultType": "complete",
         "supportedVersions": ["2026-07-28"],
         "capabilities": {"tools": {}},
+        "ttlMs": 60000,
+        "cacheScope": "private",
         "_meta": {"io.modelcontextprotocol/serverInfo": {
             "name": "FixtureServer", "version": "1.0"
         }},
@@ -49,6 +51,8 @@ class StdioMCPClientTests(unittest.TestCase):
             self.assertEqual(result["server_info"]["name"], "FixtureServer")
             self.assertEqual(result["supported_versions"], ["2026-07-28"])
             self.assertNotIn("instructions", result)
+            self.assertEqual([tool["name"] for tool in result["tools"]], ["read_status"])
+            self.assertTrue(result["tools_are_untrusted"])
             self.assertFalse(client.is_running)
         finally:
             client.close()
