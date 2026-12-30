@@ -173,8 +173,15 @@ a message:
 
 - The exact tool name is present in an explicit allowlist.
 - The caller passes `user_confirmed=True` for that individual call.
+- Arguments pass the discovered tool's input schema using the bounded
+  validator.
 - Arguments are a JSON object and remain within a 64 KiB limit.
 - The request identifier and tool name are valid.
+
+If a schema uses unsupported validation keywords, construction is blocked
+unless the caller separately sets `allow_incomplete_schema_validation=True`.
+Known argument failures cannot be overridden. The eventual UI must show the
+schema limitation and exact arguments before allowing this separate override.
 
 These functions only construct a request object. The stdio transport does not
 send `tools/call`, and no remote tool is executed by this feature. The
