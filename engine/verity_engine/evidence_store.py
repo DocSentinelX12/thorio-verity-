@@ -83,11 +83,11 @@ class EvidenceStore:
     def _sanitize_agent_metadata(agent: Any) -> dict[str, str]:
         if not isinstance(agent, dict):
             raise ValueError("agent metadata must be an object")
-        allowed = {"name", "version", "adapter_type", "model"}
+        allowed = {"agent_id", "name", "version", "adapter_type", "model"}
         if set(agent) - allowed:
             raise ValueError("agent metadata contains unsupported fields")
         safe: dict[str, str] = {}
-        for field in ("adapter_type", "name", "version", "model"):
+        for field in ("adapter_type", "agent_id", "name", "version", "model"):
             value = agent.get(field)
             if value is None and field != "adapter_type":
                 continue
