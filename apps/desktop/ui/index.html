@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>Thorio Verity</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="Thorio Verity home">
+        <span class="brand-mark">V</span>
+        <span><strong>thorio</strong><small>VERITY</small></span>
+      </a>
+      <div class="workspace-label">WORKSPACE</div>
+      <nav class="main-nav" aria-label="Main navigation">
+        <button class="nav-item active" data-view="dashboard"><span>◫</span> Overview</button>
+        <button class="nav-item" data-view="scenarios"><span>⌘</span> Scenario lab</button>
+        <button class="nav-item" data-view="connections"><span>⇄</span> Connections</button>
+        <button class="nav-item" data-view="evidence"><span>▤</span> Evidence history</button>
+        <button class="nav-item" data-view="reports"><span>▧</span> Reports</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="local-note"><span class="local-dot"></span><span><strong>Local-first</strong><small>Your data stays on this device</small></span></div>
+        <div class="version">THORIO VERITY · EARLY ACCESS</div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div><div class="eyebrow">INDEPENDENT AI AGENT ASSURANCE</div><h1 id="page-title">Overview</h1></div>
+        <div class="topbar-right"><span class="offline-pill"><span></span> Offline-ready</span><span class="avatar">TV</span></div>
+      </header>
+
+      <section class="view active" id="view-dashboard" data-view-panel="dashboard">
+        <div class="welcome-panel">
+          <div><div class="eyebrow light">TEST WITH CONFIDENCE. DELIVER WITH EVIDENCE.</div><h2>Know how your agents behave<br>before your clients do.</h2><p>Run repeatable checks, inspect failures and create evidence you can stand behind.</p><button class="primary-button" data-go="scenarios">Open scenario lab <span>→</span></button></div>
+          <div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="shield"><span>✓</span></div><i class="spark spark-one"></i><i class="spark spark-two"></i><i class="spark spark-three"></i></div>
+        </div>
+        <div class="section-heading"><div><div class="eyebrow">YOUR LOCAL WORKSPACE</div><h2>Assurance snapshot</h2></div><span class="muted small" id="snapshot-label">Waiting for engine connection</span></div>
+        <div class="metric-grid">
+          <article class="metric-card"><span class="metric-icon blue">◎</span><span class="metric-label">Engine status</span><strong id="engine-status">Checking…</strong><small id="engine-detail">Local engine connection</small></article>
+          <article class="metric-card"><span class="metric-icon violet">▤</span><span class="metric-label">Evidence records</span><strong id="evidence-count">—</strong><small>In selected local database</small></article>
+          <article class="metric-card"><span class="metric-icon mint">✓</span><span class="metric-label">Evidence integrity</span><strong id="integrity-status">Not checked</strong><small id="integrity-detail">Verify your evidence chain</small></article>
+        </div>
+        <div class="two-column">
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">GET STARTED</div><h3>Build your first test</h3></div><span class="panel-symbol">✳</span></div><p class="muted">Start with a scenario that describes an input and the behavior your agent must demonstrate.</p><button class="text-button" data-go="scenarios">Create a scenario <span>→</span></button></article>
+          <article class="panel"><div class="panel-heading"><div><div class="eyebrow">CONNECT AN AGENT</div><h3>Discover an MCP server</h3></div><span class="panel-symbol">⇄</span></div><p class="muted">Inspect a customer-selected local MCP server. Discovery does not execute its tools.</p><button class="text-button" data-go="connections">Open connections <span>→</span></button></article>
+        </div>
+      </section>
+
+      <section class="view" id="view-scenarios" data-view-panel="scenarios">
+        <div class="page-intro"><div><div class="eyebrow">REPEATABLE TESTING</div><h2>Scenario lab</h2><p>Describe the expected behavior, then validate the test definition before execution.</p></div><span class="status-tag">DETERMINISTIC CHECKS</span></div>
+        <div class="panel editor-panel">
+          <div class="panel-heading"><div><div class="eyebrow">SCENARIO DEFINITION</div><h3>Test case JSON</h3></div><button class="subtle-button" id="load-example">Load example</button></div>
+          <label class="field-label" for="scenario-json">Scenario definition</label>
+          <textarea id="scenario-json" class="code-editor" spellcheck="false" aria-describedby="scenario-help">{
+  "id": "refund-policy-check",
+  "input": "A customer asks for a refund of $25.",
+  "checks": [
+    {
+      "type": "contains",
+      "value": "refund"
+    }
+  ]
+}</textarea>
+          <div class="editor-footer"><span id="scenario-help" class="muted small">Use a supported check: equals, contains, not_contains, starts_with, ends_with.</span><button class="primary-button" id="validate-scenario">Validate scenario <span>→</span></button></div>
+          <div id="scenario-result" class="result-box" role="status" aria-live="polite">Your validation result will appear here.</div>
+        </div>
+        <div class="notice"><strong>Important:</strong> Validating a scenario checks its structure only. It does not connect to or execute an AI agent. Live agent testing will be enabled through supported, explicitly authorized adapters.</div>
+      </section>
+
+      <section class="view" id="view-connections" data-view-panel="connections">
+        <div class="page-intro"><div><div class="eyebrow">AGENT CONNECTION CENTER</div><h2>Connections</h2><p>Discover an MCP server running under your control. No tool actions are executed.</p></div><span class="status-tag">DISCOVERY ONLY</span></div>
+        <div class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">LOCAL MCP SERVER</div><h3>Server launch configuration</h3></div><span class="panel-symbol">⇄</span></div>
+          <label class="field-label" for="mcp-command">Executable and arguments (JSON array)</label>
+          <textarea id="mcp-command" class="code-editor compact" spellcheck="false">["your-mcp-server", "--stdio"]</textarea>
+          <p class="muted small">Enter the executable and each argument separately. No shell command is interpreted. Only enter a program you trust.</p>
+          <label class="field-label" for="mcp-env">Additional environment variables (JSON object)</label>
+          <textarea id="mcp-env" class="code-editor compact" spellcheck="false">{}</textarea>
+          <div class="editor-footer"><span class="muted small">The server starts only when you select Discover.</span><button class="primary-button" id="discover-mcp">Discover server <span>→</span></button></div>
+          <div id="mcp-result" class="result-box" role="status" aria-live="polite">No server has been started.</div>
+        </div>
+        <div class="notice">Discovery reads server identity, protocol support and advertised capabilities. It does not call tools, read resources or send customer data.</div>
+      </section>
+
+      <section class="view" id="view-evidence" data-view-panel="evidence">
+        <div class="page-intro"><div><div class="eyebrow">TAMPER-EVIDENT HISTORY</div><h2>Evidence history</h2><p>Inspect records saved in your local SQLite evidence database.</p></div><span class="status-tag">LOCAL DATABASE</span></div>
+        <div class="panel">
+          <label class="field-label" for="database-path">Absolute path to evidence database</label>
+          <div class="inline-form"><input id="database-path" type="text" placeholder="Select or enter your evidence.sqlite3 path"><button class="primary-button" id="load-evidence">Load evidence</button></div>
+          <div class="editor-footer"><span class="muted small">The database must already exist on this device.</span><button class="subtle-button" id="verify-evidence">Verify integrity</button></div>
+          <div id="evidence-result" class="result-box" role="status" aria-live="polite">Choose a local evidence database to begin.</div>
+          <div id="evidence-table" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <section class="view" id="view-reports" data-view-panel="reports">
+        <div class="page-intro"><div><div class="eyebrow">CLIENT-READY EVIDENCE</div><h2>Reports</h2><p>Export an offline HTML report from a verified local evidence history.</p></div><span class="status-tag">OFFLINE EXPORT</span></div>
+        <div class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">REPORT SETTINGS</div><h3>Generate an evidence report</h3></div><span class="panel-symbol">▧</span></div>
+          <label class="field-label" for="report-database">Evidence database path</label><input id="report-database" type="text" placeholder="Absolute path to evidence.sqlite3">
+          <label class="field-label" for="report-output">New report output path</label><input id="report-output" type="text" placeholder="Absolute path ending in .html">
+          <label class="field-label" for="report-brand">Report brand name</label><input id="report-brand" type="text" value="Thorio Verity">
+          <label class="check-row"><input type="checkbox" id="report-attribution" checked> Include Thorio Verity attribution</label>
+          <div class="editor-footer"><span class="muted small">Existing files will not be overwritten.</span><button class="primary-button" id="export-report">Export report <span>→</span></button></div>
+          <div id="report-result" class="result-box" role="status" aria-live="polite">Your report export result will appear here.</div>
+        </div>
+      </section>
+
+      <footer class="app-footer"><span>THORIO VERITY</span><span>Independent assurance. Customer-controlled evidence.</span></footer>
+    </main>
+  </div>
+</body>
+</html>
