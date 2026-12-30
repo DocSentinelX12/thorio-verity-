@@ -77,3 +77,12 @@ Keep provider-specific behavior behind adapters and keep the core test/evidence 
 - No hidden network calls.
 - No automatic third-party API usage.
 - Clear disclosure of test limitations and unsupported conditions.
+
+
+## 7. Local evidence history (initial implementation)
+
+The initial evidence store uses Python's standard-library SQLite support. It stores a versioned, sanitized record containing scenario ID, pass/fail status, individual deterministic checks, UTC creation time, a unique run ID, and a SHA-256 hash linked to the preceding record.
+
+By default it does not persist scenario input or raw agent responses. This reduces accidental retention of sensitive customer content, but check expectations and scenario identifiers may themselves contain sensitive information; customers should avoid secrets and personal data in them.
+
+The hash chain detects modification of retained rows and broken links. It is not a digital signature, external timestamp, trusted certification, or protection against replacement of the entire database or deletion of the final record. Stronger provenance requires exporting and retaining evidence outside the same database under customer-controlled controls.
