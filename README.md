@@ -41,13 +41,17 @@ The repository contains the initial product specifications and the first working
 
 ## MCP integration progress
 
-The repository now includes a side-effect-free MCP discovery message builder
-and validator for protocol revision `2026-07-28`. It validates JSON-RPC
-response IDs, supported protocol versions, capability structure and size,
-and optional server identity. It intentionally does not launch a server,
-open a network connection, list tools, or execute tools. A real transport
-adapter and a separately tested legacy compatibility path are still future
-work. See [MCP connection safety](documentation/mcp-connection-safety.md).
+The repository now includes a local, one-shot MCP stdio discovery client for
+protocol revision `2026-07-28`. It starts only a customer-selected executable
+when `discover()` is explicitly called, uses `shell=False` and a supplied
+environment mapping, applies timeouts and message-size limits, and always
+stops the process after discovery.
+
+It performs `server/discover` and, when advertised, `tools/list`. Returned
+tool names and schemas are validated and marked as untrusted. The client does
+not call tools, read resources, retrieve prompts, or make network requests.
+Legacy handshake support, Streamable HTTP, tool execution, and pagination are
+not yet implemented. See [MCP connection safety](documentation/mcp-connection-safety.md).
 
 ## Non-goals
 
