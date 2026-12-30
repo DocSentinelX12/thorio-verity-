@@ -37,7 +37,7 @@ Both editions are intended to share the same assurance engine. The Business edit
 
 ## Current status
 
-This repository is the starting point for product implementation. The documents in `documentation/` define the product boundaries and initial architecture. Features are not considered implemented merely because they appear in the plan. Release claims must be backed by working tests and verified builds.
+The repository contains the initial product specifications and the first working deterministic scenario-runner slice. The runner evaluates an explicitly supplied agent adapter response against case-insensitive text checks. It makes no network calls and requires no third-party packages. This is an early engine component, not a complete agent testing product.
 
 ## Non-goals
 
@@ -50,4 +50,4 @@ This repository is the starting point for product implementation. The documents 
 
 ## Development status
 
-Early foundation. No production-ready release is available yet. See [the product requirements](documentation/product-requirements.md), [architecture decisions](documentation/architecture.md), and [the hosting and cost boundary](documentation/hosting-and-cost-boundary.md).
+Early foundation. The deterministic runner currently supports `equals`, `contains`, `not_contains`, `starts_with`, and `ends_with` checks. Run its tests with `make test` from the repository root (Python 3.10+; standard library only). No production-ready release is available yet. See [the product requirements](documentation/product-requirements.md), [architecture decisions](documentation/architecture.md), [the hosting and cost boundary](documentation/hosting-and-cost-boundary.md), and [the initial scenario format](documentation/scenario-format.md).
