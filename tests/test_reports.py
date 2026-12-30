@@ -7,6 +7,7 @@ from verity_engine.reports import (
     build_html_report,
     build_store_html_report,
     write_html_report,
+    write_store_html_report,
 )
 
 
@@ -115,6 +116,20 @@ class HTMLReportTests(unittest.TestCase):
             store = EvidenceStore(Path(directory) / "evidence.sqlite3")
             with self.assertRaises(ValueError):
                 build_store_html_report(store, limit=0)
+
+    def test_writes_store_report_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = EvidenceStore(Path(directory) / "evidence.sqlite3")
+            store.append_run({
+                "scenario_id": "scenario-one",
+                "passed": True,
+                "checks": [{"index": 0, "type": "contains", "expected": "safe", "passed": True}],
+            })
+            path = Path(directory) / "exports" / "report.html"
+            write_store_html_report(path, store)
+            self.assertIn("Evidence chain verified", path.read_text(encoding="utf-8"))
+            with self.assertRaises(FileExistsError):
+                write_store_html_report(path, store)
 
 
 if __name__ == "__main__":
