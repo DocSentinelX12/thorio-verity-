@@ -37,7 +37,7 @@ Both editions are intended to share the same assurance engine. The Business edit
 
 ## Current status
 
-The repository contains the initial product specifications and a growing local assurance engine: deterministic scenario checks, sanitized SQLite evidence history, portable Evidence Passports, OTLP JSON trace import, agent profiles, regression comparison, repeatable suite execution, and an initial local MCP stdio discovery client. The engine currently relies on Python's standard library and does not require paid AI APIs. It is still an early development product, not a complete commercial release.
+The repository contains the initial product specifications and a growing local assurance engine: deterministic scenario checks, sanitized SQLite evidence history, portable Evidence Passports, self-contained official and white-label HTML reports, OTLP JSON trace import, agent profiles, regression comparison, repeatable suite execution, and modern/legacy local MCP stdio discovery. The engine currently relies on Python's standard library and does not require paid AI APIs. It is still an early development product, not a complete commercial release.
 
 ## MCP integration progress
 
