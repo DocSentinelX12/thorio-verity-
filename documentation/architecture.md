@@ -32,7 +32,7 @@ Owns local project management, local persistence, local credential access, and r
 Runs in infrastructure selected and operated by the customer. It adds authentication, organization/team administration, client workspaces, role-based access, and client-facing report views. The customer is responsible for infrastructure and operations.
 
 ### Evidence and reports
-Evidence records are append-oriented and versioned. Integrity metadata should make accidental or unauthorized changes detectable. Reports must state the test scope and limitations.
+Evidence records are append-oriented and versioned. Integrity metadata should make accidental or unauthorized changes detectable. Reports must state the test scope and limitations. The initial HTML report renderer is self-contained, uses no remote assets, escapes untrusted values, omits raw prompts and agent responses, and supports agency branding. It displays recorded hashes but does not independently verify the evidence chain.
 
 ## 3. Data separation
 
