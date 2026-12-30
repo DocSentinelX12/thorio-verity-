@@ -8,6 +8,9 @@ or Thorio cloud service.
 ## Current desktop screens
 
 - Overview and local engine health.
+- Native file open/save dialogs for scenarios, traces, evidence databases,
+  MCP executables, and report destinations.
+- Create a new local SQLite evidence workspace without overwriting an existing file.
 - Scenario JSON validation.
 - Explicit MCP stdio discovery (no tool execution).
 - Local SQLite evidence listing and hash-chain verification.
