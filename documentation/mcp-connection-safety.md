@@ -182,3 +182,18 @@ send `tools/call`, and no remote tool is executed by this feature. The
 not a substitute for a real confirmation screen. The eventual UI must display
 the exact tool name and arguments and require the customer's direct approval
 before any live execution. A workspace allowlist alone is never sufficient.
+
+
+## MCP input-schema preflight
+
+A standard-library validator now checks a bounded subset of JSON Schema
+2020-12 before a future tool invocation. Supported checks include basic JSON
+types, required properties, declared properties, additional-property
+rejection, enums, constants, string lengths, numeric bounds, array lengths,
+and nested item schemas.
+
+It does not claim full JSON Schema conformance. Constraints such as regular
+expression patterns, references, composition keywords, and schema-valued
+`additionalProperties` are reported as unsupported. In those cases the
+validator returns an indeterminate result instead of a pass. This validator
+does not invoke tools or change the transport's discovery-only behavior.
