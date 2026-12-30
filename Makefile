@@ -1,4 +1,10 @@
-.PHONY: test
+PYTHON ?= python
+export PYTHONPATH := engine
+
+.PHONY: test compile
 
 test:
-	PYTHONPATH=engine python -m unittest discover -s tests -v
+	$(PYTHON) -m unittest discover -s tests -v
+
+compile:
+	$(PYTHON) -m compileall -q engine tests
