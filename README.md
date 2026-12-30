@@ -1,0 +1,53 @@
+# Thorio Verity
+
+**Independent AI Agent Assurance**
+
+_Test with confidence. Deliver with evidence._
+
+Thorio Verity is a customer-controlled platform for testing AI agents before deployment and after meaningful changes. It is designed first for AI automation agencies that need repeatable tests, clear failure explanations, regression evidence, and client-ready reports.
+
+## Product principles
+
+- **Customer-controlled by design:** test execution, customer data, credentials, and reports remain on infrastructure controlled by the customer.
+- **No mandatory Thorio cloud:** no Thorio-hosted application server, customer database, telemetry service, or online license check is required.
+- **Useful without paid AI APIs:** deterministic tests and rule-based evaluations are core functionality. AI-assisted judging is optional and uses credentials supplied and controlled by the customer.
+- **Evidence, not promises:** reports document what was tested, the observed results, and the test conditions. A passing report is not a guarantee that an agent is safe.
+- **No surprise usage charges:** the product must not silently incur third-party usage charges. Integrations that require paid services must be optional, clearly disclosed, and customer-authorized.
+- **Agency isolation:** each client workspace must be isolated from other clients, including credentials, execution history, notes, and reports.
+
+## Planned editions
+
+1. **Desktop Professional** — local projects, local test execution, local storage, and exportable reports for Windows, macOS, and Linux.
+2. **Business Self-Hosted** — customer-deployed multi-user edition with isolated client workspaces, team permissions, and client-facing report access.
+
+Both editions are intended to share the same assurance engine. The Business edition is deployed and operated by the customer, not hosted by Thorio.
+
+## Initial capabilities
+
+- Agent profiles and supported connection adapters
+- MCP connectivity and supported trace imports
+- Scenario-based testing with expected-versus-actual results
+- Deterministic business-rule and permission checks
+- Security-oriented test scenarios, including prompt-injection and data-exposure checks
+- Regression comparisons across agent versions and configurations
+- Evidence Passport with test conditions, results, history, and integrity metadata
+- Official and agency-branded reports
+- Client workspaces and role-based access in the self-hosted edition
+- Offline-capable local operation and locally verifiable license files
+
+## Current status
+
+This repository is the starting point for product implementation. The documents in `documentation/` define the product boundaries and initial architecture. Features are not considered implemented merely because they appear in the plan. Release claims must be backed by working tests and verified builds.
+
+## Non-goals
+
+- A Thorio-hosted SaaS product
+- A generic AI-agent proxy or mandatory gateway
+- A single opaque “AI safety score”
+- Mandatory paid model APIs
+- Mandatory third-party free-tier services
+- A claim that any finite test suite proves an agent completely safe
+
+## Development status
+
+Early foundation. No production-ready release is available yet. See [the product requirements](documentation/product-requirements.md), [architecture decisions](documentation/architecture.md), and [the hosting and cost boundary](documentation/hosting-and-cost-boundary.md).
