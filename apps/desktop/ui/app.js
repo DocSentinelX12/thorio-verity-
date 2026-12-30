@@ -65,7 +65,7 @@
       try {
         const result = await engineRequest("list_evidence", {database_path:currentDatabase,limit:1000});
         $("#evidence-count").textContent = String(result.records.length);
-      $("#report-database").value = path;
+      $("#report-database").value = currentDatabase;
       } catch (_) { $("#evidence-count").textContent = "—"; }
     }
   }
