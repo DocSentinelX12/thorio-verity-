@@ -59,7 +59,7 @@ def _validate_record(record: Any) -> dict[str, Any]:
     safe_agent = None
     if "agent" in result:
         agent = result["agent"]
-        allowed_agent_fields = {"name", "version", "adapter_type", "model"}
+        allowed_agent_fields = {"agent_id", "name", "version", "adapter_type", "model"}
         if (
             not isinstance(agent, dict)
             or set(agent) - allowed_agent_fields
@@ -201,7 +201,7 @@ def build_html_report(
         if agent_meta:
             agent_label = " · ".join(
                 agent_meta[field]
-                for field in ("name", "version", "model", "adapter_type")
+                for field in ("agent_id", "name", "version", "model", "adapter_type")
                 if agent_meta.get(field)
             )
             agent_line = '<p class="meta">Agent: ' + html.escape(agent_label, quote=True) + '</p>'
