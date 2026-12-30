@@ -5,6 +5,9 @@
   const titles = {dashboard:"Overview",scenarios:"Scenario lab",connections:"Connections",evidence:"Evidence history",reports:"Reports"};
   let requestId = 0;
   let currentDatabase = "";
+  let discoveredMcpCommand = null;
+  let discoveredMcpEnv = null;
+  let discoveredMcpTools = [];
 
   function showView(name) {
     if (!views.includes(name)) return;
@@ -121,9 +124,66 @@
         throw new Error("Environment variables must be a JSON object containing only string values.");
       }
       const result = await engineRequest("discover_mcp", {command,env});
-      showResult($("#mcp-result"), "Discovery completed. No tools were executed.\n\n" + pretty(result), "success");
+      discoveredMcpCommand = command;
+      discoveredMcpEnv = env;
+      discoveredMcpTools = result.tools || [];
+      const select = $("#mcp-tool-select");
+      select.replaceChildren(new Option("Choose a discovered tool", ""));
+      discoveredMcpTools.forEach((tool) => select.add(new Option(tool.name, tool.name)));
+      $("#mcp-tool-schema").textContent = "{}";
+      $("#mcp-arguments").value = "{}";
+      $("#mcp-confirm").checked = false;
+      $("#call-mcp-tool").disabled = true;
+      $("#mcp-tool-workspace").hidden = discoveredMcpTools.length === 0;
+      showResult($("#mcp-result"), "Discovery completed. Found " + discoveredMcpTools.length + " tool(s). No tools were executed.\n\n" + pretty({
+        protocol_era: result.protocol_era,
+        protocol_version: result.protocol_version,
+        server_info: result.server_info,
+        tools: discoveredMcpTools.map((tool) => ({name:tool.name,title:tool.title,description:tool.description}))
+      }), "success");
     } catch (error) { showResult($("#mcp-result"), error.message, "error"); }
     finally { button.disabled = false; }
+  });
+
+  $("#mcp-tool-select").addEventListener("change", () => {
+    const selected = discoveredMcpTools.find((tool) => tool.name === $("#mcp-tool-select").value);
+    $("#mcp-tool-schema").textContent = selected ? pretty(selected.input_schema) : "{}";
+    $("#mcp-arguments").value = "{}";
+    $("#mcp-confirm").checked = false;
+    $("#call-mcp-tool").disabled = !selected;
+  });
+  $("#call-mcp-tool").addEventListener("click", async () => {
+    const tool_name = $("#mcp-tool-select").value;
+    const button = $("#call-mcp-tool");
+    if (!tool_name || !discoveredMcpCommand) {
+      showResult($("#mcp-call-result"), "Discover a server and select a tool first.", "error");
+      return;
+    }
+    if (!$("#mcp-confirm").checked) {
+      showResult($("#mcp-call-result"), "Explicit confirmation is required for every tool call.", "error");
+      return;
+    }
+    button.disabled = true;
+    try {
+      const argumentsValue = parseJson($("#mcp-arguments").value, "Tool arguments");
+      if (!argumentsValue || Array.isArray(argumentsValue) || typeof argumentsValue !== "object") {
+        throw new Error("Tool arguments must be a JSON object.");
+      }
+      const result = await engineRequest("call_mcp_tool", {
+        command:discoveredMcpCommand,
+        env:discoveredMcpEnv,
+        tool_name,
+        arguments:argumentsValue,
+        allowed_tools:[tool_name],
+        user_confirmed:true
+      });
+      showResult($("#mcp-call-result"), pretty(result), result.is_error ? "error" : "success");
+    } catch (error) {
+      showResult($("#mcp-call-result"), error.message + "\n\nIf the call timed out, check the external system before trying again. The action may already have occurred.", "error");
+    } finally {
+      $("#mcp-confirm").checked = false;
+      button.disabled = !$("#mcp-tool-select").value;
+    }
   });
 
   $("#browse-database").addEventListener("click", async () => {

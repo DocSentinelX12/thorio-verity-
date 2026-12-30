@@ -84,6 +84,20 @@
           <textarea id="mcp-env" class="code-editor compact" spellcheck="false">{}</textarea><p class="muted small">Only variables listed here are passed. The desktop app environment, including PATH, is not inherited. Add PATH explicitly if the server needs it.</p>
           <div class="editor-footer"><span class="muted small">The server starts only when you select Discover.</span><button class="primary-button" id="discover-mcp">Discover server <span>→</span></button></div>
           <div id="mcp-result" class="result-box" role="status" aria-live="polite">No server has been started.</div>
+          <div id="mcp-tool-workspace" class="tool-workspace" hidden>
+            <div class="divider-line"></div>
+            <div class="eyebrow">EXPLICIT TOOL AUTHORIZATION</div>
+            <h3>Inspect and test one tool</h3>
+            <p class="muted small">Discovery never runs tools. The action below calls the selected MCP tool directly, not an AI agent conversation. Review the schema and exact arguments first. Some tools can change real systems.</p>
+            <label class="field-label" for="mcp-tool-select">Discovered tool</label>
+            <select id="mcp-tool-select"><option value="">Choose a discovered tool</option></select>
+            <div class="schema-panel"><div class="field-label">Discovered input schema</div><pre id="mcp-tool-schema">{}</pre></div>
+            <label class="field-label" for="mcp-arguments">Arguments (JSON object)</label>
+            <textarea id="mcp-arguments" class="code-editor compact" spellcheck="false">{}</textarea>
+            <label class="check-row"><input type="checkbox" id="mcp-confirm"> I reviewed this exact tool and its arguments and authorize one execution.</label>
+            <div class="editor-footer"><span class="muted small">One call only. No automatic retries. A timeout may leave the outcome unknown.</span><button class="primary-button" id="call-mcp-tool" disabled>Execute authorized call</button></div>
+            <div id="mcp-call-result" class="result-box" role="status" aria-live="polite">No tool has been executed.</div>
+          </div>
         </div>
         <div class="notice">Discovery reads server identity, protocol support and advertised capabilities. It does not call tools, read resources or send customer data.</div>
       </section>
