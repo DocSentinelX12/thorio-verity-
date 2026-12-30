@@ -24,13 +24,13 @@ Install the Rust toolchain, the platform's Tauri prerequisites, and Python.
 Build the local engine sidecar from the repository root:
 
 ```bash
-python -m pip install pyinstaller==6.22.3
-python -m PyInstaller --clean --noconfirm --onefile --name verity-engine --paths engine packaging/engine_entry.py
+python -m pip install -r requirements-desktop-build.txt
+python packaging/build_sidecar.py
 ```
 
-Copy the generated `dist/verity-engine` executable into
-`apps/desktop/src-tauri/resources/verity-engine` (use
-`verity-engine.exe` on Windows). Then install the Tauri CLI and run:
+The script builds the executable on the current operating system and places it
+in the Tauri resource directory. Each target OS needs its own native sidecar.
+Then install the Tauri CLI and run:
 
 ```bash
 cargo install tauri-cli --version '^2'
