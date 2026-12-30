@@ -13,6 +13,13 @@ The customer's environment owns execution, data, credentials, compute, backups, 
 ### Core engine
 Owns scenario definitions, deterministic execution, evaluation, result normalization, regression comparisons, evidence records, and report data models.
 
+### Trace-based tool audit
+The OTLP JSON importer discards span attributes by default. An explicit
+opt-in retains only a fixed allowlist of bounded tool and operation names,
+never tool arguments or outputs. A deterministic policy check compares those
+observed names with a workspace allowlist. Missing trace metadata produces an
+indeterminate result, not a pass.
+
 ### Adapters
 Adapters isolate external agent interfaces from the core engine. An adapter must declare:
 - Supported protocol and version
