@@ -40,8 +40,9 @@ key. No Thorio-hosted inference, account, or licensing service is involved.
 
 After a successful response, deterministic scenario checks compare the text
 against the expected conditions. The local evidence store records the scenario
-identifier, expected check values, pass/fail outcomes, timestamp, and chained
-integrity metadata. It omits the prompt and raw response.
+identifier, expected check values, pass/fail outcomes, timestamp, non-secret
+adapter/model identity, optional user-reported agent name/version, and chained
+integrity metadata. It omits the prompt, raw response, and credentials.
 
 If the provider request fails or times out, the current execution helper does
 not create a completed test record. A timeout does not prove that a provider

@@ -91,6 +91,8 @@ class DesktopPackageTests(unittest.TestCase):
         self.assertIn('id="agent-base-url"', html)
         self.assertIn('id="agent-model"', html)
         self.assertIn('id="agent-api-key"', html)
+        self.assertIn('id="agent-name"', html)
+        self.assertIn('id="agent-version"', html)
         self.assertIn('id="agent-run-confirm"', html)
         self.assertIn('id="run-agent-scenario"', html)
         self.assertIn('"run_agent_scenario"', (ROOT / "engine" / "verity_engine" / "bridge.py").read_text(encoding="utf-8"))

@@ -19,8 +19,9 @@ use the operating system's print dialog to save or print it as PDF.
 ## Privacy boundaries
 
 Reports include run identifiers, scenario identifiers, timestamps, check
-types and pass/fail status, and evidence hashes. They deliberately omit raw
-scenario input, raw agent response, and expected check values. All displayed
+types and pass/fail status, optional agent adapter/model identity, user-reported
+agent name/version labels, and evidence hashes. They deliberately omit raw
+scenario input, raw agent response, API keys, and expected check values. All displayed
 untrusted text is HTML-escaped. No remote assets are loaded.
 
 When a store-backed report detects an invalid evidence chain, it displays a
