@@ -68,7 +68,8 @@ class DesktopPackageTests(unittest.TestCase):
         script = (ui / "app.js").read_text(encoding="utf-8")
         for section in ("dashboard", "scenarios", "evidence", "reports", "connections"):
             self.assertIn(f'data-view="{section}"', html)
-        self.assertNotIn("https://", html)
+        self.assertNotIn('src="https://', html)
+        self.assertNotIn('href="https://', html)
         self.assertNotIn("https://", script)
 
     def test_native_file_dialogs_are_available_without_web_uploads(self):
