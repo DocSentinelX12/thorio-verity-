@@ -335,7 +335,10 @@ def parse_tool_call_response(
             text = block.get("text")
             if not isinstance(text, str):
                 raise ValueError(f"MCP tool result content[{index}].text must be a string")
-            total_text_bytes += len(text.encode("utf-8"))
+            try:
+                total_text_bytes += len(text.encode("utf-8"))
+            except UnicodeEncodeError as exc:
+                raise ValueError("MCP tool text output contains invalid Unicode") from exc
             if total_text_bytes > _MAX_TOOL_TEXT_BYTES:
                 raise ValueError("MCP tool text output exceeds the 512 KiB limit")
             safe_content.append({"type": "text", "text": text})
