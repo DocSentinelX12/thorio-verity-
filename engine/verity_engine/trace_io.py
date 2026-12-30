@@ -68,7 +68,7 @@ def load_otlp_json(path: str | Path) -> dict[str, Any]:
     for resource_index, resource_span in enumerate(resource_spans):
         if not isinstance(resource_span, dict):
             raise ValueError(f"resourceSpans[{resource_index}] must be an object")
-        if set(resource_span) - {"resource", "scopeSpans"}:
+        if set(resource_span) - {"resource", "scopeSpans", "schemaUrl"}:
             raise ValueError(f"resourceSpans[{resource_index}] has unsupported fields")
         service_name = _service_name(resource_span.get("resource"))
         scope_spans = resource_span.get("scopeSpans")
