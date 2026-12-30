@@ -34,7 +34,15 @@ def run_agent_suite(
 
     results = []
     for scenario in validated:
-        execution = execute_and_record(scenario, agent, evidence_store)
+        metadata = {
+            "agent_id": profile.agent_id,
+            "name": profile.display_name,
+            "version": profile.version,
+            "adapter_type": profile.adapter_type,
+        }
+        execution = execute_and_record(
+            scenario, agent, evidence_store, agent_metadata=metadata
+        )
         evidence = execution["evidence"]
         results.append({
             "scenario_id": evidence["scenario_id"],
