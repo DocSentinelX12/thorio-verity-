@@ -285,19 +285,15 @@ print(json.dumps({
 import json
 import sys
 first = json.loads(sys.stdin.readline())
+if first["method"] == "server/discover":
+    print(json.dumps({
+        "jsonrpc": "2.0", "id": first["id"],
+        "error": {"code": -32601, "message": "Method not found"}
+    }), flush=True)
+    sys.exit(0)
+assert first["method"] == "initialize"
 print(json.dumps({
     "jsonrpc": "2.0", "id": first["id"],
-    "error": {"code": -32601, "message": "Method not found"}
-}), flush=True)
-sys.exit(0)
-"""
-        legacy = r"""
-import json
-import sys
-init = json.loads(sys.stdin.readline())
-assert init["method"] == "initialize"
-print(json.dumps({
-    "jsonrpc": "2.0", "id": init["id"],
     "result": {
         "protocolVersion": "2025-11-25",
         "capabilities": {"tools": {}},
@@ -322,36 +318,16 @@ print(json.dumps({
     "result": {"content": [{"type": "text", "text": "legacy ok"}]}
 }), flush=True)
 """
-        # The first process advertises that the modern method is unknown.
-        # The legacy process is launched as a fresh sibling by the client.
-        import tempfile
-        import os
-        from pathlib import Path
-
-        with tempfile.TemporaryDirectory() as directory:
-            launcher = Path(directory) / "legacy-launcher.py"
-            launcher.write_text(
-                "import json,sys,subprocess\n"
-                "first=json.loads(sys.stdin.readline())\n"
-                "if first['method']=='server/discover':\n"
-                " print(json.dumps({'jsonrpc':'2.0','id':first['id'],'error':{'code':-32601,'message':'Method not found'}}),flush=True)\n"
-                "else:\n"
-                + "exec(" + repr(legacy) + ")\n",
-                encoding="utf-8",
+        client = self.make_client(script)
+        try:
+            result = client.call_tool(
+                "legacy_read", {},
+                allowlisted_tools={"legacy_read"},
+                user_confirmed=True,
             )
-            client = StdioMCPClient(
-                command=[sys.executable, "-u", str(launcher)],
-                env={},
-            )
-            try:
-                result = client.call_tool(
-                    "legacy_read", {},
-                    allowlisted_tools={"legacy_read"},
-                    user_confirmed=True,
-                )
-                self.assertEqual(result["content"][0]["text"], "legacy ok")
-            finally:
-                client.close()
+            self.assertEqual(result["content"][0]["text"], "legacy ok")
+        finally:
+            client.close()
 
 
 if __name__ == "__main__":
