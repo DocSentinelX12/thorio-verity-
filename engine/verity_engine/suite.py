@@ -27,8 +27,8 @@ def run_agent_suite(
         raise ValueError("profile must be an AgentProfile")
     if not isinstance(scenarios, Sequence) or isinstance(scenarios, (str, bytes)) or not scenarios:
         raise ValueError("scenarios must be a non-empty sequence")
-    if len(scenarios) > 50:
-        raise ValueError("a suite cannot contain more than 50 scenarios")
+    if len(scenarios) > 10:
+        raise ValueError("a suite cannot contain more than 10 scenarios")
     validated = [validate_scenario(scenario) for scenario in scenarios]
     scenario_ids = [scenario["id"] for scenario in validated]
     if len(set(scenario_ids)) != len(scenario_ids):
