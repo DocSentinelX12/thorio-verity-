@@ -125,6 +125,48 @@
     }
   });
 
+  $("#evaluate-captured-response").addEventListener("click", async () => {
+    const responseText = $("#captured-agent-response").value;
+    const databasePath = $("#agent-evidence-database").value.trim() || currentDatabase;
+    if (!responseText.trim()) {
+      showResult($("#captured-response-result"), "Paste the captured agent response first.", "error");
+      return;
+    }
+    if (!databasePath) {
+      showResult($("#captured-response-result"), "Create or select a local evidence database first.", "error");
+      return;
+    }
+    const button = $("#evaluate-captured-response");
+    button.disabled = true;
+    try {
+      const scenario = parseJson($("#scenario-json").value, "Scenario");
+      const result = await engineRequest("evaluate_response", {
+        scenario,
+        response:responseText,
+        evidence_database_path:databasePath,
+        agent_id:$("#suite-agent-id").value.trim() || null,
+        agent_name:$("#agent-name").value.trim() || null,
+        agent_version:$("#agent-version").value.trim() || null,
+        model:$("#agent-model").value.trim() || null
+      });
+      currentDatabase = databasePath;
+      const run = result.result;
+      const checks = run.checks.map((check) => (check.passed ? "PASS" : "FAIL") + " · " + check.type + " · " + check.expected).join("\n");
+      showResult($("#captured-response-result"),
+        "Offline evaluation: " + (run.passed ? "PASSED" : "FAILED") +
+        "\nEvidence hash: " + result.evidence.record_hash +
+        "\n\nChecks:\n" + checks +
+        "\n\nCaptured response is not stored in evidence.",
+        run.passed ? "success" : "error"
+      );
+      refreshDashboard();
+    } catch (error) {
+      showResult($("#captured-response-result"), error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   $("#run-agent-scenario").addEventListener("click", async () => {
     const button = $("#run-agent-scenario");
     if (!$("#agent-run-confirm").checked) {
