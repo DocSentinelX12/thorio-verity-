@@ -371,3 +371,98 @@ def parse_legacy_tools_list_response(
         },
     }
     return parse_list_tools_response(synthetic, expected_id=expected_id)
+
+
+_MAX_TOOL_ARGUMENT_BYTES = 64 * 1024
+
+
+def _authorize_tool_call_request(
+    request_id: str | int,
+    tool_name: str,
+    arguments: dict[str, Any],
+    *,
+    allowlisted_tools: Any,
+    user_confirmed: bool,
+) -> dict[str, Any]:
+    """Enforce exact tool allowlisting and per-call confirmation before building a request."""
+    if not _valid_request_id(request_id):
+        raise ValueError("tool-call request_id is invalid")
+    if not isinstance(tool_name, str) or not _TOOL_NAME_PATTERN.fullmatch(tool_name):
+        raise ValueError("tool-call name is invalid")
+    if not isinstance(allowlisted_tools, (set, frozenset, list, tuple)):
+        raise ValueError("allowlisted_tools must be an explicit set, list, or tuple")
+    if any(
+        not isinstance(name, str) or not _TOOL_NAME_PATTERN.fullmatch(name)
+        for name in allowlisted_tools
+    ):
+        raise ValueError("allowlisted_tools contains an invalid tool name")
+    if tool_name not in allowlisted_tools:
+        raise PermissionError("tool is not allowlisted for this connection")
+    if user_confirmed is not True:
+        raise PermissionError("each MCP tool call requires explicit user confirmation")
+    if not isinstance(arguments, dict):
+        raise ValueError("tool-call arguments must be an object")
+    import json
+    try:
+        encoded_arguments = json.dumps(
+            arguments, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise ValueError("tool-call arguments must contain JSON-compatible values") from exc
+    if len(encoded_arguments) > _MAX_TOOL_ARGUMENT_BYTES:
+        raise ValueError("tool-call arguments exceed the 64 KiB size limit")
+    return {"name": tool_name, "arguments": arguments}
+
+
+def build_tool_call_request(
+    request_id: str | int,
+    tool_name: str,
+    arguments: dict[str, Any],
+    *,
+    allowlisted_tools: Any,
+    user_confirmed: bool,
+) -> dict[str, Any]:
+    """Build a modern tools/call request only after explicit approval and allowlisting.
+
+    This function constructs a message only. It does not send the request or
+    execute the remote tool.
+    """
+    authorized = _authorize_tool_call_request(
+        request_id,
+        tool_name,
+        arguments,
+        allowlisted_tools=allowlisted_tools,
+        user_confirmed=user_confirmed,
+    )
+    request = build_discover_request(request_id)
+    request["method"] = "tools/call"
+    request["params"].update(authorized)
+    return request
+
+
+def build_legacy_tool_call_request(
+    request_id: str | int,
+    tool_name: str,
+    arguments: dict[str, Any],
+    *,
+    allowlisted_tools: Any,
+    user_confirmed: bool,
+) -> dict[str, Any]:
+    """Build a legacy tools/call request only after explicit approval and allowlisting.
+
+    This function constructs a message only. It does not send the request or
+    execute the remote tool.
+    """
+    authorized = _authorize_tool_call_request(
+        request_id,
+        tool_name,
+        arguments,
+        allowlisted_tools=allowlisted_tools,
+        user_confirmed=user_confirmed,
+    )
+    return {
+        "jsonrpc": "2.0",
+        "id": request_id,
+        "method": "tools/call",
+        "params": authorized,
+    }
