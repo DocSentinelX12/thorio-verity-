@@ -71,6 +71,14 @@
           <div id="scenario-result" class="result-box" role="status" aria-live="polite">Your validation result will appear here.</div>
         </div>
         <div class="panel agent-run-panel">
+          <div class="panel-heading"><div><div class="eyebrow">NO API REQUIRED</div><h3>Evaluate a captured agent response</h3></div><span class="panel-symbol">↳</span></div>
+          <p class="muted small">Paste a response captured from your own agent, then run the scenario's deterministic checks locally. This does not contact an AI provider or execute agent tools.</p>
+          <label class="field-label" for="captured-agent-response">Captured agent response</label>
+          <textarea id="captured-agent-response" class="code-editor" spellcheck="false" placeholder="Paste the agent's response here..."></textarea>
+          <div class="editor-footer"><span class="muted small">Uses the scenario above and saves sanitized evidence locally.</span><button class="primary-button" id="evaluate-captured-response">Evaluate response</button></div>
+          <div id="captured-response-result" class="result-box" role="status" aria-live="polite">No captured response has been evaluated.</div>
+        </div>
+        <div class="panel agent-run-panel">
           <div class="panel-heading"><div><div class="eyebrow">CUSTOMER-CONTROLLED AGENT</div><h3>Run this scenario against an endpoint</h3></div><span class="panel-symbol">↗</span></div>
           <label class="field-label" for="agent-base-url">OpenAI-compatible endpoint base URL</label>
           <input id="agent-base-url" type="text" placeholder="https://provider.example/v1 or http://127.0.0.1:11434/v1">
