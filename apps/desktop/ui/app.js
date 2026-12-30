@@ -97,6 +97,22 @@
     finally { button.disabled = false; }
   });
 
+  $("#create-database").addEventListener("click", async () => {
+    const path = $("#database-path").value.trim();
+    if (!path) { showResult($("#evidence-result"), "Enter the absolute path and filename for your new local database.", "error"); return; }
+    try {
+      const result = await engineRequest("create_evidence_store", {database_path:path});
+      currentDatabase = result.database_path;
+      $("#report-database").value = currentDatabase;
+      $("#evidence-count").textContent = "0";
+      $("#evidence-table").textContent = "Your new local evidence workspace is ready. No test records have been saved yet.";
+      showResult($("#evidence-result"), "Created a new local evidence workspace:\n" + result.database_path, "success");
+      $("#integrity-status").textContent = "Ready";
+      $("#integrity-detail").textContent = "New evidence chain initialized";
+      refreshDashboard();
+    } catch (error) { showResult($("#evidence-result"), error.message, "error"); }
+  });
+
   $("#load-evidence").addEventListener("click", async () => {
     const path = $("#database-path").value.trim();
     if (!path) { showResult($("#evidence-result"), "Enter the absolute path to your local evidence database.", "error"); return; }
