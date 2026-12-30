@@ -37,7 +37,18 @@ Both editions are intended to share the same assurance engine. The Business edit
 
 ## Current status
 
-The repository contains the initial product specifications and a growing local assurance engine: deterministic scenario checks, sanitized SQLite evidence history, portable Evidence Passports, official and white-label offline HTML reports with store-backed hash-chain verification, privacy-filtered OTLP JSON trace import with optional tool-name auditing, agent profiles, regression comparison, repeatable suite execution, modern/legacy local MCP stdio discovery, and a local JSON-line bridge for future desktop integration. The engine currently relies on Python's standard library and does not require paid AI APIs. It is still an early development product, not a complete commercial release.
+The repository contains the initial product specifications and a growing local assurance engine: deterministic scenario checks, sanitized SQLite evidence history, portable Evidence Passports, official and white-label offline HTML reports with store-backed hash-chain verification, privacy-filtered OTLP JSON trace import with optional tool-name auditing, agent profiles, regression comparison, repeatable suite execution, modern/legacy local MCP stdio discovery, a local JSON-line bridge, and the first Tauri desktop shell with offline dashboard, scenario validation, MCP discovery, evidence history, and report export screens. The engine currently relies on Python's standard library and does not require paid AI APIs. It is still an early development product, not a complete commercial release.
+
+## Desktop application progress
+
+The first cross-platform Tauri desktop shell is in the repository under
+`apps/desktop`. Its frontend is static and local. A PyInstaller build script
+creates a native engine executable for the current OS; release builds must
+produce separate native sidecars for Windows, macOS, and Linux. The desktop
+screens currently support scenario validation, MCP discovery-only, evidence
+listing/verification, and offline HTML report export. Live agent execution,
+native file pickers, credential storage, and verified installers remain under
+development. See [desktop application status](documentation/desktop-application.md).
 
 ## MCP integration progress
 
