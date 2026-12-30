@@ -10,6 +10,14 @@ _MAX_SPANS = 20_000
 _HEX_TRACE_ID = re.compile(r"^[0-9a-fA-F]{32}$")
 _HEX_SPAN_ID = re.compile(r"^[0-9a-fA-F]{16}$")
 _DECIMAL_NANOSECONDS = re.compile(r"^[0-9]+$")
+_SAFE_TOOL_METADATA_KEYS = {
+    "gen_ai.tool.name",
+    "mcp.tool.name",
+    "tool.name",
+    "gen_ai.operation.name",
+    "mcp.method",
+}
+_SAFE_TOOL_VALUE = re.compile(r"^[A-Za-z0-9_.:/-]{1,128}$")
 
 
 def _timestamp(value: Any, field: str) -> int:
@@ -40,13 +48,65 @@ def _service_name(resource: Any) -> str | None:
     return names[0] if names else None
 
 
-def load_otlp_json(path: str | Path) -> dict[str, Any]:
-    """Import OTLP JSON span metadata without retaining span/resource attributes.
+def _safe_tool_metadata(span: dict[str, Any]) -> dict[str, str]:
+    attributes = span.get("attributes", [])
+    if not isinstance(attributes, list):
+        raise ValueError("span.attributes must be a list when tool metadata is enabled")
+    found: dict[str, str] = {}
+    for attribute in attributes:
+        if not isinstance(attribute, dict):
+            raise ValueError("span attribute must be an object")
+        key = attribute.get("key")
+        if key not in _SAFE_TOOL_METADATA_KEYS:
+            continue
+        if key in found:
+            raise ValueError(f"span contains duplicate {key} metadata")
+        value = attribute.get("value")
+        if (
+            not isinstance(value, dict)
+            or not isinstance(value.get("stringValue"), str)
+            or not _SAFE_TOOL_VALUE.fullmatch(value["stringValue"])
+        ):
+            raise ValueError(f"{key} must contain a bounded safe stringValue")
+        found[key] = value["stringValue"]
 
-    Only service.name is retained from resource attributes. Span attributes, events,
-    links, status messages, scope metadata, and payload-like values are omitted to
-    reduce accidental import of prompts, secrets, and personal information.
+    tool_names = [
+        found[key]
+        for key in ("gen_ai.tool.name", "mcp.tool.name", "tool.name")
+        if key in found
+    ]
+    operation_names = [
+        found[key]
+        for key in ("gen_ai.operation.name", "mcp.method")
+        if key in found
+    ]
+    if len(set(tool_names)) > 1:
+        raise ValueError("span contains conflicting tool-name metadata")
+    if len(set(operation_names)) > 1:
+        raise ValueError("span contains conflicting operation-name metadata")
+    safe: dict[str, str] = {}
+    if tool_names:
+        safe["tool_name"] = tool_names[0]
+    if operation_names:
+        safe["operation_name"] = operation_names[0]
+    return safe
+
+
+def load_otlp_json(
+    path: str | Path,
+    *,
+    include_tool_metadata: bool = False,
+) -> dict[str, Any]:
+    """Import OTLP JSON metadata; optionally retain only allowlisted tool-name attributes.
+
+    Only service.name is retained from resource attributes. By default, span
+    attributes, events, links, status messages, scope metadata, and payload-like
+    values are omitted. The opt-in mode retains only bounded tool and operation
+    names from a small fixed attribute allowlist; it never retains arguments or
+    arbitrary attribute values.
     """
+    if type(include_tool_metadata) is not bool:
+        raise ValueError("include_tool_metadata must be a boolean")
     trace_path = Path(path)
     if trace_path.stat().st_size > _MAX_TRACE_BYTES:
         raise ValueError("trace file exceeds the 5 MiB size limit")
@@ -124,7 +184,7 @@ def load_otlp_json(path: str | Path) -> dict[str, Any]:
                 events, links = span.get("events", []), span.get("links", [])
                 if not isinstance(events, list) or not isinstance(links, list):
                     raise ValueError("span events and links must be lists")
-                normalized_spans.append({
+                normalized_span = {
                     "trace_id": trace_id.lower(),
                     "span_id": span_id.lower(),
                     "parent_span_id": parent_id.lower() if parent_id else None,
@@ -136,7 +196,10 @@ def load_otlp_json(path: str | Path) -> dict[str, Any]:
                     "status_code": status_code,
                     "events_count": len(events),
                     "links_count": len(links),
-                })
+                }
+                if include_tool_metadata:
+                    normalized_span.update(_safe_tool_metadata(span))
+                normalized_spans.append(normalized_span)
     return {
         "format": "otlp-json",
         "format_version": 1,
