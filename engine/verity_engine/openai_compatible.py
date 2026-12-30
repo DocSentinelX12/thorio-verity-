@@ -131,7 +131,7 @@ class OpenAICompatibleAdapter:
             return self._run_once(prompt)
         finally:
             if self._api_key is not None:
-                self._api_key[:] = b"\\x00" * len(self._api_key)
+                self._api_key[:] = b"\x00" * len(self._api_key)
                 self._api_key = None
 
     def _run_once(self, prompt: str) -> str:

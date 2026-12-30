@@ -166,6 +166,7 @@ class OpenAICompatibleAdapterTests(unittest.TestCase):
             api_key="one-time-secret",
         )
         self.assertEqual(adapter.run("hello"), "The request is handled safely.")
+        self.assertIsNone(adapter._api_key)
         with self.assertRaises(RuntimeError):
             adapter.run("second request")
 
