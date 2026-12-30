@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://thorio.co/schemas/verity-scenario-v1.schema.json",
+  "$id": "urn:thorio-verity:schema:scenario:v1",
   "title": "Thorio Verity Scenario v1",
   "description": "Portable, deterministic text-check scenario format. The schema is documentation and validation metadata, not a guarantee of agent safety.",
   "type": "object",
