@@ -12,6 +12,46 @@ const MAX_RESPONSE_BYTES: usize = 5 * 1024 * 1024;
 const ENGINE_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[tauri::command]
+fn pick_open_file(kind: String) -> Result<Option<String>, String> {
+    let mut dialog = rfd::FileDialog::new();
+    match kind.as_str() {
+        "scenario" => {
+            dialog.add_filter("Scenario JSON", &["json"]);
+        }
+        "trace" => {
+            dialog.add_filter("OpenTelemetry JSON", &["json"]);
+        }
+        "database" => {
+            dialog.add_filter("SQLite database", &["sqlite3", "db"]);
+        }
+        "executable" => {}
+        _ => return Err("Unsupported file selection type.".to_string()),
+    }
+    Ok(dialog
+        .pick_file()
+        .map(|path| path.to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
+fn pick_save_file(kind: String) -> Result<Option<String>, String> {
+    let mut dialog = rfd::FileDialog::new();
+    match kind.as_str() {
+        "database" => {
+            dialog.set_file_name("verity-evidence.sqlite3");
+            dialog.add_filter("SQLite database", &["sqlite3"]);
+        }
+        "report" => {
+            dialog.set_file_name("verity-evidence-report.html");
+            dialog.add_filter("HTML report", &["html"]);
+        }
+        _ => return Err("Unsupported save selection type.".to_string()),
+    }
+    Ok(dialog
+        .save_file()
+        .map(|path| path.to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
 fn engine_request(app: AppHandle, request: Value) -> Result<Value, String> {
     let request_object = request
         .as_object()
@@ -124,7 +164,7 @@ fn engine_request(app: AppHandle, request: Value) -> Result<Value, String> {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![engine_request])
+        .invoke_handler(tauri::generate_handler![engine_request, pick_open_file, pick_save_file])
         .run(tauri::generate_context!())
         .expect("error while running Thorio Verity");
 }
