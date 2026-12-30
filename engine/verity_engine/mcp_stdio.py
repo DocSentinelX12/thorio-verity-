@@ -142,7 +142,7 @@ class StdioMCPClient:
             raise RuntimeError("MCP server closed stdout without a response")
         if len(message) > self._max_message_bytes:
             raise ValueError("MCP server response exceeds the configured message-size limit")
-        if not message.endswith(b"\\n"):
+        if not message.endswith(b"\n"):
             raise ValueError("MCP stdio response must end with a newline")
         return message[:-1]
 
@@ -152,7 +152,7 @@ class StdioMCPClient:
             raise RuntimeError("MCP server process did not expose stdin")
         encoded = json.dumps(
             request, ensure_ascii=False, separators=(",", ":"), allow_nan=False
-        ).encode("utf-8") + b"\\n"
+        ).encode("utf-8") + b"\n"
         if len(encoded) > self._max_message_bytes:
             raise ValueError("MCP request exceeds the configured message-size limit")
         process.stdin.write(encoded)
