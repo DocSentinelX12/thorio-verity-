@@ -26,7 +26,7 @@ Snapshots returned by this function can be passed to `compare_agent_versions(bef
 
 ## Desktop application
 
-The Scenario Lab includes a complete-suite runner. It accepts a JSON array of scenarios, validates the entire array before the first request, and sends one prompt per scenario to the configured OpenAI-compatible endpoint. A suite is limited to 50 scenarios. The desktop action requires a separate explicit confirmation for the whole suite.
+The Scenario Lab includes a complete-suite runner. It accepts a JSON array of scenarios, validates the entire array before the first request, and sends one prompt per scenario to the configured OpenAI-compatible endpoint. A suite is limited to 10 scenarios so the desktop process can wait for a complete run within its bounded timeout. The desktop action requires a separate explicit confirmation for the whole suite.
 
 The agent ID, display name, version, adapter type, model label, individual run IDs, and evidence hashes are retained in the suite snapshot. Agent identity metadata is also stored with each sanitized evidence record. Prompts, raw responses, and API keys are not written to the evidence database.
 
