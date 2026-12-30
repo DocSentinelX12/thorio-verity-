@@ -63,8 +63,6 @@ __all__ = [
     "validate_tool_arguments",
     "build_html_report",
     "build_store_html_report",
-    "build_store_html_report",
     "write_html_report",
-    "write_store_html_report",
     "write_store_html_report",
 ]
