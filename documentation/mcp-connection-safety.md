@@ -115,3 +115,29 @@ prove that the server will behave safely during execution.
 - Do not add a third-party MCP SDK until its maintenance, supported protocol
   revisions, dependency tree, license, and offline installation story have
   been reviewed.
+
+
+## Implemented local stdio discovery
+
+The current code includes a one-shot `StdioMCPClient` for modern protocol
+revision `2026-07-28`. It is deliberately limited to discovery:
+
+1. Construction validates a customer-supplied absolute executable path and
+   argument array. It does not start the process.
+2. Calling `discover()` starts that process with `shell=False`, an explicit
+   environment mapping (no inherited ambient environment), and bounded
+   response size and timeout.
+3. The client sends `server/discover`.
+4. If the server advertises the tools capability and the supported protocol
+   version, the client sends `tools/list` and validates the returned names,
+   descriptions and input schemas.
+5. The process is closed after the discovery exchange.
+
+Tool definitions are returned as untrusted server-supplied data. The client
+does not execute tools, read resources, retrieve prompts, or make network
+requests. Only one tools/list page is currently returned; a next-page cursor
+is surfaced for a future explicit pagination action.
+
+The transport currently does not implement the legacy initialize handshake,
+Streamable HTTP, or interactive long-lived server sessions. Unsupported
+protocol versions fail closed.
