@@ -100,6 +100,35 @@ class EngineBridgeTests(unittest.TestCase):
         self.assertFalse(responses[1]["ok"])
         self.assertTrue(responses[2]["ok"])
 
+    def test_discover_mcp_action_starts_only_explicit_customer_process(self):
+        import sys
+
+        server = r"""
+import json
+import sys
+request = json.loads(sys.stdin.readline())
+print(json.dumps({
+    "jsonrpc": "2.0",
+    "id": request["id"],
+    "result": {
+        "resultType": "complete",
+        "supportedVersions": ["2026-07-28"],
+        "capabilities": {},
+        "ttlMs": 1000,
+        "cacheScope": "private"
+    }
+}), flush=True)
+"""
+        response = dispatch({
+            "id": 7,
+            "action": "discover_mcp",
+            "command": [sys.executable, "-u", "-c", server],
+            "env": {},
+        })
+        self.assertTrue(response["ok"])
+        self.assertEqual(response["result"]["protocol_era"], "modern")
+        self.assertEqual(response["result"]["tools"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
