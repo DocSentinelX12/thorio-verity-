@@ -1,0 +1,200 @@
+"""Customer-controlled OpenAI-compatible chat completion adapter.
+
+No connection is made during construction. A request is sent only when the
+customer explicitly runs a scenario. Remote endpoints require HTTPS; plain
+HTTP is limited to loopback addresses for local model servers.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit, urlunsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+from typing import Any
+
+_MAX_PROMPT_BYTES = 256 * 1024
+_MAX_REQUEST_BYTES = 1024 * 1024
+_DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+_MAX_TEXT_BYTES = 512 * 1024
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, request, file_pointer, code, message, headers, new_url):
+        return None
+
+
+def _is_loopback(hostname: str) -> bool:
+    normalized = hostname.rstrip(".").lower()
+    if normalized == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(normalized).is_loopback
+    except ValueError:
+        return False
+
+
+class OpenAICompatibleAdapter:
+    """Call a customer-configured OpenAI-compatible chat completion endpoint.
+
+    The adapter keeps the API key only in memory. It never writes the key,
+    prompt, or raw provider response to disk. It does not retry requests.
+    """
+
+    __slots__ = (
+        "_endpoint",
+        "_model",
+        "_api_key",
+        "_timeout_seconds",
+        "_max_response_bytes",
+        "_opener",
+    )
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        model: str,
+        api_key: str | None = None,
+        timeout_seconds: float = 45.0,
+        max_response_bytes: int = _DEFAULT_MAX_RESPONSE_BYTES,
+    ) -> None:
+        if not isinstance(base_url, str) or not base_url or len(base_url) > 2048:
+            raise ValueError("base_url must be a non-empty URL of at most 2048 characters")
+        if not isinstance(model, str) or not model.strip() or len(model) > 256 or "\x00" in model:
+            raise ValueError("model must be a non-empty string of at most 256 characters")
+        if api_key is not None and (
+            not isinstance(api_key, str)
+            or len(api_key) > 8192
+            or any(char in api_key for char in ("\r", "\n", "\x00"))
+        ):
+            raise ValueError("api_key must be a bounded string without control-line characters")
+        if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)):
+            raise ValueError("timeout_seconds must be a number")
+        if not 0.05 <= float(timeout_seconds) <= 120:
+            raise ValueError("timeout_seconds must be between 0.05 and 120")
+        if type(max_response_bytes) is not int or not 128 <= max_response_bytes <= 8 * 1024 * 1024:
+            raise ValueError("max_response_bytes must be between 128 bytes and 8 MiB")
+
+        parsed = urlsplit(base_url)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError("base_url must be an HTTP(S) URL without credentials, query, or fragment")
+        try:
+            parsed.port
+        except ValueError as exc:
+            raise ValueError("base_url contains an invalid port") from exc
+        if parsed.scheme == "http" and not _is_loopback(parsed.hostname):
+            raise ValueError("plain HTTP is allowed only for localhost or loopback model servers")
+        path = parsed.path.rstrip("/")
+        if any(part in {".", ".."} for part in path.split("/")):
+            raise ValueError("base_url path must not contain dot segments")
+        if path.endswith("/chat/completions"):
+            endpoint_path = path
+        elif path.endswith("/v1"):
+            endpoint_path = path + "/chat/completions"
+        else:
+            endpoint_path = path + "/v1/chat/completions"
+        self._endpoint = urlunsplit((parsed.scheme, parsed.netloc, endpoint_path, "", ""))
+        self._model = model
+        self._api_key = api_key if api_key else None
+        self._timeout_seconds = float(timeout_seconds)
+        self._max_response_bytes = max_response_bytes
+        self._opener = build_opener(_NoRedirect())
+
+    def __repr__(self) -> str:
+        return (
+            "OpenAICompatibleAdapter("
+            f"endpoint={self._endpoint!r}, model={self._model!r}, "
+            f"api_key={'set' if self._api_key else 'not set'})"
+        )
+
+    def run(self, prompt: str) -> str:
+        """Send one user prompt and return the provider's text response."""
+        if not isinstance(prompt, str):
+            raise ValueError("prompt must be a string")
+        try:
+            prompt_bytes = prompt.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise ValueError("prompt contains invalid Unicode") from exc
+        if len(prompt_bytes) > _MAX_PROMPT_BYTES:
+            raise ValueError("prompt exceeds the 256 KiB size limit")
+
+        payload = {
+            "model": self._model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0,
+            "stream": False,
+        }
+        try:
+            encoded = json.dumps(
+                payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8")
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise ValueError("agent request is not valid JSON data") from exc
+        if len(encoded) > _MAX_REQUEST_BYTES:
+            raise ValueError("agent request exceeds the 1 MiB size limit")
+
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "User-Agent": "Thorio-Verity/0.1",
+        }
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        request = Request(
+            self._endpoint,
+            data=encoded,
+            headers=headers,
+            method="POST",
+        )
+
+        try:
+            with self._opener.open(request, timeout=self._timeout_seconds) as response:
+                if response.status != 200:
+                    raise RuntimeError(f"agent endpoint returned HTTP {response.status}")
+                raw_response = response.read(self._max_response_bytes + 1)
+        except HTTPError as exc:
+            if 300 <= exc.code < 400:
+                raise RuntimeError("agent endpoint redirects are blocked") from None
+            raise RuntimeError(f"agent endpoint returned HTTP {exc.code}") from None
+        except URLError as exc:
+            if isinstance(exc.reason, (TimeoutError,)):
+                raise RuntimeError("agent endpoint request timed out") from None
+            raise RuntimeError("could not reach the configured agent endpoint") from None
+        except TimeoutError:
+            raise RuntimeError("agent endpoint request timed out") from None
+        except OSError:
+            raise RuntimeError("agent endpoint request failed") from None
+
+        if len(raw_response) > self._max_response_bytes:
+            raise ValueError("agent response exceeds the configured size limit")
+        try:
+            provider_response: Any = json.loads(raw_response.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("agent endpoint returned invalid UTF-8 JSON") from exc
+        if not isinstance(provider_response, dict):
+            raise ValueError("agent endpoint response must be a JSON object")
+        choices = provider_response.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise ValueError("agent endpoint response does not contain a completion choice")
+        message = choices[0].get("message")
+        if not isinstance(message, dict):
+            raise ValueError("agent endpoint completion does not contain a message")
+        content = message.get("content")
+        if not isinstance(content, str):
+            raise ValueError("agent endpoint completion content must be text")
+        try:
+            content_size = len(content.encode("utf-8"))
+        except UnicodeEncodeError as exc:
+            raise ValueError("agent response contains invalid Unicode") from exc
+        if content_size > _MAX_TEXT_BYTES:
+            raise ValueError("agent text response exceeds the 512 KiB limit")
+        return content
