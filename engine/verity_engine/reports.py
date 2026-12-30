@@ -1,0 +1,216 @@
+"""Self-contained, privacy-conscious HTML evidence reports."""
+
+from __future__ import annotations
+
+import html
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Sequence
+
+_HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_MAX_REPORT_RECORDS = 1000
+_MAX_CHECKS_PER_RUN = 100
+_MAX_REPORT_BYTES = 5 * 1024 * 1024
+
+
+def _parse_timestamp(value: str, field: str) -> str:
+    if not isinstance(value, str) or not value or len(value) > 64:
+        raise ValueError(f"{field} must be a timestamp string")
+    normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError as exc:
+        raise ValueError(f"{field} must be an ISO 8601 timestamp") from exc
+    if parsed.tzinfo is None:
+        raise ValueError(f"{field} must include a timezone")
+    return parsed.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def _validate_record(record: Any) -> dict[str, Any]:
+    if not isinstance(record, dict):
+        raise ValueError("each evidence record must be an object")
+    run_id = record.get("run_id")
+    scenario_id = record.get("scenario_id")
+    passed = record.get("passed")
+    created_at = record.get("created_at")
+    previous_hash = record.get("previous_hash")
+    record_hash = record.get("record_hash")
+    result = record.get("result")
+    if not isinstance(run_id, str) or not 1 <= len(run_id) <= 128:
+        raise ValueError("evidence run_id is invalid")
+    if not isinstance(scenario_id, str) or not 1 <= len(scenario_id) <= 160:
+        raise ValueError("evidence scenario_id is invalid")
+    if type(passed) is not bool:
+        raise ValueError("evidence passed value must be boolean")
+    timestamp = _parse_timestamp(created_at, "evidence created_at")
+    if not isinstance(previous_hash, str) or not _SHA256.fullmatch(previous_hash):
+        raise ValueError("evidence previous_hash must be a SHA-256 hex digest")
+    if not isinstance(record_hash, str) or not _SHA256.fullmatch(record_hash):
+        raise ValueError("evidence record_hash must be a SHA-256 hex digest")
+    if not isinstance(result, dict):
+        raise ValueError("evidence result must be an object")
+    if result.get("scenario_id") != scenario_id or result.get("passed") is not passed:
+        raise ValueError("evidence record metadata does not match its result")
+    checks = result.get("checks")
+    if not isinstance(checks, list) or not 1 <= len(checks) <= _MAX_CHECKS_PER_RUN:
+        raise ValueError("evidence checks must contain between 1 and 100 items")
+    safe_checks = []
+    for index, check in enumerate(checks):
+        if not isinstance(check, dict):
+            raise ValueError("evidence check must be an object")
+        check_index = check.get("index")
+        check_type = check.get("type")
+        check_passed = check.get("passed")
+        if type(check_index) is not int or check_index < 0:
+            raise ValueError("evidence check index is invalid")
+        if not isinstance(check_type, str) or not 1 <= len(check_type) <= 80:
+            raise ValueError("evidence check type is invalid")
+        if type(check_passed) is not bool:
+            raise ValueError("evidence check passed value must be boolean")
+        safe_checks.append({
+            "index": check_index,
+            "type": check_type,
+            "passed": check_passed,
+        })
+    if passed != all(check["passed"] for check in safe_checks):
+        raise ValueError("evidence overall status does not match its checks")
+    return {
+        "run_id": run_id,
+        "scenario_id": scenario_id,
+        "passed": passed,
+        "created_at": timestamp,
+        "previous_hash": previous_hash,
+        "record_hash": record_hash,
+        "checks": safe_checks,
+    }
+
+
+def build_html_report(
+    records: Sequence[dict[str, Any]],
+    *,
+    brand_name: str = "Thorio Verity",
+    accent_color: str = "#2457D6",
+    thorio_attribution: bool = True,
+    generated_at: str | None = None,
+) -> str:
+    """Render a standalone HTML report without external assets or raw responses."""
+    if not isinstance(records, Sequence) or isinstance(records, (str, bytes)):
+        raise ValueError("records must be a sequence of evidence records")
+    if not 1 <= len(records) <= _MAX_REPORT_RECORDS:
+        raise ValueError("report must contain between 1 and 1000 evidence records")
+    if not isinstance(brand_name, str) or not 1 <= len(brand_name.strip()) <= 80:
+        raise ValueError("brand_name must contain 1 to 80 visible characters")
+    if not isinstance(accent_color, str) or not _HEX_COLOR.fullmatch(accent_color):
+        raise ValueError("accent_color must be a six-digit hexadecimal color")
+    if type(thorio_attribution) is not bool:
+        raise ValueError("thorio_attribution must be a boolean")
+    generated = _parse_timestamp(
+        generated_at or datetime.now(timezone.utc).isoformat(),
+        "generated_at",
+    )
+    safe_records = [_validate_record(record) for record in records]
+    brand = html.escape(brand_name.strip(), quote=True)
+    generated_text = html.escape(generated, quote=True)
+    accent = html.escape(accent_color, quote=True)
+
+    cards = []
+    for record in safe_records:
+        status = "PASS" if record["passed"] else "FAIL"
+        status_class = "pass" if record["passed"] else "fail"
+        check_rows = "".join(
+            "<li><span>"
+            + html.escape(f"Check {check['index'] + 1}: {check['type']}", quote=True)
+            + "</span><strong class=\""
+            + ("pass" if check["passed"] else "fail")
+            + "\">"
+            + ("PASS" if check["passed"] else "FAIL")
+            + "</strong></li>"
+            for check in record["checks"]
+        )
+        cards.append(
+            '<article class="run">'
+            '<div class="run-heading"><div><p class="eyebrow">SCENARIO</p><h2>'
+            + html.escape(record["scenario_id"], quote=True)
+            + '</h2></div><strong class="'
+            + status_class
+            + '">'
+            + status
+            + '</strong></div>'
+            '<p class="meta">Run '
+            + html.escape(record["run_id"], quote=True)
+            + " · "
+            + html.escape(record["created_at"], quote=True)
+            + '</p><ul class="checks">'
+            + check_rows
+            + '</ul><details><summary>Evidence integrity</summary><p>Record hash: <code>'
+            + record["record_hash"]
+            + '</code></p><p>Previous hash: <code>'
+            + record["previous_hash"]
+            + "</code></p></details></article>"
+        )
+
+    attribution = (
+        '<footer>Report generated with Thorio Verity. Independent agent assurance evidence.</footer>'
+        if thorio_attribution
+        else '<footer>Prepared for '
+        + brand
+        + ".</footer>"
+    )
+    document = (
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        '<meta name="robots" content="noindex,nofollow">'
+        "<title>"
+        + brand
+        + " Evidence Report</title><style>"
+        ":root{color-scheme:light;--accent:"
+        + accent
+        + ";--ink:#172033;--muted:#637083;--line:#e1e6ee;--paper:#f5f7fa}"
+        "*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);"
+        "font:15px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}"
+        "main{max-width:920px;margin:0 auto;padding:40px 22px 64px}"
+        "header{border-bottom:4px solid var(--accent);padding:10px 0 24px;margin-bottom:28px}"
+        ".eyebrow{font-size:11px;letter-spacing:.12em;color:var(--muted);font-weight:700;margin:0}"
+        "h1{font-size:30px;line-height:1.2;margin:6px 0;color:var(--ink)}"
+        "h2{font-size:19px;margin:0}.meta{color:var(--muted);font-size:12px}"
+        ".run{background:white;border:1px solid var(--line);border-radius:14px;padding:20px;"
+        "margin:16px 0;break-inside:avoid}.run-heading{display:flex;align-items:center;"
+        "justify-content:space-between;gap:12px}.pass{color:#147a45}.fail{color:#b42318}"
+        ".checks{list-style:none;margin:18px 0 0;padding:0}.checks li{display:flex;"
+        "justify-content:space-between;border-top:1px solid var(--line);padding:9px 0}"
+        "details{margin-top:16px;color:var(--muted);font-size:12px}code{overflow-wrap:anywhere}"
+        ".disclaimer{background:#fff;border-left:4px solid var(--accent);padding:16px;"
+        "margin:24px 0;color:var(--muted)}footer{border-top:1px solid var(--line);"
+        "padding-top:18px;color:var(--muted);font-size:12px}"
+        "@media print{body{background:white}main{padding:0}.run{box-shadow:none}}"
+        "</style></head><body><main><header><p class=\"eyebrow\">"
+        + brand
+        + "</p><h1>Agent Assurance Evidence Report</h1><p class=\"meta\">Generated "
+        + generated_text
+        + "</p></header><p class=\"disclaimer\">This report records the outcomes "
+        "of the tests shown. It describes only the scenarios and conditions "
+        "actually tested and does not guarantee that an AI agent is safe, secure, "
+        "or free from defects.</p>"
+        + "".join(cards)
+        + attribution
+        + "</main></body></html>"
+    )
+    if len(document.encode("utf-8")) > _MAX_REPORT_BYTES:
+        raise ValueError("generated HTML report exceeds the 5 MiB size limit")
+    return document
+
+
+def write_html_report(
+    path: str | Path,
+    records: Sequence[dict[str, Any]],
+    **options: Any,
+) -> Path:
+    """Write a report without overwriting an existing file."""
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    document = build_html_report(records, **options)
+    with destination.open("x", encoding="utf-8", newline="\n") as handle:
+        handle.write(document)
+    return destination
