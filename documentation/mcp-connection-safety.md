@@ -119,28 +119,34 @@ prove that the server will behave safely during execution.
 
 ## Implemented local stdio discovery
 
-The current code includes a one-shot `StdioMCPClient` for modern protocol
-revision `2026-07-28`. It is deliberately limited to discovery:
+The current code includes a one-shot `StdioMCPClient` that detects both the
+modern `2026-07-28` lifecycle and the legacy handshake lifecycle (through
+`2025-11-25` and earlier supported revisions). It is deliberately limited to
+discovery:
 
 1. Construction validates a customer-supplied absolute executable path and
    argument array. It does not start the process.
 2. Calling `discover()` starts that process with `shell=False`, an explicit
    environment mapping (no inherited ambient environment), and bounded
    response size and timeout.
-3. The client sends `server/discover`.
-4. If the server advertises the tools capability and the supported protocol
-   version, the client sends `tools/list` and validates the returned names,
-   descriptions and input schemas.
-5. The process is closed after the discovery exchange.
+3. The client probes with `server/discover`. A recognized modern
+   `UnsupportedProtocolVersionError` fails closed; other probe errors or a
+   timeout trigger a fresh process for the legacy `initialize` handshake.
+4. For modern servers, the client sends `tools/list` with per-request
+   metadata. For legacy servers, it sends the required
+   `notifications/initialized` notification and then `tools/list` using
+   handshake-era framing.
+5. Tool names, descriptions and input schemas are bounded and validated.
+6. The child process is closed after the discovery exchange.
 
 Tool definitions are returned as untrusted server-supplied data. The client
 does not execute tools, read resources, retrieve prompts, or make network
 requests. Only one tools/list page is currently returned; a next-page cursor
 is surfaced for a future explicit pagination action.
 
-The transport currently does not implement the legacy initialize handshake,
-Streamable HTTP, or interactive long-lived server sessions. Unsupported
-protocol versions fail closed.
+The transport does not yet implement Streamable HTTP, tool execution, or
+interactive long-lived server sessions. Unsupported modern protocol versions
+fail closed.
 
 ## Local process trust boundary
 
