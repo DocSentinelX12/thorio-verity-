@@ -2,17 +2,24 @@
 
 ## Protocol target
 
-The initial MCP adapter targets the Model Context Protocol specification revision
-`2026-07-28`. It must also recognize older handshake-era servers rather than
-assuming every deployed server has upgraded.
+The protocol target is Model Context Protocol revision `2026-07-28`.
+That revision uses a stateless request model: protocol version, client
+identity, and client capabilities travel in each request's
+`params._meta`. The legacy `initialize` / `notifications/initialized`
+handshake belongs to earlier protocol revisions (through `2025-11-25`).
 
 The current specification defines newline-delimited JSON-RPC over stdio and
-Streamable HTTP. Modern requests carry protocol metadata in
-`params._meta.io.modelcontextprotocol/*`. A stdio client should probe
-`server/discover` first; if the server is legacy, it falls back to the
-`initialize` handshake. Protocol negotiation must use the versions advertised
-by the server, not a hard-coded assumption that every server supports the
-newest revision.
+Streamable HTTP. A modern server MUST implement `server/discover`; clients
+MAY call it before other methods to learn supported versions, capabilities,
+and server identity. For stdio backward compatibility, a client supporting
+legacy servers should probe discovery and follow the specification's fallback
+behavior when the method is unknown or the server is legacy. Version
+negotiation must use versions actually advertised by the server, not assume
+every deployment supports the newest revision.
+
+The repository currently implements only pure request construction and
+response validation for the modern discovery message. It does not yet launch
+a process, open a socket, negotiate a live server, or enumerate tools.
 
 For Streamable HTTP, the current revision uses POST requests and supports JSON
 or request-scoped SSE responses. The older HTTP+SSE transport is deprecated
@@ -95,12 +102,16 @@ prove that the server will behave safely during execution.
 ## Compatibility policy
 
 - Negotiate from the server's advertised supported versions.
-- Probe modern stdio servers with `server/discover`.
-- Fall back to the legacy `initialize` handshake only when the probe indicates
-  a legacy server or times out, following the specification's compatibility
-  guidance.
+- Probe modern stdio servers with `server/discover` when supporting both
+  current and legacy protocol revisions.
+- Treat an unknown-method response as a legacy compatibility signal; do not
+  interpret arbitrary process errors or malformed JSON as permission to
+  downgrade.
+- Implement the legacy `initialize` handshake only in a separate, explicitly
+  versioned compatibility module.
 - Keep modern and legacy message builders separate and test both with protocol
   fixtures.
+- Do not treat a self-reported server name or version as a security identity.
 - Do not add a third-party MCP SDK until its maintenance, supported protocol
   revisions, dependency tree, license, and offline installation story have
   been reviewed.
