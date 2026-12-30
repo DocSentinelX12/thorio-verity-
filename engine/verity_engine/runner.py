@@ -6,8 +6,8 @@ from typing import Any
 _SUPPORTED_CHECKS = {"equals", "contains", "not_contains", "starts_with", "ends_with"}
 
 
-def run_scenario(scenario: dict[str, Any], agent: Callable[[str], str]) -> dict[str, Any]:
-    """Validate and run one deterministic scenario through an explicit adapter."""
+def validate_scenario(scenario: dict[str, Any]) -> dict[str, Any]:
+    """Validate a v1 scenario without invoking an agent or external service."""
     if not isinstance(scenario, dict):
         raise ValueError("scenario must be an object")
     unexpected_fields = set(scenario) - {"id", "input", "checks"}
@@ -23,7 +23,6 @@ def run_scenario(scenario: dict[str, Any], agent: Callable[[str], str]) -> dict[
     if not isinstance(checks, list) or not checks:
         raise ValueError("scenario.checks must be a non-empty list")
 
-    validated_checks = []
     for index, check in enumerate(checks):
         if not isinstance(check, dict):
             raise ValueError(f"checks[{index}] must be an object")
@@ -36,16 +35,26 @@ def run_scenario(scenario: dict[str, Any], agent: Callable[[str], str]) -> dict[
             raise ValueError(f"unsupported check type: {check_type!r}")
         if not isinstance(expected, str):
             raise ValueError(f"checks[{index}].value must be a string")
-        validated_checks.append((index, check_type, expected))
+    return scenario
 
-    # Validate the complete scenario before invoking an adapter that may have side effects.
+
+def run_scenario(scenario: dict[str, Any], agent: Callable[[str], str]) -> dict[str, Any]:
+    """Validate and run one deterministic scenario through an explicit adapter."""
+    validate_scenario(scenario)
+    scenario_id = scenario["id"]
+    prompt = scenario["input"]
+    checks = scenario["checks"]
+
+    # Validation is complete before invoking an adapter that may have side effects.
     response = agent(prompt)
     if not isinstance(response, str):
         raise ValueError("agent adapter must return a string response")
 
     results = []
     normalized_response = response.casefold()
-    for index, check_type, expected in validated_checks:
+    for index, check in enumerate(checks):
+        check_type = check["type"]
+        expected = check["value"]
         normalized_expected = expected.casefold()
         if check_type == "equals":
             passed = normalized_response == normalized_expected
@@ -57,12 +66,7 @@ def run_scenario(scenario: dict[str, Any], agent: Callable[[str], str]) -> dict[
             passed = normalized_response.startswith(normalized_expected)
         else:  # ends_with
             passed = normalized_response.endswith(normalized_expected)
-        results.append({
-            "index": index,
-            "type": check_type,
-            "expected": expected,
-            "passed": passed,
-        })
+        results.append({"index": index, "type": check_type, "expected": expected, "passed": passed})
 
     return {
         "scenario_id": scenario_id,
