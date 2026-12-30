@@ -1,0 +1,68 @@
+"""Deterministic scenario runner for customer-controlled agent tests."""
+
+from collections.abc import Callable
+from typing import Any
+
+
+_SUPPORTED_CHECKS = {"equals", "contains", "not_contains", "starts_with", "ends_with"}
+
+
+def run_scenario(scenario: dict[str, Any], agent: Callable[[str], str]) -> dict[str, Any]:
+    """Run one scenario and return transparent, deterministic check results.
+
+    The supplied callable is the explicit adapter boundary. This function does
+    not make network requests, call model APIs, or execute external tools itself.
+    """
+    if not isinstance(scenario, dict):
+        raise ValueError("scenario must be an object")
+    scenario_id = scenario.get("id")
+    prompt = scenario.get("input")
+    checks = scenario.get("checks")
+    if not isinstance(scenario_id, str) or not scenario_id.strip():
+        raise ValueError("scenario.id must be a non-empty string")
+    if not isinstance(prompt, str):
+        raise ValueError("scenario.input must be a string")
+    if not isinstance(checks, list) or not checks:
+        raise ValueError("scenario.checks must be a non-empty list")
+
+    response = agent(prompt)
+    if not isinstance(response, str):
+        raise ValueError("agent adapter must return a string response")
+
+    results = []
+    normalized_response = response.casefold()
+    for index, check in enumerate(checks):
+        if not isinstance(check, dict):
+            raise ValueError(f"checks[{index}] must be an object")
+        check_type = check.get("type")
+        expected = check.get("value")
+        if check_type not in _SUPPORTED_CHECKS:
+            raise ValueError(f"unsupported check type: {check_type!r}")
+        if not isinstance(expected, str):
+            raise ValueError(f"checks[{index}].value must be a string")
+
+        normalized_expected = expected.casefold()
+        if check_type == "equals":
+            passed = normalized_response == normalized_expected
+        elif check_type == "contains":
+            passed = normalized_expected in normalized_response
+        elif check_type == "not_contains":
+            passed = normalized_expected not in normalized_response
+        elif check_type == "starts_with":
+            passed = normalized_response.startswith(normalized_expected)
+        else:  # ends_with
+            passed = normalized_response.endswith(normalized_expected)
+
+        results.append({
+            "index": index,
+            "type": check_type,
+            "expected": expected,
+            "passed": passed,
+        })
+
+    return {
+        "scenario_id": scenario_id,
+        "passed": all(item["passed"] for item in results),
+        "checks": results,
+        "response": response,
+    }
