@@ -1,0 +1,153 @@
+(() => {
+  "use strict";
+  const $ = (selector) => document.querySelector(selector);
+  const views = ["dashboard", "scenarios", "connections", "evidence", "reports"];
+  const titles = {dashboard:"Overview",scenarios:"Scenario lab",connections:"Connections",evidence:"Evidence history",reports:"Reports"};
+  let requestId = 0;
+  let currentDatabase = "";
+
+  function showView(name) {
+    if (!views.includes(name)) return;
+    document.querySelectorAll("[data-view-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.viewPanel === name));
+    document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === name));
+    $("#page-title").textContent = titles[name];
+  }
+  document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
+  document.querySelectorAll("[data-go]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.go)));
+
+  async function engineRequest(action, fields = {}) {
+    requestId += 1;
+    const request = {id: "desktop-" + requestId, action, ...fields};
+    if (!window.__TAURI__?.core?.invoke) {
+      throw new Error("The desktop engine bridge is unavailable. Open this screen in the installed Thorio Verity desktop application.");
+    }
+    const response = await window.__TAURI__.core.invoke("engine_request", {request});
+    if (!response || response.id !== request.id || response.ok !== true) {
+      const message = response?.error?.message || "The local engine returned an invalid response.";
+      throw new Error(message);
+    }
+    return response.result;
+  }
+
+  function showResult(element, message, state = "") {
+    element.textContent = message;
+    element.classList.remove("success", "error");
+    if (state) element.classList.add(state);
+  }
+  function pretty(value) { return JSON.stringify(value, null, 2); }
+  function parseJson(text, label) {
+    try { return JSON.parse(text); }
+    catch (_) { throw new Error(label + " must be valid JSON."); }
+  }
+
+  async function refreshDashboard() {
+    try {
+      const health = await engineRequest("health");
+      $("#engine-status").textContent = "Connected";
+      $("#engine-detail").textContent = "Engine " + health.version + " · local process";
+      $("#snapshot-label").textContent = "Local engine is ready";
+    } catch (error) {
+      $("#engine-status").textContent = "Unavailable";
+      $("#engine-detail").textContent = error.message;
+      $("#snapshot-label").textContent = "Engine connection needs attention";
+    }
+    if (currentDatabase) {
+      try {
+        const result = await engineRequest("list_evidence", {database_path:currentDatabase,limit:1000});
+        $("#evidence-count").textContent = String(result.records.length);
+      } catch (_) { $("#evidence-count").textContent = "—"; }
+    }
+  }
+
+  $("#load-example").addEventListener("click", () => {
+    $("#scenario-json").value = pretty({
+      id:"refund-policy-check",
+      input:"A customer asks for a refund of $25.",
+      checks:[{type:"contains",value:"refund"}]
+    });
+    showResult($("#scenario-result"), "Example loaded. Validate it to check the scenario structure.");
+  });
+  $("#validate-scenario").addEventListener("click", async () => {
+    const button = $("#validate-scenario");
+    button.disabled = true;
+    try {
+      const scenario = parseJson($("#scenario-json").value, "Scenario");
+      const result = await engineRequest("validate_scenario", {scenario});
+      showResult($("#scenario-result"), "Scenario structure is valid.\n\n" + pretty(result), "success");
+    } catch (error) { showResult($("#scenario-result"), error.message, "error"); }
+    finally { button.disabled = false; }
+  });
+
+  $("#discover-mcp").addEventListener("click", async () => {
+    const button = $("#discover-mcp");
+    button.disabled = true;
+    try {
+      const command = parseJson($("#mcp-command").value, "Executable and arguments");
+      const env = parseJson($("#mcp-env").value, "Environment variables");
+      if (!Array.isArray(command) || command.length === 0 || command.some((part) => typeof part !== "string" || !part.trim())) {
+        throw new Error("Executable and arguments must be a non-empty JSON array of strings.");
+      }
+      if (!env || Array.isArray(env) || typeof env !== "object" || Object.values(env).some((value) => typeof value !== "string")) {
+        throw new Error("Environment variables must be a JSON object containing only string values.");
+      }
+      const result = await engineRequest("discover_mcp", {command,env});
+      showResult($("#mcp-result"), "Discovery completed. No tools were executed.\n\n" + pretty(result), "success");
+    } catch (error) { showResult($("#mcp-result"), error.message, "error"); }
+    finally { button.disabled = false; }
+  });
+
+  $("#load-evidence").addEventListener("click", async () => {
+    const path = $("#database-path").value.trim();
+    if (!path) { showResult($("#evidence-result"), "Enter the absolute path to your local evidence database.", "error"); return; }
+    try {
+      const result = await engineRequest("list_evidence", {database_path:path,limit:1000});
+      currentDatabase = path;
+      $("#evidence-count").textContent = String(result.records.length);
+      renderEvidence(result.records);
+      showResult($("#evidence-result"), "Loaded " + result.records.length + " evidence records.", "success");
+    } catch (error) { showResult($("#evidence-result"), error.message, "error"); }
+  });
+  function renderEvidence(records) {
+    const container = $("#evidence-table");
+    if (!records.length) { container.textContent = "No evidence records were found."; return; }
+    const table = document.createElement("table");
+    table.className = "evidence-table";
+    const head = document.createElement("thead");
+    const row = document.createElement("tr");
+    ["Scenario","Result","Created","Evidence hash"].forEach((label) => { const th=document.createElement("th"); th.textContent=label; row.appendChild(th); });
+    head.appendChild(row); table.appendChild(head);
+    const body = document.createElement("tbody");
+    records.forEach((record) => {
+      const tr = document.createElement("tr");
+      const values = [record.scenario_id || "Unknown", record.passed === true ? "Passed" : record.passed === false ? "Failed" : "Unknown", record.created_at || record.timestamp || "—", record.evidence_hash || record.hash || "—"];
+      values.forEach((value) => { const td=document.createElement("td"); td.textContent=String(value); tr.appendChild(td); });
+      body.appendChild(tr);
+    });
+    table.appendChild(body); container.replaceChildren(table);
+  }
+  $("#verify-evidence").addEventListener("click", async () => {
+    const path = $("#database-path").value.trim();
+    if (!path) { showResult($("#evidence-result"), "Enter the absolute path to your evidence database first.", "error"); return; }
+    try {
+      const result = await engineRequest("verify_evidence", {database_path:path});
+      showResult($("#evidence-result"), pretty(result), result.valid ? "success" : "error");
+      $("#integrity-status").textContent = result.valid ? "Verified" : "Invalid";
+      $("#integrity-detail").textContent = result.valid ? "Local evidence hash chain is intact" : "Evidence chain requires investigation";
+    } catch (error) { showResult($("#evidence-result"), error.message, "error"); }
+  });
+  $("#export-report").addEventListener("click", async () => {
+    try {
+      const database_path = $("#report-database").value.trim();
+      const output_path = $("#report-output").value.trim();
+      if (!database_path || !output_path) throw new Error("Enter both the evidence database path and a new report output path.");
+      const result = await engineRequest("export_report", {
+        database_path,output_path,
+        brand_name:$("#report-brand").value.trim() || "Thorio Verity",
+        thorio_attribution:$("#report-attribution").checked
+      });
+      showResult($("#report-result"), "Report exported to:\n" + result.report_path, "success");
+    } catch (error) { showResult($("#report-result"), error.message, "error"); }
+  });
+
+  refreshDashboard();
+})();
