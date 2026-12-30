@@ -135,6 +135,7 @@
       showResult($("#agent-run-result"), "Create or select a local evidence database in Evidence history first.", "error");
       return;
     }
+    const useSavedCredential = $("#agent-use-saved-key").checked;
     button.disabled = true;
     try {
       const scenario = parseJson($("#scenario-json").value, "Scenario");
@@ -147,7 +148,7 @@
         evidence_database_path:databasePath,
         user_confirmed:true
       };
-      if ($("#agent-use-saved-key").checked) {
+      if (useSavedCredential) {
         requestFields.credential_id = $("#agent-credential-id").value.trim();
       } else {
         requestFields.api_key = $("#agent-api-key").value || null;
@@ -172,6 +173,7 @@
     } catch (error) {
       showResult($("#agent-run-result"), error.message + "\n\nIf the request or evidence save failed, check the provider and local database before retrying. The request may already have completed.", "error");
     } finally {
+      if (!useSavedCredential) $("#agent-api-key").value = "";
       $("#agent-run-confirm").checked = false;
       button.disabled = false;
     }
