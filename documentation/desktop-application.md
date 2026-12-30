@@ -4,8 +4,8 @@
 
 The first desktop shell is Tauri 2.13.1 with a static local frontend and a
 Python engine packaged as a platform-specific PyInstaller executable. It
-contains overview, scenario validation, MCP discovery, evidence history, and
-offline report screens.
+contains overview, scenario validation, MCP discovery and one-call tool
+authorization, evidence history, and offline report screens.
 
 The frontend communicates with the Rust host through one allowlisted command,
 `engine_request`. Rust starts one fixed engine executable, sends one bounded
@@ -17,9 +17,12 @@ outside the application by the developer.
 ## Current limitations
 
 - The scenario UI validates definitions but does not execute a live agent.
-- MCP discovery does not execute tools.
-- The initial evidence screens require an existing local database path.
-- File selection is manual until the native file picker is implemented.
+- MCP tools can be called one at a time only after explicit confirmation and
+  input-schema validation. This is direct tool testing, not an AI-agent
+  conversation or a complete end-to-end agent test.
+- The evidence screen can create a new local database or load an existing one.
+- Native file pickers are implemented for scenarios, databases, executables,
+  and report destinations.
 - The sidecar resource must be built separately for each target OS.
 - Installers have not yet been produced or tested.
 

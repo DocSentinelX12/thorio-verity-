@@ -45,26 +45,29 @@ The first cross-platform Tauri desktop shell is in the repository under
 `apps/desktop`. Its frontend is static and local. A PyInstaller build script
 creates a native engine executable for the current OS; release builds must
 produce separate native sidecars for Windows, macOS, and Linux. The desktop
-screens currently support scenario validation, MCP discovery-only, evidence
-listing/verification, and offline HTML report export. Live agent execution,
-native file pickers, credential storage, and verified installers remain under
-development. See [desktop application status](documentation/desktop-application.md). Native installer builds are available through a manually triggered GitHub Actions workflow.
+screens currently support scenario validation, MCP discovery and explicitly
+approved single-tool calls, native file pickers, local evidence workspace
+creation, evidence listing/verification, and offline HTML report export.
+Full AI-agent conversation testing, credential storage, and verified
+installers remain under development. See [desktop application status](documentation/desktop-application.md). Native installer builds are available through a manually triggered GitHub Actions workflow.
 
 ## MCP integration progress
 
-The repository now includes a local, one-shot MCP stdio discovery client for
-both modern protocol revision `2026-07-28` and supported legacy handshake
-revisions. It starts only a customer-selected executable when
-`discover()` is explicitly called, uses `shell=False` and a supplied
-environment mapping, applies timeouts and message-size limits, and always
-stops the process after discovery.
+The repository now includes a local MCP stdio client for modern protocol
+revision `2026-07-28` and supported legacy handshake revisions. It starts
+only a customer-selected executable on an explicit discovery or tool-call
+action, uses `shell=False` and a supplied environment mapping, applies
+timeouts and message-size limits, and stops the process after each action.
 
 It performs modern `server/discover` or the legacy `initialize` handshake,
 then requests `tools/list` when the server advertises that capability.
-Returned tool names and schemas are validated and marked as untrusted. The
-client does not call tools, read resources, retrieve prompts, or make network
-requests. Streamable HTTP, tool execution, and pagination are not yet
-implemented. See [MCP connection safety](documentation/mcp-connection-safety.md).
+Returned tool names and schemas are validated and marked as untrusted. A
+separate one-call path can invoke one selected tool only after exact
+allowlisting, input-schema validation, and direct per-call confirmation.
+Timeouts and process failures do not trigger legacy downgrade or automatic
+retries. This is direct MCP tool testing, not a complete AI-agent conversation
+test. Streamable HTTP is not implemented. See
+[MCP connection safety](documentation/mcp-connection-safety.md).
 
 ## Non-goals
 

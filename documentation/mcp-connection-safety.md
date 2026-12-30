@@ -17,9 +17,9 @@ behavior when the method is unknown or the server is legacy. Version
 negotiation must use versions actually advertised by the server, not assume
 every deployment supports the newest revision.
 
-The repository currently implements only pure request construction and
-response validation for the modern discovery message. It does not yet launch
-a process, open a socket, negotiate a live server, or enumerate tools.
+The repository implements local stdio discovery and a separate explicitly
+authorized one-shot tool-call path. It does not implement Streamable HTTP or
+a general-purpose network client.
 
 For Streamable HTTP, the current revision uses POST requests and supports JSON
 or request-scoped SSE responses. The older HTTP+SSE transport is deprecated
@@ -42,17 +42,19 @@ The first production adapter will:
 - Return tool names, descriptions, and input schemas for review.
 - Close the child process cleanly after discovery.
 
-It will not call `tools/call`, read arbitrary resources, fetch prompts, or
-perform any business action. Discovery is not permission to execute tools.
+Discovery does not call `tools/call`, read arbitrary resources, fetch prompts,
+or perform any business action. Discovery is not permission to execute tools.
 
-### Stage 2: explicitly approved test execution
+### Stage 2: explicitly approved one-shot tool execution
 
-A later stage may execute selected MCP tools only when:
-- The user selects the exact tool and test scenario.
-- The connection is marked as approved for live execution.
-- The tool is allowlisted for that workspace.
-- The user can see the arguments before execution.
-- The run is recorded with the approval and tool identity.
+The local stdio client now supports one selected tool call only when:
+- The user selects the exact advertised tool.
+- The tool is included in an explicit per-call allowlist.
+- The user confirms that individual call after reviewing its arguments.
+- The arguments pass the discovered input schema using the bounded validator.
+- Incomplete schema validation requires a separate explicit override.
+- The client sends exactly one `tools/call` request and never retries it.
+- The result is returned to the local UI but is not persisted by default.
 - No real-world side effect is assumed safe merely because the call is part of
   a test.
 
@@ -104,9 +106,8 @@ prove that the server will behave safely during execution.
 - Negotiate from the server's advertised supported versions.
 - Probe modern stdio servers with `server/discover` when supporting both
   current and legacy protocol revisions.
-- Treat an unknown-method response as a legacy compatibility signal; do not
-  interpret arbitrary process errors or malformed JSON as permission to
-  downgrade.
+- Treat only a JSON-RPC method-not-found response as a legacy compatibility
+  signal; timeouts, closed pipes, malformed JSON, and other errors fail closed.
 - Implement the legacy `initialize` handshake only in a separate, explicitly
   versioned compatibility module.
 - Keep modern and legacy message builders separate and test both with protocol
@@ -119,10 +120,9 @@ prove that the server will behave safely during execution.
 
 ## Implemented local stdio discovery
 
-The current code includes a one-shot `StdioMCPClient` that detects both the
+The current code includes a one-shot `StdioMCPClient` that supports the
 modern `2026-07-28` lifecycle and the legacy handshake lifecycle (through
-`2025-11-25` and earlier supported revisions). It is deliberately limited to
-discovery:
+`2025-11-25` and earlier supported revisions). Discovery:
 
 1. Construction validates a customer-supplied absolute executable path and
    argument array. It does not start the process.
@@ -137,16 +137,20 @@ discovery:
    `notifications/initialized` notification and then `tools/list` using
    handshake-era framing.
 5. Tool names, descriptions and input schemas are bounded and validated.
-6. The child process is closed after the discovery exchange.
+6. The child process is closed after discovery.
 
-Tool definitions are returned as untrusted server-supplied data. The client
-does not execute tools, read resources, retrieve prompts, or make network
-requests. Only one tools/list page is currently returned; a next-page cursor
-is surfaced for a future explicit pagination action.
+The separate `call_tool()` path repeats discovery and bounded tool listing,
+checks the exact tool against an explicit allowlist, validates arguments, and
+requires per-call confirmation before sending one `tools/call` request.
+It supports bounded pagination, does not auto-retry, and closes the process
+after the response. Timeouts and arbitrary process failures do not trigger a
+legacy downgrade. Only a JSON-RPC method-not-found response triggers the
+legacy handshake path.
 
-The transport does not yet implement Streamable HTTP, tool execution, or
-interactive long-lived server sessions. Unsupported modern protocol versions
-fail closed.
+Tool definitions and results are untrusted server-supplied data. The client
+does not read arbitrary resources or retrieve prompts. It does not implement
+Streamable HTTP or interactive long-lived server sessions. Unsupported modern
+protocol versions fail closed.
 
 ## Local process trust boundary
 
@@ -183,12 +187,15 @@ unless the caller separately sets `allow_incomplete_schema_validation=True`.
 Known argument failures cannot be overridden. The eventual UI must show the
 schema limitation and exact arguments before allowing this separate override.
 
-These functions only construct a request object. The stdio transport does not
-send `tools/call`, and no remote tool is executed by this feature. The
-`user_confirmed` flag is a boundary for the future UI/runtime integration,
-not a substitute for a real confirmation screen. The eventual UI must display
-the exact tool name and arguments and require the customer's direct approval
-before any live execution. A workspace allowlist alone is never sufficient.
+The pure builders construct messages only. The local stdio transport now
+sends one `tools/call` request after discovery, schema validation, explicit
+allowlisting, and a direct per-call confirmation flag. The desktop UI displays
+the discovered schema and arguments and requires a fresh checkbox confirmation
+for each call. The selected tool is the only entry in that call's allowlist.
+A timeout does not trigger an automatic retry because the server may have
+performed the action before the response was lost. Tool output is displayed
+but not added to persistent evidence by default. A workspace allowlist alone
+is never sufficient.
 
 
 ## MCP input-schema preflight

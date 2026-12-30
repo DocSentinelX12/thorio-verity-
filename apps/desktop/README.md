@@ -13,7 +13,7 @@ scenario, database, executable, and report files.
   MCP executables, and report destinations.
 - Create a new local SQLite evidence workspace without overwriting an existing file.
 - Scenario JSON validation.
-- Explicit MCP stdio discovery (no tool execution).
+- MCP stdio discovery and individually confirmed single-tool execution.
 - Local SQLite evidence listing and hash-chain verification.
 - Offline HTML evidence report export.
 
