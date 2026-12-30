@@ -25,3 +25,15 @@ outside the application by the developer.
 
 These limitations are explicit. The repository is not yet a commercial
 release.
+
+
+## Native file selection and local workspaces
+
+The app uses the MIT-licensed `rfd` native dialog library for open/save
+selection. Dialogs are limited to specific file types and return local paths
+to the desktop UI. No file is uploaded.
+
+Users can create a new SQLite evidence workspace through the engine bridge.
+Creation uses exclusive file creation and refuses to overwrite an existing
+file. The first version still asks the user to choose a local path; the
+application does not silently select a location or move customer files.
