@@ -119,6 +119,7 @@
     try {
       const result = await engineRequest("list_evidence", {database_path:path,limit:1000});
       currentDatabase = path;
+      $("#report-database").value = path;
       $("#evidence-count").textContent = String(result.records.length);
       renderEvidence(result.records);
       showResult($("#evidence-result"), "Loaded " + result.records.length + " evidence records.", "success");
