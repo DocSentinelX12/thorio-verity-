@@ -75,13 +75,12 @@ class StdioMCPClientTests(unittest.TestCase):
             client.close()
 
     def test_enforces_response_size_limit(self):
-        script = (
-            'import sys; sys.stdin.readline(); '
-            'print("{\\"jsonrpc\\":\\"2.0\\",\\"id\\":\\"verity-discovery-1\\",'
-            '\\"result\\":{\\"resultType\\":\\"complete\\",'
-            '\\"supportedVersions\\":[\\"2026-07-28\\"],'
-            '\\"capabilities\\":{}}}" + " " * 200, flush=True)'
-        )
+        script = """import sys
+sys.stdin.readline()
+message = '{"jsonrpc":"2.0","id":"verity-discovery-1","result":{"resultType":"complete","supportedVersions":["2026-07-28"],"capabilities":{}}}'
+sys.stdout.write(message + ' ' * 200 + '\\n')
+sys.stdout.flush()
+"""
         client = self.make_client(script, max_message_bytes=128)
         try:
             with self.assertRaises(ValueError):
