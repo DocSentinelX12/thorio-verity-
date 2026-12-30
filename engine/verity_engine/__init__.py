@@ -18,6 +18,7 @@ from .mcp_protocol import (
     parse_legacy_tools_list_response,
     parse_list_tools_response,
 )
+from .mcp_schema import validate_tool_arguments
 from .mcp_stdio import StdioMCPClient
 from .passport import build_passport, verify_passport, write_passport
 from .runner import run_scenario, validate_scenario
@@ -53,4 +54,5 @@ __all__ = [
     "parse_legacy_initialize_response",
     "parse_legacy_tools_list_response",
     "StdioMCPClient",
+    "validate_tool_arguments",
 ]
