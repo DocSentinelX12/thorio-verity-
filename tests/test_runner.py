@@ -33,7 +33,6 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_scenario(scenario, lambda prompt: "hello")
 
-
     def test_validates_all_checks_before_calling_agent(self):
         scenario = {
             "id": "invalid-check-001",
@@ -60,6 +59,29 @@ class RunnerTests(unittest.TestCase):
                 {"id": "empty-checks", "input": "hello", "checks": []},
                 lambda prompt: calls.append(prompt) or "hello",
             )
+        self.assertEqual(calls, [])
+
+    def test_rejects_unknown_scenario_fields_before_calling_agent(self):
+        calls = []
+        scenario = {
+            "id": "strict-001",
+            "input": "hello",
+            "checks": [{"type": "contains", "value": "hi"}],
+            "run_live": True,
+        }
+        with self.assertRaises(ValueError):
+            run_scenario(scenario, lambda prompt: calls.append(prompt) or "hi")
+        self.assertEqual(calls, [])
+
+    def test_rejects_non_string_check_type_cleanly(self):
+        calls = []
+        scenario = {
+            "id": "bad-type-001",
+            "input": "hello",
+            "checks": [{"type": ["contains"], "value": "hi"}],
+        }
+        with self.assertRaises(ValueError):
+            run_scenario(scenario, lambda prompt: calls.append(prompt) or "hi")
         self.assertEqual(calls, [])
 
 
