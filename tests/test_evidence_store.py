@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,6 +7,14 @@ from verity_engine.evidence_store import EvidenceStore
 
 
 class EvidenceStoreTests(unittest.TestCase):
+    def test_connection_context_closes_database_handle(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = EvidenceStore(Path(directory) / "evidence.sqlite3")
+            with store._connect() as connection:
+                connection.execute("SELECT 1")
+            with self.assertRaises(sqlite3.ProgrammingError):
+                connection.execute("SELECT 1")
+
     def test_appends_and_reads_evidence_without_storing_agent_response(self):
         with tempfile.TemporaryDirectory() as directory:
             store = EvidenceStore(Path(directory) / "evidence.sqlite3")
@@ -56,7 +65,6 @@ class EvidenceStoreTests(unittest.TestCase):
             store = EvidenceStore(Path(directory) / "evidence.sqlite3")
             with self.assertRaises(ValueError):
                 store.append_run({"scenario_id": "bad", "passed": "yes", "checks": []})
-
 
     def test_lists_newest_first_and_validates_limit(self):
         with tempfile.TemporaryDirectory() as directory:
