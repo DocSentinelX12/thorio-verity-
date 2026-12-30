@@ -241,3 +241,133 @@ def parse_list_tools_response(
         "cache_scope": cache_scope,
         "tools_are_untrusted": True,
     }
+
+
+LEGACY_PROTOCOL_VERSIONS = (
+    "2025-11-25",
+    "2025-06-18",
+    "2025-03-26",
+    "2024-11-05",
+)
+
+
+def build_legacy_initialize_request(
+    request_id: str | int,
+    *,
+    protocol_version: str = "2025-11-25",
+) -> dict[str, Any]:
+    """Build the handshake-era initialize request for a known legacy revision."""
+    if not _valid_request_id(request_id):
+        raise ValueError("legacy initialize request_id is invalid")
+    if protocol_version not in LEGACY_PROTOCOL_VERSIONS:
+        raise ValueError("unsupported legacy MCP protocol version")
+    return {
+        "jsonrpc": "2.0",
+        "id": request_id,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": protocol_version,
+            "capabilities": {},
+            "clientInfo": {"name": CLIENT_NAME, "version": CLIENT_VERSION},
+        },
+    }
+
+
+def build_legacy_initialized_notification() -> dict[str, Any]:
+    """Build the required legacy post-initialize notification."""
+    return {"jsonrpc": "2.0", "method": "notifications/initialized"}
+
+
+def build_legacy_list_tools_request(
+    request_id: str | int,
+    *,
+    cursor: str | None = None,
+) -> dict[str, Any]:
+    """Build a handshake-era tools/list request without modern per-request metadata."""
+    if not _valid_request_id(request_id):
+        raise ValueError("legacy tools/list request_id is invalid")
+    params: dict[str, Any] = {}
+    if cursor is not None:
+        if not isinstance(cursor, str) or not cursor or len(cursor) > 1024:
+            raise ValueError("legacy tools/list cursor must be a non-empty string of at most 1024 characters")
+        params["cursor"] = cursor
+    return {"jsonrpc": "2.0", "id": request_id, "method": "tools/list", "params": params}
+
+
+def parse_legacy_initialize_response(
+    response: dict[str, Any],
+    *,
+    expected_id: str | int,
+) -> dict[str, Any]:
+    """Validate the legacy initialize response and extract its negotiated version."""
+    if not isinstance(response, dict) or response.get("jsonrpc") != "2.0":
+        raise ValueError("legacy MCP initialize response must be a JSON-RPC 2.0 object")
+    if response.get("id") != expected_id:
+        raise ValueError("legacy MCP initialize response id does not match")
+    if "error" in response:
+        error = response["error"]
+        if not isinstance(error, dict) or type(error.get("code")) is not int:
+            raise ValueError("legacy MCP initialize returned a malformed error")
+        raise ValueError(f"legacy MCP initialize failed with JSON-RPC code {error['code']}")
+    if set(response) - {"jsonrpc", "id", "result"}:
+        raise ValueError("legacy MCP initialize response has unsupported fields")
+    result = response.get("result")
+    if not isinstance(result, dict):
+        raise ValueError("legacy MCP initialize result must be an object")
+    version = result.get("protocolVersion")
+    if version not in LEGACY_PROTOCOL_VERSIONS:
+        raise ValueError("legacy MCP server selected an unsupported protocol version")
+    capabilities = result.get("capabilities")
+    if not isinstance(capabilities, dict):
+        raise ValueError("legacy MCP server capabilities must be an object")
+    server_info = result.get("serverInfo")
+    if (
+        not isinstance(server_info, dict)
+        or not isinstance(server_info.get("name"), str)
+        or not isinstance(server_info.get("version"), str)
+        or not 0 < len(server_info["name"]) <= 120
+        or not 0 < len(server_info["version"]) <= 80
+    ):
+        raise ValueError("legacy MCP serverInfo must contain bounded name and version strings")
+    return {
+        "protocol": "MCP",
+        "protocol_era": "legacy",
+        "protocol_version": version,
+        "capabilities": capabilities,
+        "server_info": {
+            "name": server_info["name"],
+            "version": server_info["version"],
+        },
+    }
+
+
+def parse_legacy_tools_list_response(
+    response: dict[str, Any],
+    *,
+    expected_id: str | int,
+) -> dict[str, Any]:
+    """Validate legacy tools/list data using the shared bounded tool parser."""
+    if not isinstance(response, dict) or response.get("jsonrpc") != "2.0":
+        raise ValueError("legacy MCP tools/list response must be a JSON-RPC 2.0 object")
+    if response.get("id") != expected_id:
+        raise ValueError("legacy MCP tools/list response id does not match")
+    if "error" in response:
+        error = response["error"]
+        if not isinstance(error, dict) or type(error.get("code")) is not int:
+            raise ValueError("legacy MCP tools/list returned a malformed error")
+        raise ValueError(f"legacy MCP tools/list failed with JSON-RPC code {error['code']}")
+    result = response.get("result")
+    if not isinstance(result, dict):
+        raise ValueError("legacy MCP tools/list result must be an object")
+    synthetic = {
+        "jsonrpc": "2.0",
+        "id": expected_id,
+        "result": {
+            "resultType": "complete",
+            "tools": result.get("tools"),
+            "nextCursor": result.get("nextCursor"),
+            "ttlMs": 0,
+            "cacheScope": "private",
+        },
+    }
+    return parse_list_tools_response(synthetic, expected_id=expected_id)
