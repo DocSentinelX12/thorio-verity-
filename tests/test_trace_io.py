@@ -8,36 +8,19 @@ from verity_engine.trace_io import load_otlp_json
 
 def sample_trace():
     return {
-        "resourceSpans": [
-            {
-                "resource": {
-                    "attributes": [
-                        {"key": "service.name", "value": {"stringValue": "checkout-agent"}},
-                        {"key": "customer.email", "value": {"stringValue": "private@example.test"}},
-                    ]
-                },
-                "scopeSpans": [
-                    {
-                        "spans": [
-                            {
-                                "traceId": "1" * 32,
-                                "spanId": "2" * 16,
-                                "parentSpanId": "3" * 16,
-                                "name": "agent.execute",
-                                "startTimeUnixNano": "1000000000",
-                                "endTimeUnixNano": "1750000000",
-                                "status": {"code": 1},
-                                "events": [{"name": "tool.called"}],
-                                "links": [],
-                                "attributes": [
-                                    {"key": "prompt", "value": {"stringValue": "secret prompt text"}}
-                                ],
-                            }
-                        ]
-                    }
-                ],
-            }
-        ]
+        "resourceSpans": [{
+            "resource": {"attributes": [
+                {"key": "service.name", "value": {"stringValue": "checkout-agent"}},
+                {"key": "customer.email", "value": {"stringValue": "private@example.test"}},
+            ]},
+            "scopeSpans": [{"spans": [{
+                "traceId": "1" * 32, "spanId": "2" * 16, "parentSpanId": "3" * 16,
+                "name": "agent.execute", "startTimeUnixNano": "1000000000",
+                "endTimeUnixNano": "1750000000", "status": {"code": 1},
+                "events": [{"name": "tool.called"}], "links": [],
+                "attributes": [{"key": "prompt", "value": {"stringValue": "secret prompt text"}}],
+            }]}],
+        }]
     }
 
 
@@ -63,8 +46,7 @@ class TraceIoTests(unittest.TestCase):
 
     def test_rejects_end_before_start(self):
         payload = sample_trace()
-        span = payload["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
-        span["endTimeUnixNano"] = "999"
+        payload["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["endTimeUnixNano"] = "999"
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(ValueError):
                 load_otlp_json(self.write_json(directory, payload))
