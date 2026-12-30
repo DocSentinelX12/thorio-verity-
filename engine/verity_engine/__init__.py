@@ -66,4 +66,5 @@ __all__ = [
     "build_store_html_report",
     "write_html_report",
     "write_store_html_report",
+    "write_store_html_report",
 ]
