@@ -45,7 +45,7 @@ The first cross-platform Tauri desktop shell is in the repository under
 `apps/desktop`. Its frontend is static and local. A PyInstaller build script
 creates a native engine executable for the current OS; release builds must
 produce separate native sidecars for Windows, macOS, and Linux. The desktop
-screens currently support scenario validation and one-shot testing through
+screens currently support scenario validation, offline evaluation of captured responses without provider calls, and one-shot testing through
 customer-controlled OpenAI-compatible endpoints, MCP discovery and explicitly
 approved single-tool calls, native file pickers, local evidence workspace
 creation, evidence listing/verification, and offline HTML report export.
