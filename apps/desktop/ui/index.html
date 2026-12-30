@@ -80,8 +80,8 @@
           <div class="field-row"><label class="field-label" for="mcp-command">Executable and arguments (JSON array)</label><button class="subtle-button" id="browse-mcp">Choose executable</button></div>
           <textarea id="mcp-command" class="code-editor compact" spellcheck="false">["/absolute/path/to/your-mcp-server", "--stdio"]</textarea>
           <p class="muted small">Enter the executable and each argument separately. No shell command is interpreted. Only enter a program you trust.</p>
-          <label class="field-label" for="mcp-env">Additional environment variables (JSON object)</label>
-          <textarea id="mcp-env" class="code-editor compact" spellcheck="false">{}</textarea>
+          <label class="field-label" for="mcp-env">Complete environment for server (JSON object)</label>
+          <textarea id="mcp-env" class="code-editor compact" spellcheck="false">{}</textarea><p class="muted small">Only variables listed here are passed. The desktop app environment, including PATH, is not inherited. Add PATH explicitly if the server needs it.</p>
           <div class="editor-footer"><span class="muted small">The server starts only when you select Discover.</span><button class="primary-button" id="discover-mcp">Discover server <span>→</span></button></div>
           <div id="mcp-result" class="result-box" role="status" aria-live="polite">No server has been started.</div>
         </div>

@@ -44,9 +44,10 @@ distributions may need the WebKitGTK runtime packages installed.
 ## Sidecar packaging
 
 The desktop build will bundle a target-specific executable produced from
-`python -m verity_engine.bridge`. Tauri's `bundle.externalBin` mechanism
-requires a binary with the target-triple suffix for each target. The build
-pipeline must therefore create separate Windows, macOS, and Linux artifacts.
+`python -m verity_engine.bridge`. Tauri's `bundle.resources` mechanism includes the generated executable from
+`src-tauri/resources/`. The resource directory is mapped to the bundle resource
+root, and Rust resolves `verity-engine` or `verity-engine.exe` there. The build
+pipeline must create a separate native executable on Windows, macOS, and Linux.
 
 The desktop app will communicate with the sidecar over stdin/stdout using the
 local JSON-line bridge. No local network listener will be opened. The bridge

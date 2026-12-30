@@ -89,6 +89,10 @@ class DesktopPackageTests(unittest.TestCase):
         self.assertIn('id="browse-mcp"', html)
         self.assertIn('pick_open_file', script)
         self.assertIn('pick_save_file', script)
+        self.assertIn("PATH is not inherited", html)
+        license_doc = (ROOT / "documentation" / "third-party-licenses.md").read_text(encoding="utf-8")
+        self.assertIn("rfd 0.18.0", license_doc)
+        self.assertIn("PyInstaller 6.22.3", license_doc)
 
 
 if __name__ == "__main__":

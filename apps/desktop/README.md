@@ -3,7 +3,8 @@
 This folder contains the first native desktop shell for Windows, macOS, and
 Linux. It uses Tauri 2 with a static local frontend and a packaged Python
 engine sidecar. The app does not use a hosted frontend, localhost web server,
-or Thorio cloud service.
+or Thorio cloud service. Native open/save dialogs let customers select local
+scenario, database, executable, and report files.
 
 ## Current desktop screens
 
