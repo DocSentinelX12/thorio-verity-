@@ -9,6 +9,7 @@ from unittest.mock import patch
 from verity_engine.agent_profiles import compare_agent_versions
 from verity_engine.bridge import dispatch
 from verity_engine.evidence_store import EvidenceStore
+from verity_engine.passport import build_passport, verify_passport
 
 
 class ProductAcceptanceTest(unittest.TestCase):
@@ -80,6 +81,8 @@ class ProductAcceptanceTest(unittest.TestCase):
                 self.assertEqual(agent["agent_id"], "acceptance-agent")
                 self.assertEqual(agent["version"], "2.0.0")
                 self.assertNotIn("response", record["result"])
+            passport = build_passport(records[0])
+            self.assertTrue(verify_passport(passport)["valid"])
             serialized = json.dumps(records)
             self.assertNotIn("A customer asks for a refund", serialized)
             self.assertNotIn("Private credentials remain protected", serialized)
