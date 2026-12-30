@@ -37,7 +37,7 @@ def build_passport(record: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("unsupported evidence result version")
     if "agent" in result:
         agent = result["agent"]
-        allowed_agent_fields = {"name", "version", "adapter_type", "model"}
+        allowed_agent_fields = {"agent_id", "name", "version", "adapter_type", "model"}
         if (
             version != 2
             or not isinstance(agent, dict)
@@ -117,7 +117,7 @@ def verify_passport(passport: dict[str, Any]) -> dict[str, Any]:
         return {"valid": False, "reason": "unsupported_result_version"}
     if "agent" in result:
         agent = result["agent"]
-        allowed_agent_fields = {"name", "version", "adapter_type", "model"}
+        allowed_agent_fields = {"agent_id", "name", "version", "adapter_type", "model"}
         if (
             version != 2
             or not isinstance(agent, dict)
