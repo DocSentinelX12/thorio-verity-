@@ -97,6 +97,29 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertEqual(regression["improvements"], ["privacy-boundary"])
             self.assertEqual(regression["new_failures"], [])
 
+            snapshot_path = root / "suite-snapshot.json"
+            saved = dispatch({
+                "id": "save-snapshot",
+                "action": "export_suite_snapshot",
+                "snapshot": snapshot,
+                "output_path": str(snapshot_path),
+            })
+            self.assertTrue(saved["ok"], saved)
+            loaded = dispatch({
+                "id": "load-snapshot",
+                "action": "load_suite_snapshot",
+                "path": str(snapshot_path),
+            })
+            self.assertTrue(loaded["ok"], loaded)
+            compared = dispatch({
+                "id": "compare-snapshot",
+                "action": "compare_agent_versions",
+                "before": previous,
+                "after": loaded["result"]["snapshot"],
+            })
+            self.assertTrue(compared["ok"], compared)
+            self.assertEqual(compared["result"]["improvements"], ["privacy-boundary"])
+
             report_path = root / "acceptance-report.html"
             exported = dispatch({
                 "id": "report",
