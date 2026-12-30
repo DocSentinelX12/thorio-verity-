@@ -1,0 +1,105 @@
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from verity_engine.bridge import dispatch, serve
+from verity_engine.evidence_store import EvidenceStore
+
+
+class EngineBridgeTests(unittest.TestCase):
+    def test_health_reports_local_engine_capabilities(self):
+        response = dispatch({"id": "health-1", "action": "health"})
+        self.assertTrue(response["ok"])
+        self.assertIn("validate_scenario", response["result"]["actions"])
+        self.assertIn("discover_mcp", response["result"]["actions"])
+
+    def test_validates_scenario_without_running_an_agent(self):
+        scenario = {
+            "id": "bridge-test",
+            "input": "hello",
+            "checks": [{"type": "contains", "value": "hello"}],
+        }
+        response = dispatch({
+            "id": 2, "action": "validate_scenario", "scenario": scenario
+        })
+        self.assertTrue(response["ok"])
+        self.assertEqual(response["result"]["id"], "bridge-test")
+
+    def test_rejects_unknown_action_and_extra_fields(self):
+        unknown = dispatch({"id": 1, "action": "not-real"})
+        self.assertFalse(unknown["ok"])
+        self.assertEqual(unknown["error"]["code"], "unknown_action")
+        extra = dispatch({"id": 2, "action": "health", "secret": "not-allowed"})
+        self.assertFalse(extra["ok"])
+        self.assertEqual(extra["error"]["code"], "unknown_field")
+
+    def test_imports_scenario_from_local_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "scenario.json"
+            path.write_text(json.dumps({
+                "id": "from-file",
+                "input": "hello",
+                "checks": [{"type": "contains", "value": "hello"}],
+            }), encoding="utf-8")
+            response = dispatch({"id": 3, "action": "import_scenario", "path": str(path)})
+        self.assertTrue(response["ok"])
+        self.assertEqual(response["result"]["id"], "from-file")
+
+    def test_lists_and_verifies_local_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "evidence.sqlite3"
+            store = EvidenceStore(db)
+            store.append_run({
+                "scenario_id": "stored",
+                "passed": True,
+                "checks": [{"index": 0, "type": "contains", "expected": "ok", "passed": True}],
+            })
+            listed = dispatch({
+                "id": 4, "action": "list_evidence", "database_path": str(db)
+            })
+            verified = dispatch({
+                "id": 5, "action": "verify_evidence", "database_path": str(db)
+            })
+        self.assertTrue(listed["ok"])
+        self.assertEqual(len(listed["result"]["records"]), 1)
+        self.assertTrue(verified["result"]["valid"])
+
+    def test_exports_verified_report_from_local_store(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "evidence.sqlite3"
+            store = EvidenceStore(db)
+            store.append_run({
+                "scenario_id": "stored",
+                "passed": True,
+                "checks": [{"index": 0, "type": "contains", "expected": "ok", "passed": True}],
+            })
+            target = Path(directory) / "report.html"
+            response = dispatch({
+                "id": 6,
+                "action": "export_report",
+                "database_path": str(db),
+                "output_path": str(target),
+                "brand_name": "Agency",
+                "thorio_attribution": False,
+            })
+            self.assertTrue(response["ok"])
+            self.assertTrue(target.exists())
+            self.assertIn("Evidence chain verified", target.read_text(encoding="utf-8"))
+
+    def test_json_line_server_handles_multiple_requests_and_bad_json(self):
+        input_stream = io.BytesIO(
+            b'{"id":1,"action":"health"}\nnot-json\n{"id":2,"action":"health"}\n'
+        )
+        output_stream = io.BytesIO()
+        serve(input_stream, output_stream)
+        responses = [json.loads(line) for line in output_stream.getvalue().splitlines()]
+        self.assertEqual(len(responses), 3)
+        self.assertTrue(responses[0]["ok"])
+        self.assertFalse(responses[1]["ok"])
+        self.assertTrue(responses[2]["ok"])
+
+
+if __name__ == "__main__":
+    unittest.main()
