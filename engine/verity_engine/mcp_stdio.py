@@ -179,7 +179,7 @@ class StdioMCPClient:
             raise RuntimeError("MCP server process did not expose stdin")
         encoded = json.dumps(
             notification, ensure_ascii=False, separators=(",", ":"), allow_nan=False
-        ).encode("utf-8") + b"\\n"
+        ).encode("utf-8") + b"\n"
         if len(encoded) > self._max_message_bytes:
             raise ValueError("MCP notification exceeds the configured message-size limit")
         process.stdin.write(encoded)
