@@ -19,8 +19,13 @@ from typing import Any, Mapping, Sequence
 from .mcp_protocol import (
     MCP_PROTOCOL_VERSION,
     build_discover_request,
+    build_legacy_initialize_request,
+    build_legacy_initialized_notification,
+    build_legacy_list_tools_request,
     build_list_tools_request,
     parse_discover_response,
+    parse_legacy_initialize_response,
+    parse_legacy_tools_list_response,
     parse_list_tools_response,
 )
 
@@ -168,18 +173,95 @@ class StdioMCPClient:
             raise ValueError("MCP server sent an unsupported server-to-client request or notification")
         return response
 
+    def _send_notification(self, notification: dict[str, Any]) -> None:
+        process = self._process
+        if process is None or process.stdin is None:
+            raise RuntimeError("MCP server process did not expose stdin")
+        encoded = json.dumps(
+            notification, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8") + b"\\n"
+        if len(encoded) > self._max_message_bytes:
+            raise ValueError("MCP notification exceeds the configured message-size limit")
+        process.stdin.write(encoded)
+        process.stdin.flush()
+
+    def _new_sibling_client(self) -> "StdioMCPClient":
+        """Create a fresh process instance for a legacy handshake after probing."""
+        return StdioMCPClient(
+            command=self._command,
+            env=self._env,
+            cwd=self._cwd,
+            timeout_seconds=self._timeout_seconds,
+            max_message_bytes=self._max_message_bytes,
+        )
+
+    def _discover_legacy(self) -> dict[str, Any]:
+        """Run the legacy initialize lifecycle in a fresh process."""
+        self._start()
+        try:
+            initialize_id = "verity-legacy-initialize-1"
+            initialize_response = self._exchange(
+                build_legacy_initialize_request(initialize_id)
+            )
+            initialization = parse_legacy_initialize_response(
+                initialize_response, expected_id=initialize_id
+            )
+            self._send_notification(build_legacy_initialized_notification())
+
+            tools: dict[str, Any] = {
+                "tools": [],
+                "next_cursor": None,
+                "ttl_ms": 0,
+                "cache_scope": "private",
+                "tools_are_untrusted": True,
+            }
+            if "tools" in initialization["capabilities"]:
+                list_id = "verity-legacy-tools-list-1"
+                tools_response = self._exchange(
+                    build_legacy_list_tools_request(list_id)
+                )
+                tools = parse_legacy_tools_list_response(
+                    tools_response, expected_id=list_id
+                )
+            return {**initialization, **tools}
+        finally:
+            self.close()
+
     def discover(self) -> dict[str, Any]:
-        """Start the configured process, discover capabilities and list tool definitions only."""
+        """Discover a modern or legacy MCP server and list tool definitions only."""
         if self._closed:
             raise RuntimeError("MCP stdio client is closed")
         self._start()
         try:
-            discovery_response = self._exchange(build_discover_request(_REQUEST_ID))
+            try:
+                discovery_response = self._exchange(
+                    build_discover_request(_REQUEST_ID)
+                )
+            except TimeoutError:
+                self.close()
+                return self._new_sibling_client()._discover_legacy()
+            except RuntimeError as exc:
+                if str(exc) != "MCP server closed stdout without a response":
+                    raise
+                self.close()
+                return self._new_sibling_client()._discover_legacy()
+
+            if "error" in discovery_response:
+                error = discovery_response["error"]
+                if not isinstance(error, dict) or type(error.get("code")) is not int:
+                    raise ValueError("MCP discovery returned a malformed JSON-RPC error")
+                if error["code"] == -32022:
+                    raise ValueError(
+                        "MCP server is modern but does not support this client's protocol version"
+                    )
+                self.close()
+                return self._new_sibling_client()._discover_legacy()
+
             discovery = parse_discover_response(
                 discovery_response, expected_id=_REQUEST_ID
             )
             if MCP_PROTOCOL_VERSION not in discovery["supported_versions"]:
-                raise RuntimeError(
+                raise ValueError(
                     "MCP server does not advertise the protocol version supported by this client"
                 )
 
@@ -196,7 +278,7 @@ class StdioMCPClient:
                 tools = parse_list_tools_response(
                     tools_response, expected_id=list_id
                 )
-            return {**discovery, **tools}
+            return {**discovery, "protocol_era": "modern", "protocol_version": MCP_PROTOCOL_VERSION, **tools}
         finally:
             self.close()
 
