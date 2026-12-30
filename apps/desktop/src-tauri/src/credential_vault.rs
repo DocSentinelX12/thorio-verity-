@@ -5,13 +5,14 @@ use keyring::Entry;
 const SERVICE: &str = "com.thorio.verity";
 
 fn validate_id(id: &str) -> Result<(), String> {
-    if id.is_empty()
-        || id.len() > 64
-        || !id
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-'))
-    {
-        return Err("Credential label must be 1-64 letters, numbers, dots, underscores, or hyphens.".to_string());
+    let valid_characters = id.chars().all(|character| {
+        character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-')
+    });
+    if id.is_empty() || id.len() > 64 || !valid_characters {
+        return Err(
+            "Credential label must be 1-64 letters, numbers, dots, underscores, or hyphens."
+                .to_string(),
+        );
     }
     Ok(())
 }
@@ -23,27 +24,32 @@ fn entry(id: &str) -> Result<Entry, String> {
 }
 
 pub fn save(id: &str, secret: &str) -> Result<(), String> {
-    if secret.is_empty()
-        || secret.len() > 8192
-        || secret.chars().any(|character| !character.is_ascii_graphic())
-    {
+    let valid_secret = !secret.is_empty()
+        && secret.len() <= 8192
+        && secret.chars().all(|character| character.is_ascii_graphic());
+    if !valid_secret {
         return Err("API key must be 1-8192 printable ASCII characters.".to_string());
     }
     entry(id)?
         .set_password(secret)
-        .map_err(|_| "The API key could not be saved to the operating-system credential store.".to_string())
+        .map_err(|_| {
+            "The API key could not be saved to the operating-system credential store."
+                .to_string()
+        })
 }
 
 pub fn get(id: &str) -> Result<String, String> {
-    entry(id)?
-        .get_password()
-        .map_err(|_| "The saved credential was not found or the operating-system credential store is unavailable.".to_string())
+    entry(id)?.get_password().map_err(|_| {
+        "The saved credential was not found or the operating-system credential store is unavailable."
+            .to_string()
+    })
 }
 
 pub fn delete(id: &str) -> Result<(), String> {
-    entry(id)?
-        .delete_credential()
-        .map_err(|_| "The saved credential could not be deleted from the operating-system credential store.".to_string())
+    entry(id)?.delete_credential().map_err(|_| {
+        "The saved credential could not be deleted from the operating-system credential store."
+            .to_string()
+    })
 }
 
 #[cfg(test)]

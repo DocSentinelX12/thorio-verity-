@@ -15,7 +15,10 @@ const MAX_RESPONSE_BYTES: usize = 5 * 1024 * 1024;
 const ENGINE_GRACE_PERIOD: Duration = Duration::from_secs(5);
 
 fn request_timeout(request: &Value) -> Duration {
-    let action = request.get("action").and_then(Value::as_str).unwrap_or("");
+    let action = request
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     let default_seconds = match action {
         "run_agent_scenario" => 45.0,
         "discover_mcp" | "call_mcp_tool" => 10.0,
@@ -94,13 +97,22 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
                     .ok_or_else(|| "Saved credential identifier is invalid.".to_string())
             })
             .transpose()?;
+
         if let Some(credential_id) = credential_id {
-            if request
-                .get("api_key")
-                .is_some_and(|value| !value.is_null() && value.as_str().is_none_or(|key| !key.is_empty()))
-            {
-                return Err("Choose either a saved credential or a temporary API key, not both.".to_string());
+            let has_temporary_key = request.get("api_key").map_or(false, |value| {
+                if value.is_null() {
+                    false
+                } else {
+                    value.as_str().map_or(true, |key| !key.is_empty())
+                }
+            });
+            if has_temporary_key {
+                return Err(
+                    "Choose either a saved credential or a temporary API key, not both."
+                        .to_string(),
+                );
             }
+
             let secret = credential_vault::get(&credential_id)?;
             let object = request
                 .as_object_mut()
@@ -125,7 +137,7 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
         secret.zeroize();
     }
     let mut payload = Zeroizing::new(
-        serialized.map_err(|_| "Engine request could not be serialized.".to_string())?
+        serialized.map_err(|_| "Engine request could not be serialized.".to_string())?,
     );
     if payload.len() > MAX_REQUEST_BYTES {
         return Err("Engine request exceeds the 1 MiB size limit.".to_string());
@@ -139,21 +151,35 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
         }
         Command::new(path)
     } else {
-        let binary_name = if cfg!(windows) { "verity-engine.exe" } else { "verity-engine" };
+        let binary_name = if cfg!(windows) {
+            "verity-engine.exe"
+        } else {
+            "verity-engine"
+        };
         let binary_path = app
             .path()
             .resolve(binary_name, BaseDirectory::Resource)
-            .map_err(|_| "The packaged local engine was not found. Install a complete Thorio Verity build.".to_string())?;
+            .map_err(|_| {
+                "The packaged local engine was not found. Install a complete Thorio Verity build."
+                    .to_string()
+            })?;
         Command::new(binary_path)
     };
 
     #[cfg(not(debug_assertions))]
     let mut command = {
-        let binary_name = if cfg!(windows) { "verity-engine.exe" } else { "verity-engine" };
+        let binary_name = if cfg!(windows) {
+            "verity-engine.exe"
+        } else {
+            "verity-engine"
+        };
         let binary_path = app
             .path()
             .resolve(binary_name, BaseDirectory::Resource)
-            .map_err(|_| "The packaged local engine was not found. Install a complete Thorio Verity build.".to_string())?;
+            .map_err(|_| {
+                "The packaged local engine was not found. Install a complete Thorio Verity build."
+                    .to_string()
+            })?;
         Command::new(binary_path)
     };
 
@@ -164,7 +190,14 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
         .spawn()
         .map_err(|_| "The local engine could not be started.".to_string())?;
 
-    let stdout = child.stdout.take().ok_or_else(|| "Engine output pipe is unavailable.".to_string())?;
+    let stdout = match child.stdout.take() {
+        Some(stdout) => stdout,
+        None => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("Engine output pipe is unavailable.".to_string());
+        }
+    };
     let reader = thread::spawn(move || {
         let mut output = Vec::new();
         stdout
@@ -173,8 +206,16 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
             .map(|_| output)
     });
 
-    let mut stdin = child.stdin.take().ok_or_else(|| "Engine input pipe is unavailable.".to_string())?;
-    if stdin.write_all(&payload).is_err() {
+    let mut stdin = match child.stdin.take() {
+        Some(stdin) => stdin,
+        None => {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = reader.join();
+            return Err("Engine input pipe is unavailable.".to_string());
+        }
+    };
+    if stdin.write_all(payload.as_slice()).is_err() {
         drop(stdin);
         let _ = child.kill();
         let _ = child.wait();
@@ -188,7 +229,9 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
+            Ok(None) if Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(10));
+            }
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -221,7 +264,9 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
 
     let response: Value = serde_json::from_slice(&output)
         .map_err(|_| "The local engine returned invalid JSON.".to_string())?;
-    if response.get("id") != request.get("id") || response.get("ok") != Some(&Value::Bool(true)) {
+    if response.get("id") != request.get("id")
+        || response.get("ok") != Some(&Value::Bool(true))
+    {
         let message = response
             .pointer("/error/message")
             .and_then(Value::as_str)
