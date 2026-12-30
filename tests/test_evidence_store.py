@@ -58,5 +58,34 @@ class EvidenceStoreTests(unittest.TestCase):
                 store.append_run({"scenario_id": "bad", "passed": "yes", "checks": []})
 
 
+    def test_lists_newest_first_and_validates_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = EvidenceStore(Path(directory) / "evidence.sqlite3")
+            first = store.append_run({
+                "scenario_id": "first",
+                "passed": True,
+                "checks": [{"index": 0, "type": "contains", "expected": "ok", "passed": True}],
+            })
+            second = store.append_run({
+                "scenario_id": "second",
+                "passed": True,
+                "checks": [{"index": 0, "type": "contains", "expected": "ok", "passed": True}],
+            })
+            self.assertEqual(store.list_runs(1)[0]["run_id"], second["run_id"])
+            self.assertNotEqual(first["run_id"], second["run_id"])
+            with self.assertRaises(ValueError):
+                store.list_runs(0)
+
+    def test_rejects_overall_status_that_disagrees_with_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = EvidenceStore(Path(directory) / "evidence.sqlite3")
+            with self.assertRaises(ValueError):
+                store.append_run({
+                    "scenario_id": "mismatch",
+                    "passed": True,
+                    "checks": [{"index": 0, "type": "contains", "expected": "ok", "passed": False}],
+                })
+
+
 if __name__ == "__main__":
     unittest.main()
