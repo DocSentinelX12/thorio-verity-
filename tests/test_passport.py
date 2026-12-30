@@ -43,6 +43,39 @@ class PassportTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             write_passport(path, self.record)
 
+    def test_builds_and_verifies_passport_with_agent_identity(self):
+        record = self.store.append_run({
+            "scenario_id": "passport-agent-002",
+            "passed": True,
+            "checks": [{"index": 0, "type": "contains", "expected": "approved", "passed": True}],
+            "agent": {
+                "name": "Billing Agent",
+                "version": "release-8",
+                "adapter_type": "openai-compatible-chat",
+                "model": "local-model",
+            },
+        })
+        passport = build_passport(record)
+        self.assertTrue(verify_passport(passport)["valid"])
+        self.assertEqual(
+            passport["record"]["result"]["agent"]["name"],
+            "Billing Agent",
+        )
+
+    def test_rejects_secret_or_unknown_agent_fields_in_passport(self):
+        record = self.store.append_run({
+            "scenario_id": "passport-agent-003",
+            "passed": True,
+            "checks": [{"index": 0, "type": "contains", "expected": "approved", "passed": True}],
+            "agent": {
+                "adapter_type": "openai-compatible-chat",
+                "model": "local-model",
+            },
+        })
+        passport = build_passport(record)
+        passport["record"]["result"]["agent"]["api_key"] = "secret"
+        self.assertEqual(verify_passport(passport)["reason"], "malformed_result")
+
 
 if __name__ == "__main__":
     unittest.main()

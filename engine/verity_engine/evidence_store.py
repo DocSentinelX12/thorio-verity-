@@ -1,7 +1,9 @@
 """Local SQLite evidence history with a verifiable hash chain.
 
 The store intentionally omits raw agent responses and scenario input by default.
-It records only the scenario identifier, outcome, and deterministic check results.
+It records the scenario identifier, outcome, deterministic check results, and
+optional non-secret agent adapter/model identity. Raw prompts and responses are
+omitted by default.
 """
 
 import hashlib

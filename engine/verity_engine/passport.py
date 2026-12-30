@@ -28,10 +28,29 @@ def build_passport(record: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("evidence record is missing required fields")
     if not isinstance(result, dict):
         raise ValueError("evidence result must be an object")
-    if set(result) != {"evidence_version", "scenario_id", "passed", "checks"}:
+    base_fields = {"evidence_version", "scenario_id", "passed", "checks"}
+    version = result.get("evidence_version")
+    expected_fields = base_fields | ({"agent"} if version == 2 and "agent" in result else set())
+    if set(result) != expected_fields:
         raise ValueError("evidence result contains unsupported or potentially sensitive fields")
-    if type(result.get("evidence_version")) is not int or result["evidence_version"] != 1:
+    if type(version) is not int or version not in {1, 2}:
         raise ValueError("unsupported evidence result version")
+    if "agent" in result:
+        agent = result["agent"]
+        allowed_agent_fields = {"name", "version", "adapter_type", "model"}
+        if (
+            version != 2
+            or not isinstance(agent, dict)
+            or set(agent) - allowed_agent_fields
+            or "adapter_type" not in agent
+            or any(
+                not isinstance(value, str)
+                or not 1 <= len(value) <= 256
+                or any(ord(char) < 32 for char in value)
+                for value in agent.values()
+            )
+        ):
+            raise ValueError("evidence agent metadata is invalid")
     if not isinstance(result.get("checks"), list) or not result["checks"]:
         raise ValueError("evidence result checks must be a non-empty list")
     result_json = _canonical_json(result)
@@ -87,10 +106,31 @@ def verify_passport(passport: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(record, dict) or not isinstance(integrity, dict):
         return {"valid": False, "reason": "malformed_passport"}
     result = record.get("result")
-    if not isinstance(result, dict) or set(result) != {"evidence_version", "scenario_id", "passed", "checks"}:
+    if not isinstance(result, dict):
         return {"valid": False, "reason": "malformed_result"}
-    if type(result.get("evidence_version")) is not int or result["evidence_version"] != 1:
+    base_fields = {"evidence_version", "scenario_id", "passed", "checks"}
+    version = result.get("evidence_version")
+    expected_fields = base_fields | ({"agent"} if version == 2 and "agent" in result else set())
+    if set(result) != expected_fields:
+        return {"valid": False, "reason": "malformed_result"}
+    if type(version) is not int or version not in {1, 2}:
         return {"valid": False, "reason": "unsupported_result_version"}
+    if "agent" in result:
+        agent = result["agent"]
+        allowed_agent_fields = {"name", "version", "adapter_type", "model"}
+        if (
+            version != 2
+            or not isinstance(agent, dict)
+            or set(agent) - allowed_agent_fields
+            or "adapter_type" not in agent
+            or any(
+                not isinstance(value, str)
+                or not 1 <= len(value) <= 256
+                or any(ord(char) < 32 for char in value)
+                for value in agent.values()
+            )
+        ):
+            return {"valid": False, "reason": "malformed_agent_metadata"}
     if not isinstance(result.get("checks"), list) or not result["checks"]:
         return {"valid": False, "reason": "malformed_result"}
     if (
