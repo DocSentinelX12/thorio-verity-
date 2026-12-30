@@ -33,3 +33,9 @@ The agent ID, display name, version, adapter type, model label, individual run I
 A saved operating-system credential or a temporary key can be used. The key is held in memory for the suite and each per-scenario adapter clears its own one-shot key buffer after its request. The bridge drops its reference after the suite finishes. This is best-effort memory handling, not a guarantee that every runtime copy is erased.
 
 Each scenario is a separate provider request and may incur provider charges. There are no automatic retries. If a request fails partway through, earlier evidence records remain saved and the suite is not reported as complete. Check Evidence History before retrying.
+
+## Portable snapshots and regression review
+
+The desktop app can save a completed suite snapshot as a new JSON file, load a previous snapshot, and compare the two versions. Snapshot files are limited to 1 MiB and are created without overwriting an existing file. The comparison requires the same stable agent ID and reports new failures, improvements, unchanged outcomes, and scenario-set changes.
+
+Keep snapshots with the release or deployment records they describe. A snapshot is a portable summary, not a digital signature or independent proof that the declared agent version was actually running.
