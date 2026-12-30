@@ -11,6 +11,8 @@ import re
 from datetime import date
 from typing import Any
 
+from .mcp_schema import validate_tool_arguments
+
 MCP_PROTOCOL_VERSION = "2026-07-28"
 CLIENT_NAME = "Thorio Verity"
 CLIENT_VERSION = "0.1.0"
@@ -417,8 +419,10 @@ def _authorize_tool_call_request(
     tool_name: str,
     arguments: dict[str, Any],
     *,
+    input_schema: dict[str, Any],
     allowlisted_tools: Any,
     user_confirmed: bool,
+    allow_incomplete_schema_validation: bool = False,
 ) -> dict[str, Any]:
     """Enforce exact tool allowlisting and per-call confirmation before building a request."""
     if not _valid_request_id(request_id):
@@ -438,6 +442,15 @@ def _authorize_tool_call_request(
         raise PermissionError("each MCP tool call requires explicit user confirmation")
     if not isinstance(arguments, dict):
         raise ValueError("tool-call arguments must be an object")
+    if type(allow_incomplete_schema_validation) is not bool:
+        raise ValueError("allow_incomplete_schema_validation must be a boolean")
+    schema_result = validate_tool_arguments(input_schema, arguments)
+    if schema_result["valid"] is False:
+        raise ValueError("tool-call arguments do not match the discovered input schema")
+    if schema_result["valid"] is None and not allow_incomplete_schema_validation:
+        raise PermissionError(
+            "input schema contains unsupported constraints; explicit validation override is required"
+        )
     import json
     def check_json_value(value: Any, *, depth: int = 0, budget: list[int] | None = None) -> None:
         if budget is None:
@@ -481,10 +494,12 @@ def build_tool_call_request(
     tool_name: str,
     arguments: dict[str, Any],
     *,
+    input_schema: dict[str, Any],
     allowlisted_tools: Any,
     user_confirmed: bool,
+    allow_incomplete_schema_validation: bool = False,
 ) -> dict[str, Any]:
-    """Build a modern tools/call request only after explicit approval and allowlisting.
+    """Build a modern tools/call request only after schema validation and approval.
 
     This function constructs a message only. It does not send the request or
     execute the remote tool.
@@ -493,8 +508,10 @@ def build_tool_call_request(
         request_id,
         tool_name,
         arguments,
+        input_schema=input_schema,
         allowlisted_tools=allowlisted_tools,
         user_confirmed=user_confirmed,
+        allow_incomplete_schema_validation=allow_incomplete_schema_validation,
     )
     request = build_discover_request(request_id)
     request["method"] = "tools/call"
@@ -507,10 +524,12 @@ def build_legacy_tool_call_request(
     tool_name: str,
     arguments: dict[str, Any],
     *,
+    input_schema: dict[str, Any],
     allowlisted_tools: Any,
     user_confirmed: bool,
+    allow_incomplete_schema_validation: bool = False,
 ) -> dict[str, Any]:
-    """Build a legacy tools/call request only after explicit approval and allowlisting.
+    """Build a legacy tools/call request only after schema validation and approval.
 
     This function constructs a message only. It does not send the request or
     execute the remote tool.
@@ -519,8 +538,10 @@ def build_legacy_tool_call_request(
         request_id,
         tool_name,
         arguments,
+        input_schema=input_schema,
         allowlisted_tools=allowlisted_tools,
         user_confirmed=user_confirmed,
+        allow_incomplete_schema_validation=allow_incomplete_schema_validation,
     )
     return {
         "jsonrpc": "2.0",
