@@ -71,6 +71,23 @@ class DesktopPackageTests(unittest.TestCase):
         self.assertNotIn("https://", html)
         self.assertNotIn("https://", script)
 
+    def test_native_file_dialogs_are_available_without_web_uploads(self):
+        cargo = (ROOT / "apps" / "desktop" / "src-tauri" / "Cargo.toml").read_text(encoding="utf-8")
+        rust = (ROOT / "apps" / "desktop" / "src-tauri" / "src" / "main.rs").read_text(encoding="utf-8")
+        html = (ROOT / "apps" / "desktop" / "ui" / "index.html").read_text(encoding="utf-8")
+        script = (ROOT / "apps" / "desktop" / "ui" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('rfd = { version = "=0.18.0"', cargo)
+        self.assertIn("fn pick_open_file", rust)
+        self.assertIn("fn pick_save_file", rust)
+        self.assertIn("pick_open_file", rust)
+        self.assertIn("pick_save_file", rust)
+        self.assertIn('id="browse-scenario"', html)
+        self.assertIn('id="browse-database"', html)
+        self.assertIn('id="browse-report"', html)
+        self.assertIn('id="browse-mcp"', html)
+        self.assertIn('pick_open_file', script)
+        self.assertIn('pick_save_file', script)
+
 
 if __name__ == "__main__":
     unittest.main()
