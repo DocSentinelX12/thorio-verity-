@@ -65,6 +65,29 @@ class TraceIoTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_otlp_json(path)
 
+    def test_rejects_duplicate_span_identity(self):
+        payload = sample_trace()
+        first = payload["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+        duplicate = dict(first)
+        payload["resourceSpans"][0]["scopeSpans"][0]["spans"].append(duplicate)
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                load_otlp_json(self.write_json(directory, payload))
+
+    def test_rejects_non_string_parent_id(self):
+        payload = sample_trace()
+        payload["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["parentSpanId"] = None
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                load_otlp_json(self.write_json(directory, payload))
+
+    def test_rejects_unknown_status_code(self):
+        payload = sample_trace()
+        payload["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["status"]["code"] = 9
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                load_otlp_json(self.write_json(directory, payload))
+
     def test_rejects_wrong_root_shape(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(ValueError):
