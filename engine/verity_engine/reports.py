@@ -261,6 +261,8 @@ def build_store_html_report(
     """Build a report from an EvidenceStore and verify its complete stored hash chain."""
     if not hasattr(store, "list_runs") or not hasattr(store, "verify_chain"):
         raise ValueError("store must provide list_runs() and verify_chain()")
+    if type(limit) is not int or not 1 <= limit <= 1000:
+        raise ValueError("limit must be an integer between 1 and 1000")
     verification = store.verify_chain()
     # If the chain is invalid, do not display potentially tampered run data.
     records = store.list_runs(limit) if verification.get("valid") is True else []
