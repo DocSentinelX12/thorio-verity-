@@ -40,6 +40,8 @@ class DesktopPackageTests(unittest.TestCase):
         self.assertTrue(config["app"]["withGlobalTauri"])
         self.assertFalse(config["app"]["windows"][0]["devtools"])
         self.assertEqual(config["bundle"]["resources"], {"resources/": ""})
+        self.assertIn("icons/icon.icns", config["bundle"]["icon"])
+        self.assertTrue((ROOT / "packaging" / "verity-icon.svg").is_file())
         self.assertTrue((ROOT / "apps" / "desktop" / "src-tauri" / "resources" / "README.md").is_file())
 
     def test_native_sidecar_build_script_uses_pinned_tool_and_os_executable(self):
