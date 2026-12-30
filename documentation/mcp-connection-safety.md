@@ -163,3 +163,22 @@ currently create or enforce OS-level sandboxes. Never pass production secrets
 to a server merely because it advertises a tool as read-only. Tool descriptions,
 schemas, and server identity are untrusted input and must be displayed as
 plain text, not interpreted as instructions or trusted metadata.
+
+
+## Approved tool-call request construction
+
+The protocol module now includes pure builders for modern and legacy
+`tools/call` messages. They require all of the following before constructing
+a message:
+
+- The exact tool name is present in an explicit allowlist.
+- The caller passes `user_confirmed=True` for that individual call.
+- Arguments are a JSON object and remain within a 64 KiB limit.
+- The request identifier and tool name are valid.
+
+These functions only construct a request object. The stdio transport does not
+send `tools/call`, and no remote tool is executed by this feature. The
+`user_confirmed` flag is a boundary for the future UI/runtime integration,
+not a substitute for a real confirmation screen. The eventual UI must display
+the exact tool name and arguments and require the customer's direct approval
+before any live execution. A workspace allowlist alone is never sufficient.
