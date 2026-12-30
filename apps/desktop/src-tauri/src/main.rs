@@ -3,10 +3,13 @@
 use serde_json::Value;
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 use tauri::{path::BaseDirectory, AppHandle, Manager};
 
 const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 const MAX_RESPONSE_BYTES: usize = 5 * 1024 * 1024;
+const ENGINE_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[tauri::command]
 fn engine_request(app: AppHandle, request: Value) -> Result<Value, String> {
@@ -24,12 +27,23 @@ fn engine_request(app: AppHandle, request: Value) -> Result<Value, String> {
     }
     payload.push(b'\n');
 
+    #[cfg(debug_assertions)]
     let mut command = if let Ok(path) = std::env::var("THORIO_VERITY_ENGINE") {
         if path.trim().is_empty() {
             return Err("THORIO_VERITY_ENGINE cannot be empty.".to_string());
         }
         Command::new(path)
     } else {
+        let binary_name = if cfg!(windows) { "verity-engine.exe" } else { "verity-engine" };
+        let binary_path = app
+            .path()
+            .resolve(binary_name, BaseDirectory::Resource)
+            .map_err(|_| "The packaged local engine was not found. Install a complete Thorio Verity build.".to_string())?;
+        Command::new(binary_path)
+    };
+
+    #[cfg(not(debug_assertions))]
+    let mut command = {
         let binary_name = if cfg!(windows) { "verity-engine.exe" } else { "verity-engine" };
         let binary_path = app
             .path()
@@ -45,24 +59,53 @@ fn engine_request(app: AppHandle, request: Value) -> Result<Value, String> {
         .spawn()
         .map_err(|_| "The local engine could not be started.".to_string())?;
 
+    let stdout = child.stdout.take().ok_or_else(|| "Engine output pipe is unavailable.".to_string())?;
+    let reader = thread::spawn(move || {
+        let mut output = Vec::new();
+        stdout
+            .take((MAX_RESPONSE_BYTES + 1) as u64)
+            .read_to_end(&mut output)
+            .map(|_| output)
+    });
+
     let mut stdin = child.stdin.take().ok_or_else(|| "Engine input pipe is unavailable.".to_string())?;
-    stdin.write_all(&payload).map_err(|_| "The request could not be sent to the local engine.".to_string())?;
+    if stdin.write_all(&payload).is_err() {
+        drop(stdin);
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = reader.join();
+        return Err("The request could not be sent to the local engine.".to_string());
+    }
     drop(stdin);
 
-    let mut stdout = child.stdout.take().ok_or_else(|| "Engine output pipe is unavailable.".to_string())?;
-    let mut output = Vec::new();
-    stdout
-        .take((MAX_RESPONSE_BYTES + 1) as u64)
-        .read_to_end(&mut output)
+    let deadline = Instant::now() + ENGINE_TIMEOUT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader.join();
+                return Err("The local engine did not respond within 15 seconds.".to_string());
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader.join();
+                return Err("The local engine process status could not be read.".to_string());
+            }
+        }
+    };
+
+    let output = reader
+        .join()
+        .map_err(|_| "The local engine output reader stopped unexpectedly.".to_string())?
         .map_err(|_| "The local engine response could not be read.".to_string())?;
 
     if output.len() > MAX_RESPONSE_BYTES {
-        let _ = child.kill();
-        let _ = child.wait();
         return Err("The local engine response exceeds the 5 MiB size limit.".to_string());
     }
-
-    let status = child.wait().map_err(|_| "The local engine process did not exit cleanly.".to_string())?;
     if !status.success() {
         return Err("The local engine exited unexpectedly.".to_string());
     }
