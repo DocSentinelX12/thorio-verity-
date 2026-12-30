@@ -1,0 +1,64 @@
+//! OS-native credential storage. No plaintext fallback is provided.
+
+use keyring::Entry;
+
+const SERVICE: &str = "com.thorio.verity";
+
+fn validate_id(id: &str) -> Result<(), String> {
+    if id.is_empty()
+        || id.len() > 64
+        || !id
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-'))
+    {
+        return Err("Credential label must be 1-64 letters, numbers, dots, underscores, or hyphens.".to_string());
+    }
+    Ok(())
+}
+
+fn entry(id: &str) -> Result<Entry, String> {
+    validate_id(id)?;
+    Entry::new(SERVICE, &format!("agent-api-key:{id}"))
+        .map_err(|_| "The operating-system credential store is unavailable.".to_string())
+}
+
+pub fn save(id: &str, secret: &str) -> Result<(), String> {
+    if secret.is_empty()
+        || secret.len() > 8192
+        || secret.chars().any(|character| !character.is_ascii_graphic())
+    {
+        return Err("API key must be 1-8192 printable ASCII characters.".to_string());
+    }
+    entry(id)?
+        .set_password(secret)
+        .map_err(|_| "The API key could not be saved to the operating-system credential store.".to_string())
+}
+
+pub fn get(id: &str) -> Result<String, String> {
+    entry(id)?
+        .get_password()
+        .map_err(|_| "The saved credential was not found or the operating-system credential store is unavailable.".to_string())
+}
+
+pub fn delete(id: &str) -> Result<(), String> {
+    entry(id)?
+        .delete_credential()
+        .map_err(|_| "The saved credential could not be deleted from the operating-system credential store.".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_id;
+
+    #[test]
+    fn accepts_bounded_simple_labels() {
+        assert!(validate_id("support-agent_2.v1").is_ok());
+    }
+
+    #[test]
+    fn rejects_empty_long_or_path_like_labels() {
+        for id in ["", "../secret", "contains spaces", "bad:name", &"x".repeat(65)] {
+            assert!(validate_id(id).is_err());
+        }
+    }
+}

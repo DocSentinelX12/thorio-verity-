@@ -7,6 +7,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{path::BaseDirectory, AppHandle, Manager};
 
+mod credential_vault;
+
 const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 const MAX_RESPONSE_BYTES: usize = 5 * 1024 * 1024;
 const ENGINE_GRACE_PERIOD: Duration = Duration::from_secs(5);
@@ -68,7 +70,38 @@ fn pick_save_file(kind: String) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-fn engine_request(app: AppHandle, request: Value) -> Result<Value, String> {
+fn save_agent_credential(id: String, secret: String) -> Result<(), String> {
+    credential_vault::save(&id, &secret)
+}
+
+#[tauri::command]
+fn delete_agent_credential(id: String) -> Result<(), String> {
+    credential_vault::delete(&id)
+}
+
+#[tauri::command]
+fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
+    if request.get("action").and_then(Value::as_str) == Some("run_agent_scenario") {
+        if let Some(credential_value) = request.get("credential_id") {
+            let credential_id = credential_value
+                .as_str()
+                .ok_or_else(|| "Saved credential identifier is invalid.".to_string())?;
+            if request
+                .get("api_key")
+                .and_then(Value::as_str)
+                .is_some_and(|value| !value.is_empty())
+            {
+                return Err("Choose either a saved credential or a temporary API key, not both.".to_string());
+            }
+            let secret = credential_vault::get(credential_id)?;
+            let object = request
+                .as_object_mut()
+                .ok_or_else(|| "Engine request must be a JSON object.".to_string())?;
+            object.remove("credential_id");
+            object.insert("api_key".to_string(), Value::String(secret));
+        }
+    }
+
     let request_object = request
         .as_object()
         .ok_or_else(|| "Engine request must be a JSON object.".to_string())?;
@@ -184,7 +217,13 @@ fn engine_request(app: AppHandle, request: Value) -> Result<Value, String> {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![engine_request, pick_open_file, pick_save_file])
+        .invoke_handler(tauri::generate_handler![
+            engine_request,
+            pick_open_file,
+            pick_save_file,
+            save_agent_credential,
+            delete_agent_credential
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Thorio Verity");
 }
