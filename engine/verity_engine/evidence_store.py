@@ -1,0 +1,240 @@
+"""Local SQLite evidence history with a verifiable hash chain.
+
+The store intentionally omits raw agent responses and scenario input by default.
+It records only the scenario identifier, outcome, and deterministic check results.
+"""
+
+import hashlib
+import json
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+_GENESIS_HASH = "0" * 64
+_EVIDENCE_VERSION = 1
+
+
+def _canonical_json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def _record_hash(payload: dict[str, Any]) -> str:
+    return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
+
+
+class EvidenceStore:
+    """Append-only-by-API local evidence store.
+
+    Hash chaining detects edits, insertion, and removal within the stored sequence.
+    It cannot independently prove that the final database file was not replaced or
+    that the final row was not deleted; export or externally retain signed/anchored
+    evidence when stronger provenance is required.
+    """
+
+    def __init__(self, database_path: str | Path):
+        self.database_path = Path(database_path)
+        if str(database_path) == ":memory:":
+            raise ValueError("use a file path; in-memory databases are not persistent")
+        self.database_path.parent.mkdir(parents=True, exist_ok=True)
+        self._initialize()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.database_path, timeout=10)
+        connection.row_factory = sqlite3.Row
+        return connection
+
+    def _initialize(self) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS evidence_runs (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    run_id TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL,
+                    scenario_id TEXT NOT NULL,
+                    passed INTEGER NOT NULL CHECK (passed IN (0, 1)),
+                    result_json TEXT NOT NULL,
+                    previous_hash TEXT NOT NULL,
+                    record_hash TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_evidence_runs_created_at "
+                "ON evidence_runs(created_at)"
+            )
+
+    @staticmethod
+    def _sanitize_result(result: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(result, dict):
+            raise ValueError("run result must be an object")
+        scenario_id = result.get("scenario_id")
+        passed = result.get("passed")
+        checks = result.get("checks")
+        if not isinstance(scenario_id, str) or not scenario_id.strip():
+            raise ValueError("run result scenario_id must be a non-empty string")
+        if type(passed) is not bool:
+            raise ValueError("run result passed must be a boolean")
+        if not isinstance(checks, list) or not checks:
+            raise ValueError("run result checks must be a non-empty list")
+
+        safe_checks = []
+        for index, check in enumerate(checks):
+            if not isinstance(check, dict):
+                raise ValueError(f"run result checks[{index}] must be an object")
+            check_index = check.get("index")
+            check_type = check.get("type")
+            expected = check.get("expected")
+            check_passed = check.get("passed")
+            if type(check_index) is not int or check_index < 0:
+                raise ValueError(f"run result checks[{index}].index must be a non-negative integer")
+            if not isinstance(check_type, str) or not check_type:
+                raise ValueError(f"run result checks[{index}].type must be a non-empty string")
+            if not isinstance(expected, str):
+                raise ValueError(f"run result checks[{index}].expected must be a string")
+            if type(check_passed) is not bool:
+                raise ValueError(f"run result checks[{index}].passed must be a boolean")
+            safe_checks.append({
+                "index": check_index,
+                "type": check_type,
+                "expected": expected,
+                "passed": check_passed,
+            })
+        if passed != all(check["passed"] for check in safe_checks):
+            raise ValueError("overall passed value must match all individual check results")
+        return {
+            "evidence_version": _EVIDENCE_VERSION,
+            "scenario_id": scenario_id,
+            "passed": passed,
+            "checks": safe_checks,
+        }
+
+    def append_run(self, result: dict[str, Any]) -> dict[str, Any]:
+        """Persist a sanitized run result and return its evidence record."""
+        safe_result = self._sanitize_result(result)
+        result_json = _canonical_json(safe_result)
+        run_id = str(uuid.uuid4())
+        created_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            previous = connection.execute(
+                "SELECT record_hash FROM evidence_runs ORDER BY sequence DESC LIMIT 1"
+            ).fetchone()
+            previous_hash = previous["record_hash"] if previous else _GENESIS_HASH
+            payload = {
+                "run_id": run_id,
+                "created_at": created_at,
+                "scenario_id": safe_result["scenario_id"],
+                "passed": safe_result["passed"],
+                "result_json": result_json,
+                "previous_hash": previous_hash,
+            }
+            record_hash = _record_hash(payload)
+            connection.execute(
+                """
+                INSERT INTO evidence_runs
+                    (run_id, created_at, scenario_id, passed, result_json, previous_hash, record_hash)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    run_id,
+                    created_at,
+                    safe_result["scenario_id"],
+                    int(safe_result["passed"]),
+                    result_json,
+                    previous_hash,
+                    record_hash,
+                ),
+            )
+        return {
+            **payload,
+            "passed": safe_result["passed"],
+            "result": safe_result,
+            "record_hash": record_hash,
+        }
+
+    @staticmethod
+    def _row_to_record(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "run_id": row["run_id"],
+            "created_at": row["created_at"],
+            "scenario_id": row["scenario_id"],
+            "passed": bool(row["passed"]),
+            "previous_hash": row["previous_hash"],
+            "record_hash": row["record_hash"],
+            "result": json.loads(row["result_json"]),
+        }
+
+    def get_run(self, run_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM evidence_runs WHERE run_id = ?", (run_id,)
+            ).fetchone()
+        return self._row_to_record(row) if row else None
+
+    def list_runs(self, limit: int = 100) -> list[dict[str, Any]]:
+        if type(limit) is not int or not 1 <= limit <= 1000:
+            raise ValueError("limit must be an integer between 1 and 1000")
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM evidence_runs ORDER BY sequence DESC LIMIT ?", (limit,)
+            ).fetchall()
+        return [self._row_to_record(row) for row in rows]
+
+    def verify_chain(self) -> dict[str, Any]:
+        """Verify every stored row and its link to the preceding row."""
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM evidence_runs ORDER BY sequence ASC"
+            ).fetchall()
+
+        expected_previous = _GENESIS_HASH
+        for index, row in enumerate(rows, start=1):
+            if row["previous_hash"] != expected_previous:
+                return {
+                    "valid": False,
+                    "records_checked": index - 1,
+                    "invalid_sequence": row["sequence"],
+                    "reason": "previous_hash_mismatch",
+                }
+            payload = {
+                "run_id": row["run_id"],
+                "created_at": row["created_at"],
+                "scenario_id": row["scenario_id"],
+                "passed": bool(row["passed"]),
+                "result_json": row["result_json"],
+                "previous_hash": row["previous_hash"],
+            }
+            calculated = _record_hash(payload)
+            if calculated != row["record_hash"]:
+                return {
+                    "valid": False,
+                    "records_checked": index - 1,
+                    "invalid_sequence": row["sequence"],
+                    "reason": "record_hash_mismatch",
+                }
+            try:
+                parsed = json.loads(row["result_json"])
+            except json.JSONDecodeError:
+                return {
+                    "valid": False,
+                    "records_checked": index - 1,
+                    "invalid_sequence": row["sequence"],
+                    "reason": "invalid_result_json",
+                }
+            if (
+                parsed.get("scenario_id") != row["scenario_id"]
+                or parsed.get("passed") is not bool(row["passed"])
+            ):
+                return {
+                    "valid": False,
+                    "records_checked": index - 1,
+                    "invalid_sequence": row["sequence"],
+                    "reason": "record_metadata_mismatch",
+                }
+            expected_previous = row["record_hash"]
+
+        return {"valid": True, "records_checked": len(rows), "last_hash": expected_previous}
