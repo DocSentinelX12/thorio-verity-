@@ -27,8 +27,10 @@ scenario run and confirms that run.
 - Request and response sizes are bounded.
 - The caller-configured timeout is enforced.
 - Requests are not automatically retried.
-- API keys remain in process memory for the run and are not written to
-  evidence, reports, or application configuration.
+- Customers may save API keys in the local OS credential store. If they do
+  not opt in, a temporary key remains in memory for the run only.
+- Keys are not written to evidence, reports, or plaintext application
+  configuration.
 - Raw prompts and raw provider responses are not stored in the evidence
   database by default.
 
