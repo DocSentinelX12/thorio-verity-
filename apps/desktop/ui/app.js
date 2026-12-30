@@ -156,7 +156,6 @@
       }
       const result = await engineRequest("run_agent_scenario", requestFields);
       currentDatabase = databasePath;
-      latestSuiteSnapshot = result;
       $("#agent-evidence-database").value = databasePath;
       $("#report-database").value = databasePath;
       $("#evidence-count").textContent = "Updated";
@@ -214,6 +213,7 @@
       else fields.api_key = $("#agent-api-key").value || null;
       const result = await engineRequest("run_agent_suite", fields);
       currentDatabase = databasePath;
+      latestSuiteSnapshot = result;
       $("#agent-evidence-database").value = databasePath;
       $("#report-database").value = databasePath;
       $("#database-path").value = databasePath;
