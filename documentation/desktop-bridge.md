@@ -1,0 +1,47 @@
+# Local engine bridge
+
+The desktop application will communicate with the Python engine through
+`python -m verity_engine.bridge`. This is a newline-delimited JSON interface
+over the child process's stdin and stdout. It does not open a TCP port, HTTP
+server, WebSocket, or cloud connection.
+
+## Request and response format
+
+Each request is one UTF-8 JSON object per line and must include a string or
+safe integer `id` plus an `action`. Each response is one JSON object per line
+with the same request ID and either `ok: true` with a result or `ok: false`
+with a bounded error code and message.
+
+Request lines are limited to 1 MiB. Responses are limited to 5 MiB. Unknown
+actions and unknown fields are rejected. File paths supplied by the desktop
+must be absolute local paths.
+
+## Supported actions
+
+- `health`: engine version and available local actions.
+- `validate_scenario`: validate a scenario without executing an agent.
+- `import_scenario`: load a scenario JSON file.
+- `import_trace`: import an OTLP JSON trace, with tool-name metadata disabled
+  by default.
+- `audit_tool_usage`: opt in to the allowlisted tool-name fields and compare
+  observed names with a supplied allowlist.
+- `list_evidence`: read sanitized local evidence records.
+- `verify_evidence`: verify the local SQLite hash chain.
+- `export_report`: create a verified, offline HTML report without overwriting
+  an existing file.
+- `discover_mcp`: start an explicitly supplied customer MCP server process
+  and perform discovery only.
+
+There is deliberately no `tools/call`, payment, message-sending, data-deletion,
+or other live-action bridge command. MCP discovery does not execute tools.
+
+## Security boundary
+
+The bridge accepts commands only from its parent process through stdin. It
+does not persist requests or environment variables. MCP credentials may be
+passed only in the explicit environment mapping for a discovery process and
+are not copied into evidence or returned by the bridge.
+
+The bridge is an IPC boundary, not an operating-system sandbox. The parent
+desktop application must still validate customer selections, protect local
+files, and require direct confirmation before any future live tool execution.
