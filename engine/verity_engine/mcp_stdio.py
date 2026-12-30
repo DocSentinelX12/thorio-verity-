@@ -223,8 +223,12 @@ class StdioMCPClient:
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=1.0)
+        reader = self._reader_thread
+        if reader is not None:
+            reader.join(timeout=0.25)
         if process.stdout is not None:
             process.stdout.close()
+        self._reader_thread = None
         self._process = None
 
     def __enter__(self) -> "StdioMCPClient":
