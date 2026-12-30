@@ -33,7 +33,7 @@ in the Tauri resource directory. Each target OS needs its own native sidecar.
 Then install the Tauri CLI and run:
 
 ```bash
-cargo install tauri-cli --version '^2'
+cargo install tauri-cli --version 2.13.1 --locked
 cd apps/desktop/src-tauri
 tauri dev
 ```
