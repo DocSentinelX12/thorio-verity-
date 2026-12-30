@@ -4,10 +4,10 @@ version = "0.1.0"
 description = "Customer-controlled AI agent assurance desktop application"
 authors = ["Thorio"]
 edition = "2021"
-rust-version = "1.90"
+rust-version = "1.92"
 
 [build-dependencies]
-tauri-build = { version = "2.7.5", features = [] }
+tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
