@@ -87,6 +87,55 @@
     });
     showResult($("#scenario-result"), "Example loaded. Validate it to check the scenario structure.");
   });
+  $("#browse-agent-database").addEventListener("click", async () => {
+    try {
+      const path = await nativeDialog("pick_open_file", "database");
+      if (path) $("#agent-evidence-database").value = path;
+    } catch (error) { showResult($("#agent-run-result"), error.message, "error"); }
+  });
+  $("#run-agent-scenario").addEventListener("click", async () => {
+    const button = $("#run-agent-scenario");
+    if (!$("#agent-run-confirm").checked) {
+      showResult($("#agent-run-result"), "Direct confirmation is required before sending a scenario to an agent endpoint.", "error");
+      return;
+    }
+    const databasePath = $("#agent-evidence-database").value.trim() || currentDatabase;
+    if (!databasePath) {
+      showResult($("#agent-run-result"), "Create or select a local evidence database in Evidence history first.", "error");
+      return;
+    }
+    button.disabled = true;
+    try {
+      const scenario = parseJson($("#scenario-json").value, "Scenario");
+      const result = await engineRequest("run_agent_scenario", {
+        scenario,
+        base_url:$("#agent-base-url").value.trim(),
+        model:$("#agent-model").value.trim(),
+        api_key:$("#agent-api-key").value || null,
+        evidence_database_path:databasePath,
+        user_confirmed:true
+      });
+      currentDatabase = databasePath;
+      $("#agent-evidence-database").value = databasePath;
+      $("#evidence-count").textContent = "Updated";
+      const run = result.result;
+      const checks = run.checks.map((check) => (check.passed ? "PASS" : "FAIL") + " · " + check.type + " · " + check.expected).join("\n");
+      showResult($("#agent-run-result"),
+        "Outcome: " + (run.passed ? "PASSED" : "FAILED") +
+        "\nEvidence hash: " + result.evidence.record_hash +
+        "\n\nChecks:\n" + checks +
+        "\n\nAgent response (not stored):\n" + run.response,
+        run.passed ? "success" : "error"
+      );
+      refreshDashboard();
+    } catch (error) {
+      showResult($("#agent-run-result"), error.message + "\n\nIf the request timed out, check the provider or agent before retrying. The request may already have completed.", "error");
+    } finally {
+      $("#agent-run-confirm").checked = false;
+      button.disabled = false;
+    }
+  });
+
   $("#validate-scenario").addEventListener("click", async () => {
     const button = $("#validate-scenario");
     button.disabled = true;
@@ -217,6 +266,7 @@
       const result = await engineRequest("create_evidence_store", {database_path:path});
       currentDatabase = result.database_path;
       $("#report-database").value = currentDatabase;
+      $("#agent-evidence-database").value = currentDatabase;
       $("#evidence-count").textContent = "0";
       $("#evidence-table").textContent = "Your new local evidence workspace is ready. No test records have been saved yet.";
       showResult($("#evidence-result"), "Created a new local evidence workspace:\n" + result.database_path, "success");
@@ -233,6 +283,7 @@
       const result = await engineRequest("list_evidence", {database_path:path,limit:1000});
       currentDatabase = path;
       $("#report-database").value = path;
+      $("#agent-evidence-database").value = path;
       $("#evidence-count").textContent = String(result.records.length);
       renderEvidence(result.records);
       showResult($("#evidence-result"), "Loaded " + result.records.length + " evidence records.", "success");

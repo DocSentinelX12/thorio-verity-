@@ -70,7 +70,21 @@
           <div class="editor-footer"><span id="scenario-help" class="muted small">Use a supported check: equals, contains, not_contains, starts_with, ends_with.</span><button class="primary-button" id="validate-scenario">Validate scenario <span>→</span></button></div>
           <div id="scenario-result" class="result-box" role="status" aria-live="polite">Your validation result will appear here.</div>
         </div>
-        <div class="notice"><strong>Important:</strong> Validating a scenario checks its structure only. It does not connect to or execute an AI agent. Live agent testing will be enabled through supported, explicitly authorized adapters.</div>
+        <div class="panel agent-run-panel">
+          <div class="panel-heading"><div><div class="eyebrow">CUSTOMER-CONTROLLED AGENT</div><h3>Run this scenario against an endpoint</h3></div><span class="panel-symbol">↗</span></div>
+          <label class="field-label" for="agent-base-url">OpenAI-compatible endpoint base URL</label>
+          <input id="agent-base-url" type="text" placeholder="https://provider.example/v1 or http://127.0.0.1:11434/v1">
+          <label class="field-label" for="agent-model">Model or agent deployment name</label>
+          <input id="agent-model" type="text" placeholder="Enter the model or deployment name">
+          <label class="field-label" for="agent-api-key">API key (optional for local models)</label>
+          <input id="agent-api-key" type="password" autocomplete="off" placeholder="Customer-provided key, kept in memory only">
+          <label class="field-label" for="agent-evidence-database">Local evidence database</label>
+          <div class="inline-form"><input id="agent-evidence-database" type="text" placeholder="Choose an existing local evidence database"><button class="subtle-button" id="browse-agent-database">Browse</button></div>
+          <label class="check-row"><input type="checkbox" id="agent-run-confirm"> I approve sending this scenario to this endpoint for one run. I understand remote provider usage may be billable.</label>
+          <div class="editor-footer"><span class="muted small">One request only. No automatic retries. Prompt and raw response are not saved to evidence.</span><button class="primary-button" id="run-agent-scenario">Run and save evidence <span>→</span></button></div>
+          <div id="agent-run-result" class="result-box" role="status" aria-live="polite">No agent scenario has been run.</div>
+        </div>
+        <div class="notice"><strong>Safety and cost:</strong> Use a test or simulation account. The endpoint may perform actions through its own tools. Remote providers may charge for usage. Plain HTTP is permitted only for local loopback model servers. Thorio does not receive your prompts, API key, or results.</div>
       </section>
 
       <section class="view" id="view-connections" data-view-panel="connections">
