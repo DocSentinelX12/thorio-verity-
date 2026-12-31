@@ -212,6 +212,36 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertIn("Evidence chain verified", report)
             self.assertIn("Acceptance Agency", report)
 
+            # A SQLite online backup must preserve the complete evidence chain.
+            backup_path = root / "evidence-backup.sqlite3"
+            backed_up = dispatch({
+                "id": "backup-evidence",
+                "action": "backup_evidence_store",
+                "database_path": str(database),
+                "output_path": str(backup_path),
+            })
+            self.assertTrue(backed_up["ok"], backed_up)
+            self.assertTrue(backup_path.is_file())
+            backup_store = EvidenceStore(backup_path)
+            self.assertTrue(backup_store.verify_chain()["valid"])
+            self.assertEqual(len(backup_store.list_runs()), len(records))
+
+            # Backups must never overwrite an existing file or the active database.
+            overwrite_attempt = dispatch({
+                "id": "backup-overwrite",
+                "action": "backup_evidence_store",
+                "database_path": str(database),
+                "output_path": str(backup_path),
+            })
+            self.assertFalse(overwrite_attempt["ok"])
+            same_file_attempt = dispatch({
+                "id": "backup-self",
+                "action": "backup_evidence_store",
+                "database_path": str(database),
+                "output_path": str(database),
+            })
+            self.assertFalse(same_file_attempt["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()
