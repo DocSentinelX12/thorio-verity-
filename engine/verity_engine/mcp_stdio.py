@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import subprocess
 import threading
 from pathlib import Path
@@ -357,11 +358,16 @@ class StdioMCPClient:
             schema = tool.get("input_schema")
             if not isinstance(schema, dict):
                 raise ValueError("MCP tool has no usable input schema")
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
+                raise ValueError("MCP tool name is not supported by OpenAI function calling")
+            description = tool.get("description") or ""
+            if not isinstance(description, str):
+                raise ValueError("MCP tool description must be text")
             definition = {
                 "type": "function",
                 "function": {
                     "name": name,
-                    "description": tool.get("description", "")[:4096],
+                    "description": description[:4096],
                     "parameters": schema,
                 },
             }
