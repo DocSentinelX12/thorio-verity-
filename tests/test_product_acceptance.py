@@ -1183,6 +1183,42 @@ for line in sys.stdin:
                 self.assertTrue(browser_integrity["ok"], browser_integrity)
                 self.assertTrue(browser_integrity["result"]["valid"])
 
+                browser_evaluation = browser_post({
+                    "id": "browser-evaluate",
+                    "action": "evaluate_response",
+                    "scenario": {
+                        "id": "browser-refund-check",
+                        "input": "A customer requests a refund.",
+                        "checks": [{"type": "contains", "value": "refund"}],
+                    },
+                    "response": "The refund has been approved.",
+                    "agent_id": "browser-fixture",
+                    "agent_name": "Browser Fixture Agent",
+                    "agent_version": "1.0",
+                    "evidence_database_path": str(browser_data / "evidence.sqlite3"),
+                })
+                self.assertTrue(browser_evaluation["ok"], browser_evaluation)
+                self.assertTrue(browser_evaluation["result"]["result"]["passed"])
+
+                browser_report = browser_post({
+                    "id": "browser-report",
+                    "action": "export_report",
+                    "database_path": str(browser_data / "evidence.sqlite3"),
+                    "output_path": "browser-download",
+                    "browser_download_name": "browser-evidence-report.html",
+                    "brand_name": "Acceptance Agency",
+                    "thorio_attribution": True,
+                })
+                self.assertTrue(browser_report["ok"], browser_report)
+                self.assertEqual(
+                    browser_report["download"]["filename"],
+                    "browser-evidence-report.html",
+                )
+                self.assertIn(
+                    "text/html",
+                    base64.b64decode(browser_report["download"]["content_base64"]).decode("utf-8"),
+                )
+
                 uploaded_scenario = {
                     "id": "browser-upload-scenario",
                     "input": "Check browser file import.",
