@@ -5,7 +5,7 @@ from typing import Any
 
 from .adapters import AgentAdapter
 from .evidence_store import EvidenceStore
-from .runner import run_scenario
+from .runner import run_scenario, validate_scenario
 
 
 def execute_and_record(
@@ -15,18 +15,36 @@ def execute_and_record(
     *,
     agent_metadata: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Run through an explicit adapter, then persist sanitized evidence.
+    """Run through an explicit adapter and persist success or execution failure.
 
-    The agent adapter may have side effects. Callers must use a simulation or
-    test account unless a live run has been explicitly approved. If persistence
-    fails after execution, the exception is surfaced; the adapter is not rerun.
+    Agent invocation failures create a sanitized failed evidence record before
+    the original exception is re-raised. Persistence failures are surfaced and
+    never cause the agent to be invoked a second time.
     """
     safe_agent_metadata = (
         EvidenceStore._sanitize_agent_metadata(agent_metadata)
         if agent_metadata is not None
         else None
     )
-    result = run_scenario(scenario, agent)
+    validated = validate_scenario(scenario)
+    try:
+        result = run_scenario(validated, agent)
+    except Exception:
+        failure = {
+            "scenario_id": validated["id"],
+            "passed": False,
+            "checks": [{
+                "index": 0,
+                "type": "execution_error",
+                "expected": "Agent invocation completed successfully",
+                "passed": False,
+            }],
+        }
+        if safe_agent_metadata is not None:
+            failure["agent"] = safe_agent_metadata
+        evidence_store.append_run(failure)
+        raise
+
     if safe_agent_metadata is not None:
         result["agent"] = safe_agent_metadata
     evidence = evidence_store.append_run(result)
