@@ -30,7 +30,9 @@ outside the application by the developer.
   evidence record includes the adapter type, model, and optional user-reported
   agent name/version labels.
 - Native file pickers are implemented for scenarios, databases, executables,
-  and report destinations.
+  and report destinations. The Evidence History screen can create a separate
+  SQLite backup through SQLite's online backup API. Backup creation refuses to
+  overwrite an existing file or the currently selected database.
 - The sidecar resource must be built separately for each target OS.
 - GitHub Actions run [#26](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52925224396)
   completed successfully on December 31, 2026. All five jobs passed:
