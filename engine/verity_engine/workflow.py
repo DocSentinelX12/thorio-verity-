@@ -43,15 +43,15 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
             if set(step) - allowed or not isinstance(step.get("input"), str):
                 raise ValueError(f"agent step {step_id} has unsupported fields or missing input")
             checks = step.get("checks", [])
-            if not isinstance(checks, list):
-                raise ValueError(f"agent step {step_id}.checks must be a list")
+            if not isinstance(checks, list) or not checks:
+                raise ValueError(f"agent step {step_id}.checks must be a non-empty list")
             for check in checks:
                 _validate_check(check, step_id)
             attempts = step.get("max_attempts", 1)
             if type(attempts) is not int or not 1 <= attempts <= 3:
                 raise ValueError("agent max_attempts must be an integer from 1 to 3")
         elif kind == "mcp_tool":
-            allowed = {"id", "type", "tool_name", "arguments", "allowed_tools", "next"}
+            allowed = {"id", "type", "tool_name", "arguments", "allowed_tools", "checks", "next"}
             if set(step) - allowed:
                 raise ValueError(f"MCP step {step_id} contains unsupported fields")
             if not isinstance(step.get("tool_name"), str) or not step["tool_name"].strip():
@@ -61,6 +61,11 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
             allowed_tools = step.get("allowed_tools")
             if not isinstance(allowed_tools, list) or step["tool_name"] not in allowed_tools:
                 raise ValueError(f"MCP step {step_id} must explicitly allowlist its tool")
+            checks = step.get("checks")
+            if not isinstance(checks, list) or not checks:
+                raise ValueError(f"MCP step {step_id}.checks must be a non-empty list")
+            for check in checks:
+                _validate_check(check, step_id)
         elif kind == "branch":
             allowed = {"id", "type", "source", "check", "on_pass", "on_fail"}
             if set(step) - allowed or not isinstance(step.get("source"), str):
@@ -273,10 +278,17 @@ def run_workflow(
                 break
             output = json.dumps(tool_result, ensure_ascii=False, sort_keys=True)
             outputs[current] = output
-            evidence_checks.append({
-                "index": len(evidence_checks), "type": "workflow_tool",
-                "expected": f"{current} authorized tool call completed", "passed": True,
-            })
+            tool_checks_passed = True
+            for check in step["checks"]:
+                check_passed = _check_response(output, check)
+                tool_checks_passed = tool_checks_passed and check_passed
+                evidence_checks.append({
+                    "index": len(evidence_checks), "type": check["type"],
+                    "expected": check["value"], "passed": check_passed,
+                })
+            if not tool_checks_passed:
+                event["status"] = "failed"
+                passed = False
             current = step.get("next")
         elif kind == "branch":
             source = step["source"]
