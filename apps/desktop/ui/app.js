@@ -406,6 +406,9 @@
           step.step_id + ": " + step.status.toUpperCase(),
           step.attempts ? "attempts " + step.attempts : "",
           step.selected_path ? "route " + step.selected_path : "",
+          typeof step.condition_passed === "boolean"
+            ? "condition " + (step.condition_passed ? "matched" : "not matched")
+            : "",
           Array.isArray(step.tool_calls) && step.tool_calls.length
             ? "tools " + step.tool_calls.map((call) => call.name + " (" + call.status + ")").join(", ")
             : ""
@@ -535,6 +538,7 @@
   $("#workflow-json").addEventListener("input", refreshWorkflowToolHelper);
   $("#workflow-agent-tool-step").addEventListener("change", refreshWorkflowToolHelper);
   $("#workflow-agent-tool-name").addEventListener("change", refreshWorkflowToolHelper);
+  refreshWorkflowToolHelper();
   $("#workflow-add-agent-tool").addEventListener("click", () => {
     try {
       const workflow = parseJson($("#workflow-json").value, "Workflow");
