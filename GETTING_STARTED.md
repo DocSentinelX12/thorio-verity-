@@ -6,7 +6,7 @@ This guide walks through a first local test using the desktop application. You d
 
 Customer installers are distributed from the repository's versioned **Releases** page, not from an Actions run's temporary Artifacts section. The desktop build workflow publishes a release only after the acceptance gate and all four platform build and installation checks succeed.
 
-The first permanent customer release, [Thorio Verity v0.1.0](https://github.com/DocSentinelX12/thorio-verity-/releases/tag/v0.1.0), is published. Download the installer for your operating system from that release page. Customer installers are distributed through versioned GitHub Releases, not temporary Actions artifacts.
+The latest published customer release is [Thorio Verity v0.2.0](https://github.com/DocSentinelX12/thorio-verity-/releases/tag/v0.2.0). Download the installer for your operating system from that release page. The earlier [v0.1.0 release](https://github.com/DocSentinelX12/thorio-verity-/releases/tag/v0.1.0) remains available. Customer installers are distributed through versioned GitHub Releases, not temporary Actions artifacts.
 
 The installers are unsigned and may display operating-system security warnings. Windows requires the supported Microsoft Edge WebView2 Runtime. Linux saved credentials require an available Secret Service implementation.
 
@@ -39,7 +39,7 @@ You can configure an OpenAI-compatible chat-completions endpoint in Scenario Lab
 4. Review the scenario and confirm that you authorize the request.
 5. Select **Run and save evidence**.
 
-A remote provider may charge you for usage. Thorio does not provide or pay for the provider account. Use a test or simulation agent and do not connect an agent that can perform consequential actions against real customers or systems. The current adapter sends one prompt per scenario. It is not a multi-turn agent runtime.
+A remote provider may charge you for usage. Thorio does not provide or pay for the provider account. Use a test or simulation agent and do not connect an agent that can perform consequential actions against real customers or systems. The Scenario Lab adapter sends one prompt per scenario. The integrated workflow editor in v0.2.0 supports bounded multi-turn OpenAI-compatible tool calling with explicitly allowlisted MCP tools.
 
 ## 5. Review evidence and export a report
 
@@ -57,8 +57,8 @@ Return to **Evidence history** and select **Back up database**. Save the backup 
 ## Important product limits
 
 - The current desktop edition is local and single-workspace. It does not include multi-client agency workspaces, team roles, or client portals.
-- The OpenAI-compatible adapter tests one prompt and response per scenario. It does not orchestrate multi-turn tool use.
-- MCP support discovers a local server and permits one individually approved tool call. It is not a complete agent conversation test.
+- The Scenario Lab adapter tests one prompt and response per scenario. The integrated workflow engine supports bounded multi-turn tool calling only with compatible OpenAI-style endpoints and explicitly allowlisted MCP tools.
+- MCP stdio is supported. Streamable HTTP and arbitrary agent-framework runtimes are not implemented.
 - Trace review imports supported OTLP JSON files. It is not a live trace collector.
 - Evidence Passport hashes and local hash chains provide integrity checks, not digital signatures, authorship proof, certification, or a guarantee of safety.
 - CI installation checks passed on GitHub-hosted machines. They do not replace testing on your own supported computer.
