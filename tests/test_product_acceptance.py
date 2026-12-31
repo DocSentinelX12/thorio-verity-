@@ -1161,6 +1161,8 @@ for line in sys.stdin:
                 browser_health = browser_post({"id": "browser-health", "action": "health"})
                 self.assertTrue(browser_health["ok"], browser_health)
                 self.assertEqual(browser_health["result"]["version"], __version__)
+                self.assertEqual(browser_health["result"]["transport"], "loopback-browser-http")
+                self.assertTrue(browser_health["result"]["network_listener"])
                 self.assertEqual(
                     Path(browser_health["result"]["database_path"]),
                     browser_data / "evidence.sqlite3",
