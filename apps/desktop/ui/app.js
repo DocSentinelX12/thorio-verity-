@@ -241,13 +241,27 @@
       if (!Array.isArray(scenarios) || scenarios.length === 0) {
         throw new Error("Scenario suite must be a non-empty JSON array.");
       }
+      if (scenarios.length > 10) {
+        throw new Error("A suite can contain no more than 10 scenarios.");
+      }
+      const baseUrl = $("#agent-base-url").value.trim();
+      const model = $("#agent-model").value.trim();
+      if (!baseUrl || !model) {
+        throw new Error("Enter the agent endpoint URL and model or deployment name before running a suite.");
+      }
+      const agentName = $("#agent-name").value.trim() || "Unnamed agent";
+      const agentVersion = $("#agent-version").value.trim() || "unversioned";
+      const generatedAgentId = agentName.toLowerCase()
+        .replace(/[^a-z0-9._-]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 64) || "agent";
       const fields = {
         scenarios,
-        agent_id:$("#suite-agent-id").value.trim() || $("#agent-name").value.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64),
-        agent_name:$("#agent-name").value.trim(),
-        agent_version:$("#agent-version").value.trim(),
-        base_url:$("#agent-base-url").value.trim(),
-        model:$("#agent-model").value.trim(),
+        agent_id:$("#suite-agent-id").value.trim() || generatedAgentId,
+        agent_name:agentName,
+        agent_version:agentVersion,
+        base_url:baseUrl,
+        model,
         evidence_database_path:databasePath,
         user_confirmed:true
       };
