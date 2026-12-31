@@ -36,7 +36,7 @@ adapter type, model, and optional user-reported agent name/version labels.
   RPM, and AppImage packages. The package archives were inspected and contain
   the expected application and engine files.
 - The workflow now also includes a native Intel macOS build and automated
-  install/launch smoke checks for Windows, both Mac architectures, and Linux.
+  install/launch/uninstall smoke checks for Windows, both Mac architectures, and Linux.
   Those new checks have not run yet and must pass before installation can be
   described as verified.
 - The Windows installer configuration now bundles the WebView2 offline
