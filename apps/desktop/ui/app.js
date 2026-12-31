@@ -106,9 +106,10 @@
         let binary = "";
         new Uint8Array(buffer).forEach((byte) => { binary += String.fromCharCode(byte); });
         request.browser_upload = {name:file.name,content_base64:btoa(binary)};
-        if (action === "list_evidence" || action === "verify_evidence" || action === "backup_evidence_store" ||
-            action === "export_passport" || action === "export_report") {
+        if (["list_evidence","verify_evidence","backup_evidence_store","export_passport","export_report"].includes(action)) {
           request.database_path = "browser-upload";
+        } else if (["evaluate_response","run_agent_scenario","run_agent_suite","run_agent_workflow"].includes(action)) {
+          request.evidence_database_path = "browser-upload";
         }
       }
       if (typeof request.database_path === "string" && request.database_path.startsWith("browser-download:")) {
@@ -841,9 +842,9 @@
     if (!path) { showResult($("#evidence-result"), "Enter the absolute path to your local evidence database.", "error"); return; }
     try {
       const result = await engineRequest("list_evidence", {database_path:path,limit:1000});
-      currentDatabase = path;
-      $("#report-database").value = path;
-      $("#agent-evidence-database").value = path;
+      currentDatabase = browserMode ? (currentDatabase || path) : path;
+      $("#report-database").value = currentDatabase;
+      $("#agent-evidence-database").value = currentDatabase;
       $("#evidence-count").textContent = String(result.records.length);
       renderEvidence(result.records);
       showResult($("#evidence-result"), "Loaded " + result.records.length + " evidence records.", "success");
