@@ -44,6 +44,13 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Run the single product acceptance test
+        run: |
+          python -m compileall -q engine tests
+          python -m unittest discover -s tests -p "test_product_acceptance.py" -v
+        env:
+          PYTHONPATH: engine
+
       - name: Build native Python engine sidecar
         run: |
           python -m pip install -r requirements-desktop-build.txt
