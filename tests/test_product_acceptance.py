@@ -1133,6 +1133,7 @@ for line in sys.stdin:
                     session_token=browser_token,
                     host="127.0.0.1",
                     port=0,
+                    database_path=browser_data / "evidence.sqlite3",
                 ),
             )
             browser_http.daemon_threads = True
