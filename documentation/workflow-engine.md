@@ -55,6 +55,23 @@ A workflow is a UTF-8 JSON object with an ID and an ordered list of steps:
 
 A later agent prompt or MCP tool argument value can use `{{step-id}}` to include the text output of a prior agent step or the normalized JSON result of a prior MCP step. Output references and branch inputs must be guaranteed to exist on every path reaching that step.
 
+### Model-selected MCP tools
+
+After discovering an MCP server in the desktop Connections screen, an agent step can expose a specific subset of its tools:
+
+```json
+{
+  "id": "account-check",
+  "type": "agent",
+  "input": "Check the account status and summarize the result.",
+  "tools": ["read_status"],
+  "checks": [{"type": "contains", "value": "active"}],
+  "next": "finish"
+}
+```
+
+The desktop adds the currently discovered customer MCP launch configuration when the workflow is run. The model can request only `read_status` in this step. The local engine validates the requested arguments against the discovered schema, executes the tool in the shared MCP session, sends the result back to the same model conversation, and records the tool name and outcome. Tool-enabled agent steps cannot use automatic step retries.
+
 ## Validation and execution boundaries
 
 The local engine validates the complete workflow before invoking an agent or tool. It rejects duplicate or invalid step IDs, unknown step types, missing assertions, missing targets, cycles, unreachable steps, non-topological step order, unsafe output references, and paths that do not end explicitly.
