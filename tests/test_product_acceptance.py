@@ -405,6 +405,72 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertTrue(workflow_import["ok"], workflow_import)
             self.assertEqual(workflow_import["result"]["id"], "refund-workflow")
 
+            # A failed live step can follow its declared recovery edge. The
+            # overall run remains failed, but the recovery and end steps execute.
+            recovery_workflow = {
+                "id": "recovery-workflow",
+                "steps": [
+                    {
+                        "id": "primary",
+                        "type": "agent",
+                        "input": "Run the primary operation.",
+                        "checks": [{"type": "contains", "value": "completed"}],
+                        "next": "finish",
+                        "on_error": "recover",
+                    },
+                    {
+                        "id": "recover",
+                        "type": "agent",
+                        "input": "Recover safely after the primary operation failed.",
+                        "checks": [{"type": "contains", "value": "recovered"}],
+                        "next": "finish",
+                    },
+                    {"id": "finish", "type": "end"},
+                ],
+            }
+
+            class FailThenRecoverAdapter:
+                def __init__(self, **kwargs):
+                    pass
+
+                def run(self, prompt):
+                    if "primary operation" in prompt:
+                        raise RuntimeError("private failure details")
+                    return "Operation recovered safely."
+
+            recovery_request = {
+                "id": "workflow-recovery",
+                "action": "run_agent_workflow",
+                "workflow": recovery_workflow,
+                "agent_id": "acceptance-agent",
+                "agent_name": "Acceptance Agent",
+                "agent_version": "2.1.0",
+                "base_url": "https://provider.example/v1",
+                "model": "fixture-model",
+                "api_key": "recovery-secret",
+                "evidence_database_path": str(database),
+                "user_confirmed": True,
+            }
+            with patch("verity_engine.bridge.OpenAICompatibleAdapter", FailThenRecoverAdapter):
+                recovery_response = dispatch(recovery_request)
+            self.assertTrue(recovery_response["ok"], recovery_response)
+            self.assertTrue(recovery_response["result"]["workflow_complete"])
+            self.assertFalse(recovery_response["result"]["passed"])
+            self.assertEqual(
+                [step["step_id"] for step in recovery_response["result"]["steps"]],
+                ["primary", "recover", "finish"],
+            )
+            self.assertEqual(recovery_response["result"]["steps"][0]["status"], "failed")
+            self.assertEqual(recovery_response["result"]["steps"][1]["status"], "passed")
+            self.assertIsNone(recovery_request["api_key"])
+            recovery_record = next(
+                record for record in EvidenceStore(database).list_runs()
+                if record["scenario_id"] == "recovery-workflow"
+            )
+            self.assertFalse(recovery_record["passed"])
+            self.assertNotIn("private failure details", json.dumps(recovery_record))
+            self.assertNotIn("recovery-secret", json.dumps(recovery_record))
+
             # Exercise the real MCP stdio session: two authorized calls must
             # reuse one child process and close it when the session ends.
             mcp_launch_marker = root / "mcp-session-launches.txt"
