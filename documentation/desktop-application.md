@@ -16,6 +16,14 @@ executable path or shell command. The optional
 `THORIO_VERITY_ENGINE` override is for developer builds only and must be set
 outside the application by the developer.
 
+## Shared local browser access
+
+The development branch adds a packaged `verity-browser` process alongside the existing engine executable. The desktop Overview can start and stop this service and open the shared interface in the default browser. The service serves the same `apps/desktop/ui` files and routes API actions directly through the existing `verity_engine.bridge.dispatch` function. It therefore uses the same workflow engine, MCP authorization, evidence database, and report/passport generation rather than a second implementation.
+
+The browser host binds only to `127.0.0.1`, validates the Host and Origin headers plus a random per-process session token, exposes only fixed static assets and one engine API route, and bounds request, upload, and download sizes. It supports browser file upload/download for the shared import/export actions. Browser mode uses temporary API keys only; saved operating-system credentials remain in the desktop shell.
+
+This is local browser access only. Remote network binding, multi-user accounts, agency/client isolation, role-based access, and client portals are not implemented. The service refuses non-loopback binding. See [customer browser deployment](browser-deployment.md). The browser service is not part of the published v0.2.0 release until this branch passes acceptance and platform packaging checks and a new permanent release is deliberately published.
+
 ## Current implementation and limitations
 
 - Scenario Lab remains a deterministic one-prompt/one-response test path.
