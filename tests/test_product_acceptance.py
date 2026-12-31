@@ -1217,10 +1217,11 @@ for line in sys.stdin:
                     browser_report["download"]["filename"],
                     "browser-evidence-report.html",
                 )
-                self.assertIn(
-                    "text/html",
-                    base64.b64decode(browser_report["download"]["content_base64"]).decode("utf-8"),
-                )
+                browser_report_html = base64.b64decode(
+                    browser_report["download"]["content_base64"]
+                ).decode("utf-8")
+                self.assertTrue(browser_report_html.lstrip().lower().startswith("<!doctype html>"))
+                self.assertIn("<title>Acceptance Agency Evidence Report</title>", browser_report_html)
 
                 uploaded_scenario = {
                     "id": "browser-upload-scenario",
