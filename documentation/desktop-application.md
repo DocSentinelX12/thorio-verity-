@@ -43,8 +43,7 @@ outside the application by the developer.
 - The standalone Connections screen still supports one explicitly confirmed
   MCP tool call for direct testing. Workflow execution is the connected
   multi-step path.
-- The new workflow path on main has not yet passed the consolidated
-  acceptance gate and is not included in the published v0.1.0 installers.
+- The integrated workflow path passed the consolidated acceptance gate in run [#34](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/53042799051) and is included in the published v0.2.0 installers. The earlier v0.1.0 release remains available and unchanged.
 - Each agent scenario run requires a selected local evidence database and
   records sanitized outcomes. Raw prompt and response text are not stored. The
   evidence record includes the adapter type, model, and optional user-reported
@@ -56,17 +55,7 @@ outside the application by the developer.
   be opened later through Browse and Load evidence to use it as the active
   evidence database.
 - The sidecar resource must be built separately for each target OS.
-- The published v0.1.0 release was built by GitHub Actions run [#31](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52951398152)
-  completed successfully on December 31, 2026. All seven jobs passed:
-  the consolidated product acceptance gate, Windows x64 packaging and
-  install/launch/uninstall smoke check, Apple Silicon macOS packaging and
-  install/launch smoke check, Intel macOS packaging and install/launch smoke
-  check, Linux x64 DEB packaging and install/launch/uninstall smoke check,
-  release preparation, and final release publishing. This run verified the
-  v0.1.0 source, not the newer workflow changes now on main. The permanent
-  [v0.1.0 customer release](https://github.com/DocSentinelX12/thorio-verity-/releases/tag/v0.1.0)
-  is published with the platform installers. Actions artifacts are not the
-  customer download channel.
+- The permanent v0.2.0 customer release was built and published by run [#34](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/53042799051) on December 31, 2026. All seven jobs passed: the consolidated product acceptance gate, Windows x64 packaging and install/launch/uninstall smoke check, Apple Silicon macOS packaging and install/launch smoke check, Intel macOS packaging and install/launch smoke check, Linux x64 DEB packaging and install/launch/uninstall smoke check, release preparation, and final release publishing. The run verified the integrated workflow changes on main. The permanent [v0.2.0 customer release](https://github.com/DocSentinelX12/thorio-verity-/releases/tag/v0.2.0) contains nine package files. The earlier [v0.1.0 release](https://github.com/DocSentinelX12/thorio-verity-/releases/tag/v0.1.0) remains published. Actions artifacts are not the customer download channel.
 - The workflow's successful checks ran on GitHub-hosted machines. They do not
   replace installation and first-use verification on independent customer
   devices. The installers are unsigned and may display operating-system
@@ -75,15 +64,7 @@ outside the application by the developer.
   installer does not bundle a separate runtime. Linux saved credentials
   require an available Secret Service implementation.
 
-The repository remains under development and is not yet a complete
-commercial release. The current main-branch application, Cargo, and Python
-engine version metadata are synchronized at 0.2.0; this is a development
-version, not a published customer release. The desktop-package workflow now
-defaults to validation and installer smoke checks without publishing a
-release. Permanent release publishing is a separate explicit input and uses
-a new version tag, defaulting to v0.2.0. The workflow checks that the release
-tag, desktop package, and Python engine versions match. No Actions artifact is
-used as a customer download.
+The repository remains under active development and is not yet a complete commercial product. Application, Cargo, and Python engine version metadata are synchronized at 0.2.0. Version 0.2.0 is now a published permanent customer release. The desktop-package workflow supports validation-only runs by default and publishes only when the explicit publish input is enabled. It checks that the release tag, desktop package, and Python engine versions match. No Actions artifact is used as a customer download.
 
 ## Native file selection and local workspaces
 
