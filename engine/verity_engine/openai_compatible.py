@@ -221,7 +221,10 @@ class OpenAICompatibleAdapter:
                         "tool_call_id": call["id"],
                         "content": encoded_result,
                     })
-                    audit.append({"name": name, "status": "completed"})
+                    audit.append({
+                        "name": name,
+                        "status": "failed" if isinstance(result, dict) and result.get("is_error") is True else "completed",
+                    })
             raise ValueError("agent tool-calling conversation did not finish")
         finally:
             self._used = True
