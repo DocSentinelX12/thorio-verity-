@@ -361,6 +361,22 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertNotIn("Final review confirmed.", json.dumps(workflow_records))
             self.assertNotIn("workflow-secret", json.dumps(workflow_records))
 
+            workflow_path = root / "refund-workflow.json"
+            workflow_export = dispatch({
+                "id": "export-workflow",
+                "action": "export_workflow",
+                "workflow": workflow,
+                "output_path": str(workflow_path),
+            })
+            self.assertTrue(workflow_export["ok"], workflow_export)
+            workflow_import = dispatch({
+                "id": "import-workflow",
+                "action": "import_workflow",
+                "path": str(workflow_path),
+            })
+            self.assertTrue(workflow_import["ok"], workflow_import)
+            self.assertEqual(workflow_import["result"]["id"], "refund-workflow")
+
 
 if __name__ == "__main__":
     unittest.main()
