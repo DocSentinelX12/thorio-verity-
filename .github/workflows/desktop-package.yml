@@ -72,6 +72,8 @@ jobs:
             bundles: msi,nsis
           - os: macos-latest
             bundles: app,dmg
+          - os: macos-26-intel
+            bundles: app,dmg
           - os: ubuntu-22.04
             bundles: deb,rpm,appimage
     steps:
