@@ -64,6 +64,7 @@ jobs:
     name: Build desktop package on ${{ matrix.os }}
     needs: acceptance
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -139,13 +140,15 @@ jobs:
 
       - name: Install and launch Windows MSI smoke check
         if: runner.os == 'Windows'
+        timeout-minutes: 10
         shell: pwsh
         run: |
           $msi = Get-ChildItem "apps/desktop/src-tauri/target/release/bundle/msi" -Filter "*.msi" | Select-Object -First 1
           $nsis = Get-ChildItem "apps/desktop/src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
           if (-not $msi -or -not $nsis) { throw "Expected both MSI and NSIS installers." }
           $installDir = Join-Path $env:RUNNER_TEMP "ThorioVerityInstall"
-          $install = Start-Process msiexec.exe -ArgumentList @("/i", $msi.FullName, "/qn", "/norestart", "INSTALLDIR=$installDir") -Wait -PassThru
+          $msiLog = Join-Path $env:RUNNER_TEMP "verity-msi-install.log"
+          $install = Start-Process msiexec.exe -ArgumentList @("/i", $msi.FullName, "/qn", "/norestart", "/L*v", $msiLog, "INSTALLDIR=$installDir") -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "MSI installation failed with exit code $($install.ExitCode)." }
           $app = Get-ChildItem $installDir -Recurse -Filter "thorio-verity-desktop.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $app) { throw "Installed desktop executable was not found under $installDir." }
