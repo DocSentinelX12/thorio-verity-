@@ -699,6 +699,13 @@ for line in sys.stdin:
                 timeout_seconds=5,
             )
             mcp_session = mcp_client.open_session()
+            discovered_functions = mcp_session.openai_tool_definitions(["read_status"])
+            self.assertEqual(
+                discovered_functions[0]["function"]["name"],
+                "read_status",
+            )
+            with self.assertRaises(ValueError):
+                mcp_session.openai_tool_definitions(["not_discovered"])
             try:
                 first_tool = mcp_session.call_tool_in_session(
                     "read_status", {"query": "first"},
