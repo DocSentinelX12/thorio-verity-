@@ -724,13 +724,51 @@
     table.className = "evidence-table";
     const head = document.createElement("thead");
     const row = document.createElement("tr");
-    ["Scenario","Result","Created","Evidence hash","Passport"].forEach((label) => { const th=document.createElement("th"); th.textContent=label; row.appendChild(th); });
+    ["Scenario","Result","Created","Evidence hash","Workflow timeline","Passport"].forEach((label) => { const th=document.createElement("th"); th.textContent=label; row.appendChild(th); });
     head.appendChild(row); table.appendChild(head);
     const body = document.createElement("tbody");
     records.forEach((record) => {
       const tr = document.createElement("tr");
       const values = [record.scenario_id || "Unknown", record.passed === true ? "Passed" : record.passed === false ? "Failed" : "Unknown", record.created_at || record.timestamp || "—", record.record_hash || "—"];
       values.forEach((value) => { const td=document.createElement("td"); td.textContent=String(value); tr.appendChild(td); });
+      const timelineCell = document.createElement("td");
+      const workflowSteps = record.result && Array.isArray(record.result.workflow_steps)
+        ? record.result.workflow_steps
+        : [];
+      if (workflowSteps.length) {
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "View " + workflowSteps.length + " steps";
+        details.appendChild(summary);
+        const timeline = document.createElement("ol");
+        workflowSteps.forEach((step) => {
+          const item = document.createElement("li");
+          const parts = [
+            step.step_id + " · " + String(step.status || "unknown").toUpperCase(),
+            step.selected_path ? "route " + step.selected_path : "",
+            typeof step.condition_passed === "boolean"
+              ? "condition " + (step.condition_passed ? "matched" : "not matched")
+              : "",
+            step.attempts ? "attempts " + step.attempts : ""
+          ].filter(Boolean);
+          item.textContent = parts.join(" · ");
+          if (Array.isArray(step.tool_calls) && step.tool_calls.length) {
+            const tools = document.createElement("ul");
+            step.tool_calls.forEach((call) => {
+              const toolItem = document.createElement("li");
+              toolItem.textContent = "Tool " + call.name + " · " + String(call.status || "unknown").toUpperCase();
+              tools.appendChild(toolItem);
+            });
+            item.appendChild(tools);
+          }
+          timeline.appendChild(item);
+        });
+        details.appendChild(timeline);
+        timelineCell.appendChild(details);
+      } else {
+        timelineCell.textContent = "—";
+      }
+      tr.appendChild(timelineCell);
       const actionCell = document.createElement("td");
       const exportButton = document.createElement("button");
       exportButton.type = "button";
