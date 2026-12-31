@@ -19,23 +19,109 @@
   document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
   document.querySelectorAll("[data-go]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.go)));
 
+  const browserMode = !window.__TAURI__?.core?.invoke;
+  const browserSession = document.querySelector('meta[name="thorio-local-session"]')?.content || "";
+  let pendingBrowserUpload = null;
+  let browserDownloadSequence = 0;
+
   async function nativeDialog(command, kind) {
-    if (!window.__TAURI__?.core?.invoke) {
-      throw new Error("Native file selection is available in the installed desktop application.");
+    if (!browserMode) return await window.__TAURI__.core.invoke(command, {kind});
+    if (command === "pick_open_file") {
+      if (kind === "executable") {
+        throw new Error("MCP executable selection is available in desktop mode. Browser mode can use already configured local MCP connections.");
+      }
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = kind === "database" ? ".sqlite,.sqlite3,.db" :
+        kind === "passport" || kind === "workflow" || kind === "snapshot" ? ".json" : ".json";
+      const selected = await new Promise((resolve) => {
+        input.addEventListener("change", () => resolve(input.files?.[0] || null), {once:true});
+        input.click();
+      });
+      if (!selected) return null;
+      if (selected.size > 5 * 1024 * 1024) throw new Error("Choose a file smaller than 5 MiB.");
+      pendingBrowserUpload = selected;
+      return "browser-upload";
     }
-    return await window.__TAURI__.core.invoke(command, {kind});
+    if (command === "pick_save_file") {
+      browserDownloadSequence += 1;
+      const defaults = {
+        workflow:"thorio-workflow.json", snapshot:"thorio-suite-snapshot.json",
+        database:"thorio-evidence.sqlite3", backup:"thorio-evidence-backup.sqlite3",
+        passport:"thorio-evidence-passport.json", report:"thorio-evidence-report.html"
+      };
+      return "browser-download:" + (defaults[kind] || "thorio-verity-export-" + browserDownloadSequence + ".json");
+    }
+    throw new Error("This file operation is not supported in browser mode.");
   }
 
   async function engineRequest(action, fields = {}) {
     requestId += 1;
-    const request = {id: "desktop-" + requestId, action, ...fields};
-    if (!window.__TAURI__?.core?.invoke) {
-      throw new Error("The desktop engine bridge is unavailable. Open this screen in the installed Thorio Verity desktop application.");
+    const request = {id: (browserMode ? "browser-" : "desktop-") + requestId, action, ...fields};
+    if (browserMode) {
+      if (!browserSession) throw new Error("The local browser session token is missing. Restart Thorio Verity browser mode.");
+      if (pendingBrowserUpload) {
+        const file = pendingBrowserUpload;
+        pendingBrowserUpload = null;
+        const buffer = await file.arrayBuffer();
+        let binary = "";
+        new Uint8Array(buffer).forEach((byte) => { binary += String.fromCharCode(byte); });
+        request.browser_upload = {name:file.name,content_base64:btoa(binary)};
+        if (action === "list_evidence" || action === "verify_evidence" || action === "backup_evidence_store" ||
+            action === "export_passport" || action === "export_report") {
+          request.database_path = "browser-upload";
+        }
+      }
+      if (typeof request.database_path === "string" && request.database_path.startsWith("browser-download:")) {
+        request.browser_download_name = request.database_path.slice("browser-download:".length);
+        request.database_path = "browser-default";
+      }
+      if (typeof request.output_path === "string" && request.output_path.startsWith("browser-download:")) {
+        request.browser_download_name = request.output_path.slice("browser-download:".length);
+        request.output_path = "browser-download";
+      }
+      if (action === "create_evidence_store" && request.database_path?.startsWith("browser-download:")) {
+        request.database_path = "browser-default";
+      }
+      const response = await fetch("/api/engine", {
+        method:"POST",
+        headers:{
+          "Content-Type":"application/json",
+          "X-Thorio-Session":browserSession,
+          "X-Thorio-Request":"same-origin"
+        },
+        body:JSON.stringify(request),
+        credentials:"same-origin",
+        cache:"no-store",
+        redirect:"error"
+      });
+      if (!response.ok) throw new Error("The local browser service rejected the request (" + response.status + ").");
+      const payload = await response.json();
+      if (payload.browser_database_path) {
+        currentDatabase = payload.browser_database_path;
+        ["#database-path","#report-database","#agent-evidence-database"].forEach((selector) => {
+          const element = $(selector); if (element) element.value = currentDatabase;
+        });
+      }
+      if (payload.download?.content_base64) {
+        const binary = atob(payload.download.content_base64);
+        const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+        const blob = new Blob([bytes], {type:"application/octet-stream"});
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = payload.download.filename || "thorio-verity-export";
+        document.body.appendChild(anchor); anchor.click(); anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      if (!payload || payload.id !== request.id || payload.ok !== true) {
+        throw new Error(payload?.error?.message || "The local engine returned an invalid response.");
+      }
+      return payload.result;
     }
     const response = await window.__TAURI__.core.invoke("engine_request", {request});
     if (!response || response.id !== request.id || response.ok !== true) {
-      const message = response?.error?.message || "The local engine returned an invalid response.";
-      throw new Error(message);
+      throw new Error(response?.error?.message || "The local engine returned an invalid response.");
     }
     return response.result;
   }
