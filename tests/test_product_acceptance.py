@@ -991,6 +991,32 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertIsNone(unsupported_schema_result["valid"])
             self.assertFalse(unsupported_schema_result["complete"])
 
+            from verity_engine.policy import evaluate_tool_allowlist
+            from verity_engine.tool_audit import evaluate_tool_usage_policy
+
+            self.assertEqual(
+                evaluate_tool_allowlist("read_status", ["read_status"])["decision"],
+                "allow",
+            )
+            self.assertEqual(
+                evaluate_tool_allowlist("delete_account", ["read_status"])["reason"],
+                "tool_not_allowlisted",
+            )
+            imported_trace_policy = evaluate_tool_usage_policy(
+                {
+                    "spans": [
+                        {"span_id": "span-1", "operation_name": "tools/call", "tool_name": "read_status"},
+                        {"span_id": "span-2", "operation_name": "tools/call", "tool_name": "delete_account"},
+                    ]
+                },
+                allowed_tools=["read_status"],
+            )
+            self.assertEqual(imported_trace_policy["status"], "fail")
+            self.assertEqual(
+                imported_trace_policy["violations"][0]["reason"],
+                "tool_not_allowlisted",
+            )
+
             # Exercise the real MCP stdio session: two authorized calls must
             # reuse one child process and close it when the session ends.
             mcp_launch_marker = root / "mcp-session-launches.txt"
