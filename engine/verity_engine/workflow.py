@@ -339,8 +339,12 @@ def run_workflow(
                     "index": len(evidence_checks), "type": "workflow_step",
                     "expected": f"{current} input prepared", "passed": False,
                 })
+                outputs[current] = '{"execution_status":"error"}'
+                current = step.get("on_error")
                 events.append(event)
-                break
+                if current is None:
+                    break
+                continue
             response = ""
             attempts = step.get("max_attempts", 1)
             error = False
@@ -390,9 +394,9 @@ def run_workflow(
                 passed = False
             current = step.get("next")
         elif kind == "mcp_tool":
-            if tool_executor is None:
-                raise ValueError("this workflow has MCP steps but no MCP connection is available")
             try:
+                if tool_executor is None:
+                    raise ValueError("this workflow has MCP steps but no MCP connection is available")
                 tool_result = tool_executor(
                     step["tool_name"], step["arguments"], step["allowed_tools"]
                 )
