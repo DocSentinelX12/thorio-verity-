@@ -36,26 +36,18 @@ fn request_timeout(request: &Value) -> Duration {
 
 #[tauri::command]
 fn pick_open_file(kind: String) -> Result<Option<String>, String> {
-    let mut dialog = rfd::FileDialog::new();
-    match kind.as_str() {
-        "scenario" => {
-            dialog.add_filter("Scenario JSON", &["json"]);
-        }
-        "snapshot" => {
-            dialog.add_filter("Thorio Verity suite snapshot", &["json"]);
-        }
-        "passport" => {
-            dialog.add_filter("Thorio Verity Evidence Passport", &["json"]);
-        }
-        "trace" => {
-            dialog.add_filter("OpenTelemetry JSON", &["json"]);
-        }
-        "database" => {
-            dialog.add_filter("SQLite database", &["sqlite3", "db"]);
-        }
-        "executable" => {}
+    let dialog = match kind.as_str() {
+        "scenario" => rfd::FileDialog::new().add_filter("Scenario JSON", &["json"]),
+        "snapshot" => rfd::FileDialog::new()
+            .add_filter("Thorio Verity suite snapshot", &["json"]),
+        "passport" => rfd::FileDialog::new()
+            .add_filter("Thorio Verity Evidence Passport", &["json"]),
+        "trace" => rfd::FileDialog::new().add_filter("OpenTelemetry JSON", &["json"]),
+        "database" => rfd::FileDialog::new()
+            .add_filter("SQLite database", &["sqlite3", "db"]),
+        "executable" => rfd::FileDialog::new(),
         _ => return Err("Unsupported file selection type.".to_string()),
-    }
+    };
     Ok(dialog
         .pick_file()
         .map(|path| path.to_string_lossy().into_owned()))
@@ -63,26 +55,21 @@ fn pick_open_file(kind: String) -> Result<Option<String>, String> {
 
 #[tauri::command]
 fn pick_save_file(kind: String) -> Result<Option<String>, String> {
-    let mut dialog = rfd::FileDialog::new();
-    match kind.as_str() {
-        "database" => {
-            dialog.set_file_name("verity-evidence.sqlite3");
-            dialog.add_filter("SQLite database", &["sqlite3"]);
-        }
-        "report" => {
-            dialog.set_file_name("verity-evidence-report.html");
-            dialog.add_filter("HTML report", &["html"]);
-        }
-        "snapshot" => {
-            dialog.set_file_name("verity-suite-snapshot.json");
-            dialog.add_filter("JSON snapshot", &["json"]);
-        }
-        "passport" => {
-            dialog.set_file_name("verity-evidence-passport.json");
-            dialog.add_filter("Evidence Passport", &["json"]);
-        }
+    let dialog = match kind.as_str() {
+        "database" => rfd::FileDialog::new()
+            .set_file_name("verity-evidence.sqlite3")
+            .add_filter("SQLite database", &["sqlite3"]),
+        "report" => rfd::FileDialog::new()
+            .set_file_name("verity-evidence-report.html")
+            .add_filter("HTML report", &["html"]),
+        "snapshot" => rfd::FileDialog::new()
+            .set_file_name("verity-suite-snapshot.json")
+            .add_filter("JSON snapshot", &["json"]),
+        "passport" => rfd::FileDialog::new()
+            .set_file_name("verity-evidence-passport.json")
+            .add_filter("Evidence Passport", &["json"]),
         _ => return Err("Unsupported save selection type.".to_string()),
-    }
+    };
     Ok(dialog
         .save_file()
         .map(|path| path.to_string_lossy().into_owned()))
@@ -160,7 +147,7 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
     if payload.len() > MAX_REQUEST_BYTES {
         return Err("Engine request exceeds the 1 MiB size limit.".to_string());
     }
-    payload.push(b'\n');
+    payload.push(b'\\n');
 
     #[cfg(debug_assertions)]
     let mut command = if let Ok(path) = std::env::var("THORIO_VERITY_ENGINE") {
