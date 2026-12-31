@@ -18,6 +18,49 @@ def _hash(payload: dict[str, Any]) -> str:
     return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
 
 
+def _validate_workflow_steps(value: Any) -> None:
+    if not isinstance(value, list) or len(value) > 50:
+        raise ValueError("evidence workflow steps are invalid")
+    for step in value:
+        if not isinstance(step, dict):
+            raise ValueError("evidence workflow step must be an object")
+        if set(step) - {"step_id", "type", "status", "attempts", "selected_path", "condition_passed", "tool_calls"}:
+            raise ValueError("evidence workflow step contains unsupported fields")
+        if (
+            not isinstance(step.get("step_id"), str)
+            or not 1 <= len(step["step_id"]) <= 80
+            or not isinstance(step.get("type"), str)
+            or step["type"] not in {"agent", "mcp_tool", "branch", "end"}
+            or not isinstance(step.get("status"), str)
+            or step["status"] not in {"passed", "failed"}
+        ):
+            raise ValueError("evidence workflow step identity or status is invalid")
+        if "attempts" in step and (
+            type(step["attempts"]) is not int or not 1 <= step["attempts"] <= 3
+        ):
+            raise ValueError("evidence workflow step attempts are invalid")
+        if "selected_path" in step and (
+            not isinstance(step["selected_path"], str) or len(step["selected_path"]) > 80
+        ):
+            raise ValueError("evidence workflow selected path is invalid")
+        if "condition_passed" in step and type(step["condition_passed"]) is not bool:
+            raise ValueError("evidence workflow branch outcome is invalid")
+        if "tool_calls" in step:
+            calls = step["tool_calls"]
+            if not isinstance(calls, list) or len(calls) > 10:
+                raise ValueError("evidence workflow tool calls are invalid")
+            for call in calls:
+                if (
+                    not isinstance(call, dict)
+                    or set(call) != {"name", "status"}
+                    or not isinstance(call["name"], str)
+                    or not 1 <= len(call["name"]) <= 128
+                    or not isinstance(call["status"], str)
+                    or call["status"] not in {"completed", "failed"}
+                ):
+                    raise ValueError("evidence workflow tool audit is invalid")
+
+
 def build_passport(record: dict[str, Any]) -> dict[str, Any]:
     """Create a portable passport from a record returned by EvidenceStore."""
     if not isinstance(record, dict):
@@ -30,11 +73,18 @@ def build_passport(record: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("evidence result must be an object")
     base_fields = {"evidence_version", "scenario_id", "passed", "checks"}
     version = result.get("evidence_version")
-    expected_fields = base_fields | ({"agent"} if version == 2 and "agent" in result else set())
+    optional_fields = set()
+    if version == 2:
+        optional_fields.update(field for field in ("agent", "workflow_steps") if field in result)
+    expected_fields = base_fields | optional_fields
     if set(result) != expected_fields:
         raise ValueError("evidence result contains unsupported or potentially sensitive fields")
     if type(version) is not int or version not in {1, 2}:
         raise ValueError("unsupported evidence result version")
+    if "workflow_steps" in result:
+        if version != 2:
+            raise ValueError("workflow evidence requires evidence version 2")
+        _validate_workflow_steps(result["workflow_steps"])
     if "agent" in result:
         agent = result["agent"]
         allowed_agent_fields = {"agent_id", "name", "version", "adapter_type", "model"}
@@ -110,11 +160,21 @@ def verify_passport(passport: dict[str, Any]) -> dict[str, Any]:
         return {"valid": False, "reason": "malformed_result"}
     base_fields = {"evidence_version", "scenario_id", "passed", "checks"}
     version = result.get("evidence_version")
-    expected_fields = base_fields | ({"agent"} if version == 2 and "agent" in result else set())
+    optional_fields = set()
+    if version == 2:
+        optional_fields.update(field for field in ("agent", "workflow_steps") if field in result)
+    expected_fields = base_fields | optional_fields
     if set(result) != expected_fields:
         return {"valid": False, "reason": "malformed_result"}
     if type(version) is not int or version not in {1, 2}:
         return {"valid": False, "reason": "unsupported_result_version"}
+    if "workflow_steps" in result:
+        if version != 2:
+            return {"valid": False, "reason": "unsupported_workflow_evidence_version"}
+        try:
+            _validate_workflow_steps(result["workflow_steps"])
+        except ValueError:
+            return {"valid": False, "reason": "malformed_workflow_steps"}
     if "agent" in result:
         agent = result["agent"]
         allowed_agent_fields = {"agent_id", "name", "version", "adapter_type", "model"}
