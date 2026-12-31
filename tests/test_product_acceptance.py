@@ -474,6 +474,7 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertFalse(recovery_record["passed"])
             self.assertNotIn("private failure details", json.dumps(recovery_record))
             self.assertNotIn("recovery-secret", json.dumps(recovery_record))
+            self.assertTrue(EvidenceStore(database).verify_chain()["valid"])
 
             # Exercise the real MCP stdio session: two authorized calls must
             # reuse one child process and close it when the session ends.
