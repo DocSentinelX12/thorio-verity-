@@ -76,6 +76,6 @@ Check expectations are retained in evidence. Customers should not put secrets, p
 
 ## Current integration limits
 
-The current OpenAI-compatible adapter makes a separate one-shot request for each agent step. It does not intercept or prove the internal multi-turn tool loop of an arbitrary external agent runtime. MCP steps are explicit workflow actions, not tools dynamically selected by the model. The current stdio MCP client starts and closes a server process for each tool call, so it does not yet preserve one long-lived MCP session across a workflow. These boundaries must be shown clearly in product claims and reports until richer runtime adapters and persistent sessions are implemented and verified.
+The current OpenAI-compatible adapter makes a separate one-shot request for each agent step. It does not intercept or prove the internal multi-turn tool loop of an arbitrary external agent runtime. MCP steps are explicit workflow actions, not tools dynamically selected by the model. The current workflow path can retain one stdio MCP server process and protocol session across sequential tool steps, while the standalone Connections tool-call action remains short-lived. The session is closed at workflow completion or failure. These boundaries must be shown clearly in product claims and reports until richer runtime adapters are implemented and verified.
 
 Workflow import/export and execution are integrated into the desktop application. The published v0.1.0 installers do not contain this later main-branch development.
