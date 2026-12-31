@@ -77,8 +77,8 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
 
         if kind in {"agent", "mcp_tool"}:
             target = step.get("next")
-            if target is not None and (not isinstance(target, str) or not target):
-                raise ValueError(f"step {step_id}.next must be a step ID or null")
+            if not isinstance(target, str) or not target:
+                raise ValueError(f"step {step_id}.next must name the next step")
     by_id = {step["id"]: step for step in steps}
     for step in steps:
         kind = step["type"]
@@ -90,6 +90,43 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
         for target in targets:
             if target is not None and target not in by_id:
                 raise ValueError(f"workflow step {step['id']} references an unknown target")
+        if kind == "branch":
+            source_step = by_id.get(step["source"])
+            if source_step is None or source_step["type"] not in {"agent", "mcp_tool"}:
+                raise ValueError(f"branch step {step['id']} must reference an output-producing step")
+
+    # Reject cycles, unreachable steps, and paths that can stop without reaching
+    # an explicit end node before any live agent or tool is invoked.
+    visiting: set[str] = set()
+    completed: set[str] = set()
+
+    def visit(step_id: str) -> None:
+        if step_id in visiting:
+            raise ValueError("workflow graph must not contain cycles")
+        if step_id in completed:
+            return
+        visiting.add(step_id)
+        node = by_id[step_id]
+        node_kind = node["type"]
+        targets = (
+            [node["next"]] if node_kind in {"agent", "mcp_tool"}
+            else [node["on_pass"], node["on_fail"]] if node_kind == "branch"
+            else []
+        )
+        if node_kind != "end" and not targets:
+            raise ValueError(f"workflow path from {step_id} does not reach an end step")
+        if node_kind == "end":
+            completed.add(step_id)
+            visiting.remove(step_id)
+            return
+        for target in targets:
+            visit(target)
+        completed.add(step_id)
+        visiting.remove(step_id)
+
+    visit(steps[0]["id"])
+    if completed != identifiers:
+        raise ValueError("workflow contains steps that cannot be reached from its first step")
     mcp = workflow.get("mcp")
     if mcp is not None:
         if not isinstance(mcp, dict) or set(mcp) - {"command", "env", "cwd", "timeout_seconds"}:
@@ -217,6 +254,15 @@ def run_workflow(
                     step["tool_name"], step["arguments"], step["allowed_tools"]
                 )
             except Exception:
+                event["status"] = "failed"
+                passed = False
+                evidence_checks.append({
+                    "index": len(evidence_checks), "type": "workflow_tool",
+                    "expected": f"{current} authorized tool call completed", "passed": False,
+                })
+                events.append(event)
+                break
+            if tool_result.get("is_error") is True:
                 event["status"] = "failed"
                 passed = False
                 evidence_checks.append({
