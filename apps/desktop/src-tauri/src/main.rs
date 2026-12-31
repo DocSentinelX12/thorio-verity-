@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -47,6 +47,9 @@ fn start_browser_service(
         .path()
         .resolve(binary_name, BaseDirectory::Resource)
         .map_err(|_| "The browser service component is missing from this installation.".to_string())?;
+    let listener = TcpListener::bind("127.0.0.1:8765")
+        .map_err(|_| "The local browser port 8765 is already in use. Close the other local service and try again.".to_string())?;
+    drop(listener);
     let mut command = Command::new(binary_path);
     command.args(["--host", "127.0.0.1", "--port", "8765"]);
     if let Some(path) = database_path.filter(|value| !value.trim().is_empty()) {
@@ -65,6 +68,7 @@ fn start_browser_service(
     let mut ready = false;
     while Instant::now() < ready_deadline {
         if child.try_wait().map_err(|_| "The browser service status could not be checked.".to_string())?.is_some() {
+            let _ = child.wait();
             return Err("The browser service stopped before it became ready. The local port may already be in use.".to_string());
         }
         if TcpStream::connect_timeout(
@@ -380,6 +384,17 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
 fn main() {
     tauri::Builder::default()
         .manage(BrowserService(Mutex::new(None)))
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                let service = window.app_handle().state::<BrowserService>();
+                if let Ok(mut child_slot) = service.0.lock() {
+                    if let Some(mut child) = child_slot.take() {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                    }
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             start_browser_service,
             stop_browser_service,
