@@ -7,8 +7,10 @@ hosted service, a hosted frontend, or a localhost web server.
 
 ## Implemented desktop capabilities
 
-- **Local workspace:** create and select a SQLite evidence database on the
+- **Local workspace and backup:** create and select a SQLite evidence database on the
   customer's device. Creating a new database never overwrites an existing file.
+  Create a separate SQLite backup using SQLite's online backup mechanism; an
+  existing destination is never overwritten.
 - **Scenario Lab:** validate scenario JSON and run individual tests or suites
   of up to 10 scenarios against a customer-controlled OpenAI-compatible chat
   endpoint. Deterministic checks run locally.
