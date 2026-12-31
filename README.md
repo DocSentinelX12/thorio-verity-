@@ -52,6 +52,8 @@ GitHub Actions run [#27](https://github.com/DocSentinelX12/thorio-verity-/action
 
 The first permanent customer release, [Thorio Verity v0.1.0](https://github.com/DocSentinelX12/thorio-verity-/releases/tag/v0.1.0), is published with Windows, macOS Intel, macOS Apple Silicon, and Linux installers. Release run [#31](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52951398152) passed the consolidated acceptance gate and all four platform build/install/launch smoke checks. Installers remain unsigned and may display operating-system security warnings. Automated CI checks do not replace independent installation tests on customer devices. See [desktop application status](documentation/desktop-application.md).
 
+The manual desktop-package workflow defaults to validation mode: it runs the consolidated acceptance gate and all platform installer smoke checks without publishing a release or creating temporary customer downloads. Permanent publishing requires explicitly enabling `publish_release` and uses a new version tag (default `v0.2.0`); the published `v0.1.0` release is preserved.
+
 ## Connected workflow engine development
 
 The current main branch now contains an integrated workflow editor and local execution path. Workflows can run multi-turn OpenAI-compatible tool-calling conversations, expose only explicitly allowlisted MCP tools to each agent step, receive tool results, and continue the same model conversation. Explicit MCP steps and model-selected calls share one persistent stdio session. Workflows also support assertions, branching, recovery paths, state passing, import/export, and one combined sanitized evidence record containing the ordered execution timeline and tool names/statuses without arguments or returned data.
