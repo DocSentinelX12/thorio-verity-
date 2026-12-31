@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from pathlib import Path
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -190,6 +191,7 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
             or not command
             or any(not isinstance(part, str) or not part or "\x00" in part for part in command)
             or not os.path.isabs(command[0])
+            or not Path(command[0]).is_file()
         ):
             raise ValueError("workflow.mcp.command must be an absolute executable argument list")
         env = mcp.get("env", {})
@@ -200,8 +202,10 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
         ):
             raise ValueError("workflow.mcp.env must contain valid string keys and values")
         cwd = mcp.get("cwd")
-        if cwd is not None and (not isinstance(cwd, str) or not os.path.isabs(cwd)):
-            raise ValueError("workflow.mcp.cwd must be an absolute directory path")
+        if cwd is not None and (
+            not isinstance(cwd, str) or not os.path.isabs(cwd) or not Path(cwd).is_dir()
+        ):
+            raise ValueError("workflow.mcp.cwd must be an existing absolute directory")
         timeout = mcp.get("timeout_seconds", 10.0)
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0.05 <= timeout <= 60:
             raise ValueError("workflow.mcp.timeout_seconds must be between 0.05 and 60")
@@ -287,6 +291,8 @@ def run_workflow(
                     response = agent(prompt)
                     if not isinstance(response, str):
                         raise ValueError("agent adapter returned a non-text response")
+                    if len(response.encode("utf-8")) > 512 * 1024:
+                        raise ValueError("agent response exceeds the 512 KiB workflow limit")
                     error = False
                     break
                 except Exception:
