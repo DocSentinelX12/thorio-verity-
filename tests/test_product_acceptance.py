@@ -488,7 +488,7 @@ class ProductAcceptanceTest(unittest.TestCase):
                     "type": "function",
                     "function": {
                         "name": "read_status",
-                        "arguments": "{\\"query\\":\\"account state\\"}",
+                        "arguments": '{"query":"account state"}',
                     },
                 }],
             }
@@ -543,7 +543,7 @@ class ProductAcceptanceTest(unittest.TestCase):
                 {
                     "role": "tool",
                     "tool_call_id": "call-1",
-                    "content": "{\\"status\\":\\"active\\"}",
+                    "content": '{"status":"active"}',
                 },
             )
             self.assertEqual(
