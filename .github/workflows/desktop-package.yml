@@ -44,10 +44,12 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Run the single product acceptance test
+      - name: Run the single product acceptance test and frontend/config checks
         run: |
           python -m compileall -q engine tests
           python -m unittest discover -s tests -p "test_product_acceptance.py" -v
+          node --check apps/desktop/ui/app.js
+          python -m json.tool apps/desktop/src-tauri/tauri.conf.json
         env:
           PYTHONPATH: engine
 
