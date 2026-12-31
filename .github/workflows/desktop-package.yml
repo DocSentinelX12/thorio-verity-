@@ -58,7 +58,7 @@ jobs:
             bundles: msi,nsis
           - os: macos-latest
             bundles: app,dmg
-          - os: ubuntu-latest
+          - os: ubuntu-22.04
             bundles: deb,rpm,appimage
     steps:
       - name: Check out repository
