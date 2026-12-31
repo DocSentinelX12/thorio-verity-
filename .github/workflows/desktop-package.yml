@@ -66,6 +66,7 @@ jobs:
   prepare-release:
     if: ${{ inputs.publish_release }}
     name: Prepare permanent GitHub release
+    needs: acceptance
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository for GitHub CLI release commands
