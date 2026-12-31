@@ -316,6 +316,7 @@
       if (!path) return;
       const workflow = await engineRequest("import_workflow", {path});
       $("#workflow-json").value = pretty(workflow);
+      refreshWorkflowToolHelper();
       showResult($("#agent-workflow-result"), "Workflow loaded and validated. Select the current agent and connection, then approve the run.", "success");
     } catch (error) {
       showResult($("#agent-workflow-result"), error.message, "error");
@@ -500,6 +501,58 @@
     } catch (error) { showResult($("#mcp-result"), error.message, "error"); }
   });
 
+  function refreshWorkflowToolHelper() {
+    const stepSelect = $("#workflow-agent-tool-step");
+    const toolSelect = $("#workflow-agent-tool-name");
+    const addButton = $("#workflow-add-agent-tool");
+    if (!stepSelect || !toolSelect || !addButton) return;
+    const previousStep = stepSelect.value;
+    stepSelect.replaceChildren(new Option("Select an agent step", ""));
+    try {
+      const workflow = parseJson($("#workflow-json").value, "Workflow");
+      const steps = Array.isArray(workflow.steps) ? workflow.steps : [];
+      steps.filter((step) => step && step.type === "agent").forEach((step) => {
+        stepSelect.add(new Option(step.id, step.id));
+      });
+    } catch (_) {
+      // The JSON editor remains authoritative while the user is editing.
+    }
+    if ([...stepSelect.options].some((option) => option.value === previousStep)) {
+      stepSelect.value = previousStep;
+    }
+    toolSelect.replaceChildren(new Option(
+      discoveredMcpTools.length ? "Choose a discovered tool" : "Discover tools in Connections first",
+      ""
+    ));
+    discoveredMcpTools.forEach((tool) => toolSelect.add(new Option(tool.name, tool.name)));
+    addButton.disabled = !stepSelect.value || !toolSelect.value;
+  }
+
+  $("#workflow-json").addEventListener("input", refreshWorkflowToolHelper);
+  $("#workflow-agent-tool-step").addEventListener("change", refreshWorkflowToolHelper);
+  $("#workflow-agent-tool-name").addEventListener("change", refreshWorkflowToolHelper);
+  $("#workflow-add-agent-tool").addEventListener("click", () => {
+    try {
+      const workflow = parseJson($("#workflow-json").value, "Workflow");
+      const stepId = $("#workflow-agent-tool-step").value;
+      const toolName = $("#workflow-agent-tool-name").value;
+      const step = workflow.steps.find((item) => item && item.id === stepId && item.type === "agent");
+      if (!step || !toolName || !discoveredMcpTools.some((tool) => tool.name === toolName)) {
+        throw new Error("Choose an agent step and a tool from the currently discovered MCP server.");
+      }
+      if (!Array.isArray(step.tools)) step.tools = [];
+      if (!step.tools.includes(toolName)) step.tools.push(toolName);
+      $("#workflow-json").value = pretty(workflow);
+      showResult($("#agent-workflow-result"),
+        "The tool " + toolName + " is now allowlisted for agent step " + stepId + ".",
+        "success"
+      );
+      refreshWorkflowToolHelper();
+    } catch (error) {
+      showResult($("#agent-workflow-result"), error.message, "error");
+    }
+  });
+
   function clearDiscoveredMcpState() {
     discoveredMcpCommand = null;
     discoveredMcpEnv = null;
@@ -510,6 +563,7 @@
     $("#mcp-arguments").value = "{}";
     $("#mcp-confirm").checked = false;
     $("#call-mcp-tool").disabled = true;
+    refreshWorkflowToolHelper();
   }
   $("#mcp-command").addEventListener("input", clearDiscoveredMcpState);
   $("#mcp-env").addEventListener("input", clearDiscoveredMcpState);
@@ -531,6 +585,7 @@
       discoveredMcpCommand = command;
       discoveredMcpEnv = env;
       discoveredMcpTools = result.tools || [];
+      refreshWorkflowToolHelper();
       const select = $("#mcp-tool-select");
       select.replaceChildren(new Option("Choose a discovered tool", ""));
       discoveredMcpTools.forEach((tool) => select.add(new Option(tool.name, tool.name)));
