@@ -35,6 +35,8 @@ _ACTION_FIELDS = {
     "health": {"id", "action"},
     "validate_scenario": {"id", "action", "scenario"},
     "import_scenario": {"id", "action", "path"},
+    "import_workflow": {"id", "action", "path"},
+    "export_workflow": {"id", "action", "workflow", "output_path"},
     "import_trace": {"id", "action", "path", "include_tool_metadata"},
     "audit_tool_usage": {"id", "action", "path", "allowed_tools"},
     "create_evidence_store": {"id", "action", "database_path"},
@@ -135,6 +137,33 @@ def dispatch(request: Any) -> dict[str, Any]:
         elif action == "import_scenario":
             path = _absolute_file(request.get("path"), "scenario file")
             result = load_scenario(path)
+        elif action == "import_workflow":
+            path = _absolute_file(request.get("path"), "workflow file")
+            if path.stat().st_size > 1024 * 1024:
+                raise ValueError("workflow file exceeds the 1 MiB size limit")
+            try:
+                workflow = json.loads(path.read_text(encoding="utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError("workflow file must contain valid UTF-8 JSON") from exc
+            result = validate_workflow(workflow)
+        elif action == "export_workflow":
+            workflow = validate_workflow(request.get("workflow"))
+            output_value = request.get("output_path")
+            if not isinstance(output_value, str) or not output_value or not Path(output_value).is_absolute():
+                raise ValueError("output_path must be an absolute local file path")
+            encoded = json.dumps(
+                workflow, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8")
+            if len(encoded) > 1024 * 1024:
+                raise ValueError("workflow file exceeds the 1 MiB size limit")
+            descriptor = os.open(output_value, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            try:
+                with os.fdopen(descriptor, "wb") as output:
+                    output.write(encoded)
+            except BaseException:
+                Path(output_value).unlink(missing_ok=True)
+                raise
+            result = {"workflow_path": output_value, "bytes": len(encoded)}
         elif action == "import_trace":
             path = _absolute_file(request.get("path"), "trace file")
             include_metadata = request.get("include_tool_metadata", False)
