@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
@@ -51,6 +52,31 @@ fn start_browser_service(
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| "The local browser service could not be started.".to_string())?;
+    let ready_deadline = Instant::now() + Duration::from_secs(8);
+    let mut ready = false;
+    while Instant::now() < ready_deadline {
+        if let Some(running) = child_slot.as_mut() {
+            if running.try_wait().map_err(|_| "The browser service status could not be checked.".to_string())?.is_some() {
+                *child_slot = None;
+                return Err("The browser service stopped before it became ready. The local port may already be in use.".to_string());
+            }
+        }
+        if TcpStream::connect_timeout(
+            &"127.0.0.1:8765".parse().expect("static loopback address"),
+            Duration::from_millis(150),
+        ).is_ok() {
+            ready = true;
+            break;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    if !ready {
+        if let Some(mut process) = child_slot.take() {
+            let _ = process.kill();
+            let _ = process.wait();
+        }
+        return Err("The browser service did not become ready within 8 seconds.".to_string());
+    }
     *child_slot = Some(child);
 
     #[cfg(target_os = "windows")]
