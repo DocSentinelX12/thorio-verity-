@@ -38,6 +38,7 @@ fn request_timeout(request: &Value) -> Duration {
 fn pick_open_file(kind: String) -> Result<Option<String>, String> {
     let dialog = match kind.as_str() {
         "scenario" => rfd::FileDialog::new().add_filter("Scenario JSON", &["json"]),
+        "workflow" => rfd::FileDialog::new().add_filter("Thorio Verity workflow JSON", &["json"]),
         "snapshot" => rfd::FileDialog::new().add_filter("Thorio Verity suite snapshot", &["json"]),
         "passport" => {
             rfd::FileDialog::new().add_filter("Thorio Verity Evidence Passport", &["json"])
@@ -67,6 +68,9 @@ fn pick_save_file(kind: String) -> Result<Option<String>, String> {
         "snapshot" => rfd::FileDialog::new()
             .set_file_name("verity-suite-snapshot.json")
             .add_filter("JSON snapshot", &["json"]),
+        "workflow" => rfd::FileDialog::new()
+            .set_file_name("verity-workflow.json")
+            .add_filter("Thorio Verity workflow JSON", &["json"]),
         "passport" => rfd::FileDialog::new()
             .set_file_name("verity-evidence-passport.json")
             .add_filter("Evidence Passport", &["json"]),
