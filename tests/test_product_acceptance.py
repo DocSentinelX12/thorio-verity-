@@ -639,6 +639,10 @@ class ProductAcceptanceTest(unittest.TestCase):
                 if record["scenario_id"] == "model-selected-tool-workflow"
             )
             self.assertTrue(model_tool_record["passed"])
+            self.assertEqual(
+                model_tool_record["result"]["workflow_steps"][0]["tool_calls"],
+                [{"name": "read_status", "status": "completed"}],
+            )
             self.assertNotIn("account state", json.dumps(model_tool_record))
             self.assertNotIn("model-tool-secret", json.dumps(model_tool_record))
 
