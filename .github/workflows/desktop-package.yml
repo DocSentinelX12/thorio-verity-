@@ -25,6 +25,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.92.0
+          components: rustfmt
       - name: Run the single end-to-end acceptance test and static checks
         run: |
           python -m compileall -q engine tests
