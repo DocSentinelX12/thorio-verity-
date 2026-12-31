@@ -502,6 +502,31 @@
       const tr = document.createElement("tr");
       const values = [record.scenario_id || "Unknown", record.passed === true ? "Passed" : record.passed === false ? "Failed" : "Unknown", record.created_at || record.timestamp || "—", record.record_hash || "—"];
       values.forEach((value) => { const td=document.createElement("td"); td.textContent=String(value); tr.appendChild(td); });
+      const actionCell = document.createElement("td");
+      const exportButton = document.createElement("button");
+      exportButton.type = "button";
+      exportButton.className = "subtle-button";
+      exportButton.textContent = "Export Passport";
+      exportButton.addEventListener("click", async () => {
+        try {
+          const path = await nativeDialog("pick_save_file", "passport");
+          if (!path) return;
+          const result = await engineRequest("export_passport", {
+            database_path:currentDatabase,
+            run_id:record.run_id,
+            output_path:path
+          });
+          showResult($("#evidence-result"),
+            "Evidence Passport exported and verified.\n" + result.path +
+            "\nSHA-256: " + result.verification.record_hash,
+            "success"
+          );
+        } catch (error) {
+          showResult($("#evidence-result"), error.message, "error");
+        }
+      });
+      actionCell.appendChild(exportButton);
+      tr.appendChild(actionCell);
       body.appendChild(tr);
     });
     table.appendChild(body); container.replaceChildren(table);
@@ -555,6 +580,22 @@
       });
       showResult($("#report-result"), "Report exported to:\n" + result.report_path, "success");
     } catch (error) { showResult($("#report-result"), error.message, "error"); }
+  });
+
+  $("#verify-passport").addEventListener("click", async () => {
+    try {
+      const path = await nativeDialog("pick_open_file", "passport");
+      if (!path) return;
+      const result = await engineRequest("verify_passport", {path});
+      showResult($("#report-result"),
+        result.valid
+          ? "Evidence Passport integrity verified.\nSHA-256: " + result.record_hash
+          : "Evidence Passport could not be verified.\nReason: " + result.reason,
+        result.valid ? "success" : "error"
+      );
+    } catch (error) {
+      showResult($("#report-result"), error.message, "error");
+    }
   });
 
   refreshDashboard();
