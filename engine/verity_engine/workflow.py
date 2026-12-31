@@ -95,16 +95,13 @@ def validate_workflow(
             if not isinstance(step.get("arguments"), dict):
                 raise ValueError(f"MCP step {step_id}.arguments must be an object")
             allowed_tools = step.get("allowed_tools")
+            if not isinstance(allowed_tools, list) or not 1 <= len(allowed_tools) <= 100:
+                raise ValueError(f"MCP step {step_id} must provide 1 to 100 allowlisted tools")
             try:
                 normalized_allowlist = validate_tool_allowlist(allowed_tools)
             except ValueError as exc:
                 raise ValueError(f"MCP step {step_id} has an invalid tool allowlist") from exc
-            if (
-                not isinstance(allowed_tools, list)
-                or not allowed_tools
-                or len(allowed_tools) > 100
-                or step["tool_name"] not in normalized_allowlist
-            ):
+            if step["tool_name"] not in normalized_allowlist:
                 raise ValueError(f"MCP step {step_id} must explicitly allowlist its tool")
             try:
                 encoded_arguments = json.dumps(
