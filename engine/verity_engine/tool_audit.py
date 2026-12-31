@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from .policy import evaluate_tool_allowlist, validate_tool_allowlist, validate_tool_name
 from typing import Any
+
+from .policy import evaluate_tool_allowlist, validate_tool_allowlist, validate_tool_name
 
 _TOOL_OPERATIONS = {"tools/call", "execute_tool", "tool_call", "tool.invoke"}
 
@@ -52,8 +53,10 @@ def evaluate_tool_usage_policy(
                     "reason": "tool_name_missing",
                 })
             continue
-        try:\n            validate_tool_name(tool_name)\n        except ValueError as exc:\n            raise ValueError(f"trace spans[{index}].tool_name is invalid") from exc
-            raise ValueError(f"trace spans[{index}].tool_name is invalid")
+        try:
+            validate_tool_name(tool_name)
+        except ValueError as exc:
+            raise ValueError(f"trace spans[{index}].tool_name is invalid") from exc
         observed_calls += 1
         observed_names.append(tool_name)
         decision = evaluate_tool_allowlist(tool_name, allowlist)
