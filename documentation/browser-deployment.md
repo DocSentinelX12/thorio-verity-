@@ -11,13 +11,13 @@ The current implementation is a local-only browser service intended to run on th
 - The desktop app starts and stops the packaged `verity-browser` component.
 - The browser service binds only to `127.0.0.1`. It rejects non-loopback binding.
 - The service opens the shared interface in the default browser.
-- The default evidence workspace is stored in the user's local application-data directory.
+- When launched from desktop mode, the browser service opens the currently selected desktop evidence database. If no database has been selected, it uses a stable local application-data path.
 - The server validates the Host header, exact same-origin Origin, a random per-process session token, and a required custom request header.
 - It serves only the three known frontend files and one engine API route. It does not expose arbitrary filesystem paths or a general-purpose proxy.
 - Browser file imports are size-bounded. Database uploads are copied into the local data directory and checked with SQLite before use. Exports are generated in a temporary directory and returned as browser downloads.
 - Requests and responses are bounded. Request bodies, prompts, credentials, and local paths are not written to request logs.
 - Browser mode uses temporary API keys supplied for a run. Saved operating-system credentials remain available in desktop mode and are not exposed through the browser API.
-- The service is stopped from the desktop app. Stopping the service does not delete the evidence database or downloaded reports.
+- The service is stopped from the desktop app and is also stopped when the desktop window closes. Stopping the service does not delete the evidence database or downloaded reports.
 
 ## Important security boundary
 
