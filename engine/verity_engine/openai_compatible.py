@@ -36,6 +36,14 @@ def _is_loopback(hostname: str) -> bool:
         return False
 
 
+class ToolConversationError(RuntimeError):
+    """A bounded tool conversation failed after one or more tool actions."""
+
+    def __init__(self, message: str, tool_calls: list[dict[str, str]]) -> None:
+        super().__init__(message)
+        self.tool_calls = list(tool_calls)
+
+
 class OpenAICompatibleAdapter:
     """Call a customer-configured OpenAI-compatible chat completion endpoint.
 
@@ -149,6 +157,7 @@ class OpenAICompatibleAdapter:
         Only explicitly authorized tool definitions are exposed. The executor
         independently enforces MCP schema validation and the exact allowlist.
         """
+        audit: list[dict[str, str]] = []
         try:
             if self._api_key is not None and self._used:
                 raise RuntimeError("an API-key-backed adapter can execute only one conversation")
@@ -179,7 +188,6 @@ class OpenAICompatibleAdapter:
                 raise ValueError("tool definitions contain duplicate names")
 
             messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
-            audit: list[dict[str, str]] = []
             total_calls = 0
             for round_number in range(max_tool_rounds + 1):
                 message = self._request_chat_message(messages, tools)
@@ -221,7 +229,14 @@ class OpenAICompatibleAdapter:
                         raise ValueError("agent tool arguments were not valid bounded JSON") from exc
                     if not isinstance(arguments, dict):
                         raise ValueError("agent tool arguments must be a JSON object")
-                    result = tool_executor(name, arguments)
+                    try:
+                        result = tool_executor(name, arguments)
+                    except Exception:
+                        audit.append({"name": name, "status": "failed"})
+                        raise ToolConversationError(
+                            "an authorized MCP tool call failed; inspect its real-world state before retrying",
+                            audit,
+                        ) from None
                     encoded_result = json.dumps(
                         result, ensure_ascii=False, separators=(",", ":"), allow_nan=False
                     )
@@ -237,6 +252,13 @@ class OpenAICompatibleAdapter:
                         "status": "failed" if isinstance(result, dict) and result.get("is_error") is True else "completed",
                     })
             raise ValueError("agent tool-calling conversation did not finish")
+        except Exception as exc:
+            if audit and not isinstance(exc, ToolConversationError):
+                raise ToolConversationError(
+                    "agent tool conversation failed after authorized tool activity",
+                    audit,
+                ) from None
+            raise
         finally:
             self._used = True
             if self._api_key is not None:
