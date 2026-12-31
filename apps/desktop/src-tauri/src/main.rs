@@ -282,9 +282,7 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
 
     let response: Value = serde_json::from_slice(&output)
         .map_err(|_| "The local engine returned invalid JSON.".to_string())?;
-    if response.get("id") != request.get("id")
-        || response.get("ok") != Some(&Value::Bool(true))
-    {
+    if response.get("id") != request.get("id") || response.get("ok") != Some(&Value::Bool(true)) {
         let message = response
             .pointer("/error/message")
             .and_then(Value::as_str)
