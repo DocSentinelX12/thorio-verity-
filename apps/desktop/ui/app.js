@@ -43,7 +43,8 @@
             showResult($("#browser-mode-result"), "Browser access has stopped. Your evidence database and saved work remain on this device.", "success");
             browserToggle.textContent = "Open browser workspace";
           } else {
-            const url = await window.__TAURI__.core.invoke("start_browser_service");
+            const activeDatabase = $("#database-path").value.trim() || currentDatabase || null;
+            const url = await window.__TAURI__.core.invoke("start_browser_service", {databasePath:activeDatabase});
             browserServiceRunning = true;
             $("#browser-mode-status").textContent = "Browser service is running on this device.";
             showResult($("#browser-mode-result"), "Opened the shared browser workspace at " + url + "\nThe service is loopback-only. Select Stop browser service when finished.", "success");
