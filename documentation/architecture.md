@@ -20,7 +20,8 @@ A feature is not complete if it only works in isolation or bypasses this shared 
 The desktop installation and any future customer-hosted deployment are deployment modes of the same product, not different products.
 
 - Desktop mode runs the shared engine locally and stores its project data and evidence locally.
-- Customer-hosted mode, when delivered, runs that same engine and application services on infrastructure selected and operated by the customer. It may add multi-user access to the same project, workflow, policy, evidence, and reporting capabilities.
+- Local browser mode serves the same frontend and engine from the customer's computer. The current development implementation binds only to loopback and uses the same bridge dispatch, database, workflows, and reports as desktop mode.
+- Remote customer-hosted mode, when delivered, runs that same engine and application services on infrastructure selected and operated by the customer. It may add multi-user access only after authentication, authorization, and client isolation are implemented and verified.
 - Both modes must use the same workflow format, adapter contracts, policy semantics, evidence schema, and report formats.
 - A capability must not be advertised as available in a deployment mode until that mode actually implements and verifies it.
 - There is no Thorio-hosted runtime, database, credential store, activation service, or required network dependency.
@@ -126,6 +127,8 @@ All capabilities must share the same project model, workflow engine, adapters, a
 Every new capability must integrate with the existing product rather than becoming another product. Before acceptance, verify its end-to-end path through the shared application, engine, authorization and policy checks, evidence, reporting, backup/recovery, and applicable desktop/browser modes. Preserve compatibility for existing customer projects, evidence, workflows, and published releases. Verify the coherent product, not only isolated modules.
 
 ## 9. Current implementation boundary
+
+The development branch adds a loopback-only browser service that serves the existing desktop frontend and routes requests to the same engine dispatch and evidence/reporting code. This is local browser access only; it is not remote multi-user hosting. Its implementation and limitations are documented in browser-deployment.md.
 
 The published v0.2.0 release contains the integrated bounded workflow editor and execution path, alongside the desktop capabilities in v0.1.0. The earlier v0.1.0 release remains available and does not include the newer workflow functionality.
 
