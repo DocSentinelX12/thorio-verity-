@@ -58,6 +58,9 @@ fn pick_save_file(kind: String) -> Result<Option<String>, String> {
         "database" => rfd::FileDialog::new()
             .set_file_name("verity-evidence.sqlite3")
             .add_filter("SQLite database", &["sqlite3"]),
+        "backup" => rfd::FileDialog::new()
+            .set_file_name("verity-evidence-backup.sqlite3")
+            .add_filter("SQLite database backup", &["sqlite3"]),
         "report" => rfd::FileDialog::new()
             .set_file_name("verity-evidence-report.html")
             .add_filter("HTML report", &["html"]),
