@@ -86,15 +86,23 @@ def validate_workflow(
             allowed = {"id", "type", "tool_name", "arguments", "allowed_tools", "checks", "next", "on_error"}
             if set(step) - allowed:
                 raise ValueError(f"MCP step {step_id} contains unsupported fields")
-            if not isinstance(step.get("tool_name"), str) or not step["tool_name"].strip():
-                raise ValueError(f"MCP step {step_id} requires tool_name")
+            if (
+                not isinstance(step.get("tool_name"), str)
+                or not re.fullmatch(r"[A-Za-z0-9_.:/-]{1,128}", step["tool_name"])
+            ):
+                raise ValueError(f"MCP step {step_id} requires a valid tool_name")
             if not isinstance(step.get("arguments"), dict):
                 raise ValueError(f"MCP step {step_id}.arguments must be an object")
             allowed_tools = step.get("allowed_tools")
             if (
                 not isinstance(allowed_tools, list)
                 or not allowed_tools
-                or any(not isinstance(name, str) or not name or len(name) > 128 for name in allowed_tools)
+                or len(allowed_tools) > 100
+                or any(
+                    not isinstance(name, str)
+                    or not re.fullmatch(r"[A-Za-z0-9_.:/-]{1,128}", name)
+                    for name in allowed_tools
+                )
                 or len(set(allowed_tools)) != len(allowed_tools)
                 or step["tool_name"] not in allowed_tools
             ):
