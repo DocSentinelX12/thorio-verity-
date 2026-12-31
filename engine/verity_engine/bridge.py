@@ -428,6 +428,7 @@ def dispatch(request: Any) -> dict[str, Any]:
                     request["api_key"] = None
                 raise PermissionError("each live workflow run requires explicit user confirmation")
             key_holder = [request.get("api_key")]
+            mcp_session: list[StdioMCPClient | None] = [None]
             try:
                 agent_timeout = request.get("agent_timeout_seconds", 45.0)
                 workflow = validate_workflow(
@@ -448,7 +449,6 @@ def dispatch(request: Any) -> dict[str, Any]:
                 metadata["adapter_type"] = "openai-compatible-chat-workflow"
                 safe_metadata = EvidenceStore._sanitize_agent_metadata(metadata)
                 mcp_settings = workflow.get("mcp")
-                mcp_session: list[StdioMCPClient | None] = [None]
 
                 def invoke_workflow_agent(prompt: str) -> str:
                     adapter = OpenAICompatibleAdapter(
