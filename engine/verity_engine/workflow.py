@@ -188,14 +188,14 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
         if (
             not isinstance(command, list)
             or not command
-            or any(not isinstance(part, str) or not part or "\\x00" in part for part in command)
+            or any(not isinstance(part, str) or not part or "\x00" in part for part in command)
             or not os.path.isabs(command[0])
         ):
             raise ValueError("workflow.mcp.command must be an absolute executable argument list")
         env = mcp.get("env", {})
         if not isinstance(env, dict) or any(
-            not isinstance(key, str) or not key or "=" in key or "\\x00" in key
-            or not isinstance(value, str) or "\\x00" in value
+            not isinstance(key, str) or not key or "=" in key or "\x00" in key
+            or not isinstance(value, str) or "\x00" in value
             for key, value in env.items()
         ):
             raise ValueError("workflow.mcp.env must contain valid string keys and values")
