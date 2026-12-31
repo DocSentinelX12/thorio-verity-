@@ -406,10 +406,13 @@ def run_workflow(
                         tool_audit = agent_result["tool_calls"]
                         if (
                             not isinstance(tool_audit, list)
+                            or len(tool_audit) > 10
                             or any(
                                 not isinstance(item, dict)
                                 or set(item) != {"name", "status"}
                                 or not isinstance(item["name"], str)
+                                or not 1 <= len(item["name"]) <= 128
+                                or not isinstance(item["status"], str)
                                 or item["status"] not in {"completed", "failed"}
                                 for item in tool_audit
                             )
@@ -438,9 +441,24 @@ def run_workflow(
                 except Exception as exc:
                     error = True
                     tool_audit = getattr(exc, "tool_calls", None)
-                    if isinstance(tool_audit, list) and tool_audit:
-                        event["tool_calls"] = tool_audit
-                        for tool_call in tool_audit:
+                    safe_tool_audit = (
+                        tool_audit
+                        if isinstance(tool_audit, list)
+                        and len(tool_audit) <= 10
+                        and all(
+                            isinstance(item, dict)
+                            and set(item) == {"name", "status"}
+                            and isinstance(item["name"], str)
+                            and 1 <= len(item["name"]) <= 128
+                            and isinstance(item["status"], str)
+                            and item["status"] in {"completed", "failed"}
+                            for item in tool_audit
+                        )
+                        else []
+                    )
+                    if safe_tool_audit:
+                        event["tool_calls"] = safe_tool_audit
+                        for tool_call in safe_tool_audit:
                             tool_passed = (
                                 isinstance(tool_call, dict)
                                 and tool_call.get("status") == "completed"
