@@ -67,6 +67,11 @@ def main() -> int:
                 str(build_root / "spec"),
                 str(entrypoint),
             ]
+            if executable_name == "verity-browser":
+                command.extend([
+                    "--add-data",
+                    f"{ROOT / 'apps' / 'desktop' / 'ui'}{os.pathsep}apps/desktop/ui",
+                ])
             subprocess.run(command, cwd=ROOT, check=True)
             built = build_root / "dist" / f"{executable_name}{suffix}"
             if not built.is_file():
