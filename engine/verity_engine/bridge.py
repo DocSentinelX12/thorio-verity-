@@ -25,6 +25,7 @@ from .scenario_io import load_scenario
 from .tool_audit import evaluate_tool_usage_policy
 from .trace_io import load_otlp_json
 from .passport import verify_passport, write_passport
+from .workflow import run_workflow, validate_workflow
 
 _MAX_REQUEST_BYTES = 1024 * 1024
 _MAX_RESPONSE_BYTES = 5 * 1024 * 1024
@@ -53,6 +54,11 @@ _ACTION_FIELDS = {
     "evaluate_response": {
         "id", "action", "scenario", "response", "evidence_database_path",
         "agent_id", "agent_name", "agent_version", "model",
+    },
+    "run_agent_workflow": {
+        "id", "action", "workflow", "agent_id", "agent_name", "agent_version",
+        "base_url", "model", "api_key", "timeout_seconds",
+        "evidence_database_path", "user_confirmed",
     },
     "run_agent_suite": {
         "id", "action", "scenarios", "agent_id", "agent_name", "agent_version", "credential_id",
@@ -387,6 +393,66 @@ def dispatch(request: Any) -> dict[str, Any]:
                 if "api_key" in request:
                     request["api_key"] = None
                 api_key = None
+        elif action == "run_agent_workflow":
+            if request.get("user_confirmed") is not True:
+                raise PermissionError("each live workflow run requires explicit user confirmation")
+            workflow = validate_workflow(request.get("workflow"))
+            database = _existing_database(request.get("evidence_database_path"))
+            metadata = {}
+            for field, target in (
+                ("agent_id", "agent_id"),
+                ("agent_name", "name"),
+                ("agent_version", "version"),
+                ("model", "model"),
+            ):
+                value = request.get(field)
+                if not isinstance(value, str) or not value.strip() or len(value) > 256:
+                    raise ValueError(f"{field} must be non-empty plain text of at most 256 characters")
+                metadata[target] = value
+            metadata["adapter_type"] = "openai-compatible-chat-workflow"
+            safe_metadata = EvidenceStore._sanitize_agent_metadata(metadata)
+            key_holder = [request.get("api_key")]
+            mcp_settings = workflow.get("mcp")
+
+            def invoke_workflow_agent(prompt: str) -> str:
+                adapter = OpenAICompatibleAdapter(
+                    base_url=request.get("base_url"),
+                    model=request.get("model"),
+                    api_key=key_holder[0],
+                    timeout_seconds=request.get("timeout_seconds", 45.0),
+                )
+                return adapter.run(prompt)
+
+            def invoke_workflow_tool(
+                tool_name: str, arguments: dict[str, Any], allowed_tools: list[str]
+            ) -> dict[str, Any]:
+                if mcp_settings is None:
+                    raise ValueError("workflow MCP settings are missing")
+                client = StdioMCPClient(
+                    command=mcp_settings["command"],
+                    env=mcp_settings.get("env", {}),
+                    cwd=mcp_settings.get("cwd"),
+                    timeout_seconds=mcp_settings.get("timeout_seconds", 10.0),
+                )
+                return client.call_tool(
+                    tool_name,
+                    arguments,
+                    allowlisted_tools=allowed_tools,
+                    user_confirmed=True,
+                )
+
+            try:
+                result = run_workflow(
+                    workflow,
+                    agent=invoke_workflow_agent,
+                    evidence_store=EvidenceStore(database),
+                    agent_metadata=safe_metadata,
+                    tool_executor=invoke_workflow_tool if mcp_settings is not None else None,
+                )
+            finally:
+                key_holder[0] = None
+                if "api_key" in request:
+                    request["api_key"] = None
         elif action == "call_mcp_tool":
             client = StdioMCPClient(
                 command=request.get("command"),
