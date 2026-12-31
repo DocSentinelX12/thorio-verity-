@@ -348,8 +348,8 @@
       }
       const result = await engineRequest("run_agent_scenario", requestFields);
       currentDatabase = browserMode ? (currentDatabase || databasePath) : databasePath;
-      $("#agent-evidence-database").value = databasePath;
-      $("#report-database").value = databasePath;
+      $("#agent-evidence-database").value = currentDatabase;
+      $("#report-database").value = currentDatabase;
       $("#evidence-count").textContent = "Updated";
       const run = result.result;
       const checks = run.checks.map((check) => (check.passed ? "PASS" : "FAIL") + " · " + check.type + " · " + check.expected).join("\n");
@@ -421,9 +421,9 @@
       const result = await engineRequest("run_agent_suite", fields);
       currentDatabase = browserMode ? (currentDatabase || databasePath) : databasePath;
       latestSuiteSnapshot = result;
-      $("#agent-evidence-database").value = databasePath;
-      $("#report-database").value = databasePath;
-      $("#database-path").value = databasePath;
+      $("#agent-evidence-database").value = currentDatabase;
+      $("#report-database").value = currentDatabase;
+      $("#database-path").value = currentDatabase;
       const rows = result.results.map((item) =>
         (item.passed ? "PASS" : "FAIL") + " · " + item.scenario_id + " · " + item.run_id + " · " + item.record_hash
       ).join("\n");
@@ -531,9 +531,9 @@
       else fields.api_key = $("#agent-api-key").value || null;
       const result = await engineRequest("run_agent_workflow", fields);
       currentDatabase = browserMode ? (currentDatabase || databasePath) : databasePath;
-      $("#agent-evidence-database").value = databasePath;
-      $("#report-database").value = databasePath;
-      $("#database-path").value = databasePath;
+      $("#agent-evidence-database").value = currentDatabase;
+      $("#report-database").value = currentDatabase;
+      $("#database-path").value = currentDatabase;
       const run = result;
       const steps = run.steps.map((step) => {
         const details = [
