@@ -145,23 +145,23 @@ class OpenAICompatibleAdapter:
     ) -> dict[str, Any]:
         """Run a bounded OpenAI-compatible function-calling conversation.
 
-        The caller supplies only explicitly authorized tool definitions and an
-        executor that independently enforces the MCP schema and allowlist.
-        Tool arguments and outputs remain in memory and are never persisted here.
+        Only explicitly authorized tool definitions are exposed. The executor
+        independently enforces MCP schema validation and the exact allowlist.
         """
-        if self._api_key is not None and self._used:
-            raise RuntimeError("an API-key-backed adapter can execute only one conversation")
-        if not isinstance(prompt, str) or len(prompt.encode("utf-8")) > _MAX_PROMPT_BYTES:
-            raise ValueError("prompt must be text within the 256 KiB size limit")
-        if not isinstance(tools, list) or not tools or len(tools) > 100:
-            raise ValueError("tools must contain between 1 and 100 authorized definitions")
-        if not callable(tool_executor):
-            raise ValueError("tool_executor must be callable")
-        if type(max_tool_rounds) is not int or not 1 <= max_tool_rounds <= 5:
-            raise ValueError("max_tool_rounds must be from 1 to 5")
-        if type(max_tool_calls) is not int or not 1 <= max_tool_calls <= 10:
-            raise ValueError("max_tool_calls must be from 1 to 10")
         try:
+            if self._api_key is not None and self._used:
+                raise RuntimeError("an API-key-backed adapter can execute only one conversation")
+            if not isinstance(prompt, str) or len(prompt.encode("utf-8")) > _MAX_PROMPT_BYTES:
+                raise ValueError("prompt must be text within the 256 KiB size limit")
+            if not isinstance(tools, list) or not tools or len(tools) > 100:
+                raise ValueError("tools must contain between 1 and 100 authorized definitions")
+            if not callable(tool_executor):
+                raise ValueError("tool_executor must be callable")
+            if type(max_tool_rounds) is not int or not 1 <= max_tool_rounds <= 5:
+                raise ValueError("max_tool_rounds must be from 1 to 5")
+            if type(max_tool_calls) is not int or not 1 <= max_tool_calls <= 10:
+                raise ValueError("max_tool_calls must be from 1 to 10")
+
             tool_names = []
             for item in tools:
                 if not isinstance(item, dict) or set(item) != {"type", "function"}:
@@ -172,6 +172,7 @@ class OpenAICompatibleAdapter:
                 tool_names.append(function["name"])
             if len(set(tool_names)) != len(tool_names):
                 raise ValueError("tool definitions contain duplicate names")
+
             messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
             audit: list[dict[str, str]] = []
             total_calls = 0
