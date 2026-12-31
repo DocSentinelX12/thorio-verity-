@@ -126,7 +126,7 @@ def _validate_record(record: Any) -> dict[str, Any]:
                         or not isinstance(call["name"], str)
                         or not 1 <= len(call["name"]) <= 128
                         or not isinstance(call["status"], str)
-                        or call["status"] not in {"completed", "failed"}
+                        or call["status"] not in {"completed", "failed", "unknown"}
                      ):
                         raise ValueError("evidence workflow tool audit is invalid")
                     safe_calls.append({
