@@ -16,6 +16,19 @@ from verity_engine.mcp_stdio import StdioMCPClient
 
 class ProductAcceptanceTest(unittest.TestCase):
     def test_integrated_product_workflows_evidence_regression_and_report_work_together(self):
+        from verity_engine import __version__
+
+        tauri_config = json.loads(
+            Path("apps/desktop/src-tauri/tauri.conf.json").read_text(encoding="utf-8")
+        )
+        cargo_manifest = Path("apps/desktop/src-tauri/Cargo.toml").read_text(encoding="utf-8")
+        cargo_version = next(
+            line.split('"')[1]
+            for line in cargo_manifest.splitlines()
+            if line.startswith('version = "')
+        )
+        self.assertEqual(tauri_config["version"], cargo_version)
+        self.assertEqual(__version__, cargo_version)
         prompts = []
 
         class LocalFixtureAdapter:
