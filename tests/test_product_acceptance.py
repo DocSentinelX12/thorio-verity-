@@ -269,7 +269,7 @@ class ProductAcceptanceTest(unittest.TestCase):
                         "id": "lookup",
                         "type": "mcp_tool",
                         "tool_name": "lookup_refund",
-                        "arguments": {"refund_id": "synthetic-123"},
+                        "arguments": {"refund_id": "{{initial}}"},
                         "allowed_tools": ["lookup_refund"],
                         "checks": [{"type": "contains", "value": "synthetic refund record"}],
                         "next": "audit",
@@ -373,6 +373,10 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertEqual(
                 [call["tool_name"] for call in workflow_tool_calls],
                 ["lookup_refund", "audit_refund"],
+            )
+            self.assertEqual(
+                workflow_tool_calls[0]["arguments"]["refund_id"],
+                "Refund approved.",
             )
             self.assertTrue(all(call["user_confirmed"] for call in workflow_tool_calls))
             self.assertEqual(len(workflow_sessions), 1)
