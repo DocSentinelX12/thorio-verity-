@@ -476,6 +476,172 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertNotIn("recovery-secret", json.dumps(recovery_record))
             self.assertTrue(EvidenceStore(database).verify_chain()["valid"])
 
+            # The OpenAI-compatible adapter must complete a real tool-call
+            # conversation by feeding the authorized tool result back to the model.
+            from verity_engine.openai_compatible import OpenAICompatibleAdapter
+
+            tool_request_message = {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{
+                    "id": "call-1",
+                    "type": "function",
+                    "function": {
+                        "name": "read_status",
+                        "arguments": "{\\"query\\":\\"account state\\"}",
+                    },
+                }],
+            }
+            final_tool_message = {
+                "role": "assistant",
+                "content": "The account is active.",
+            }
+            adapter = OpenAICompatibleAdapter(
+                base_url="https://provider.example/v1",
+                model="fixture-model",
+            )
+            conversation_requests = []
+            def fake_chat_message(messages, tools):
+                conversation_requests.append((messages, tools))
+                return (
+                    tool_request_message
+                    if len(conversation_requests) == 1
+                    else final_tool_message
+                )
+            executed_tool_calls = []
+            with patch.object(
+                OpenAICompatibleAdapter,
+                "_request_chat_message",
+                side_effect=fake_chat_message,
+            ):
+                tool_conversation = adapter.run_with_tools(
+                    "Check the account.",
+                    [{
+                        "type": "function",
+                        "function": {
+                            "name": "read_status",
+                            "description": "Read account status.",
+                            "parameters": {
+                                "type": "object",
+                                "required": ["query"],
+                                "properties": {"query": {"type": "string"}},
+                            },
+                        },
+                    }],
+                    lambda name, arguments: (
+                        executed_tool_calls.append((name, arguments))
+                        or {"status": "active"}
+                    ),
+                )
+            self.assertEqual(tool_conversation["text"], "The account is active.")
+            self.assertEqual(
+                executed_tool_calls,
+                [("read_status", {"query": "account state"})],
+            )
+            self.assertEqual(
+                conversation_requests[1][0][-1],
+                {
+                    "role": "tool",
+                    "tool_call_id": "call-1",
+                    "content": "{\\"status\\":\\"active\\"}",
+                },
+            )
+            self.assertEqual(
+                tool_conversation["tool_calls"],
+                [{"name": "read_status", "status": "completed"}],
+            )
+
+            # A model-enabled agent step shares the workflow MCP session and
+            # stores only tool names/statuses, never raw arguments or results.
+            model_tool_workflow = {
+                "id": "model-selected-tool-workflow",
+                "steps": [
+                    {
+                        "id": "agent",
+                        "type": "agent",
+                        "input": "Check the account status.",
+                        "tools": ["read_status"],
+                        "checks": [{"type": "contains", "value": "active"}],
+                        "next": "finish",
+                    },
+                    {"id": "finish", "type": "end"},
+                ],
+                "mcp": {"command": [sys.executable], "env": {}},
+            }
+            class ModelToolFixtureAdapter:
+                def __init__(self, **kwargs):
+                    pass
+                def run_with_tools(self, prompt, tools, tool_executor):
+                    self.tools = tools
+                    result = tool_executor("read_status", {"query": "account state"})
+                    self.result = result
+                    return {
+                        "text": "The account is active.",
+                        "tool_calls": [{"name": "read_status", "status": "completed"}],
+                    }
+            class ModelToolFixtureMCPClient:
+                def __init__(self, **kwargs):
+                    self.closed = False
+                def open_session(self):
+                    return self
+                def openai_tool_definitions(self, allowed_tools):
+                    self.allowed_tools = allowed_tools
+                    return [{
+                        "type": "function",
+                        "function": {
+                            "name": "read_status",
+                            "description": "Read account status.",
+                            "parameters": {"type": "object"},
+                        },
+                    }]
+                def call_tool_in_session(
+                    self, name, arguments, *, allowlisted_tools, user_confirmed
+                ):
+                    self.call = (name, arguments, allowlisted_tools, user_confirmed)
+                    return {"is_error": False, "content": [{"type": "text", "text": "active"}]}
+                def close(self):
+                    self.closed = True
+            model_tool_request = {
+                "id": "model-tool-workflow",
+                "action": "run_agent_workflow",
+                "workflow": model_tool_workflow,
+                "agent_id": "acceptance-agent",
+                "agent_name": "Acceptance Agent",
+                "agent_version": "2.2.0",
+                "base_url": "https://provider.example/v1",
+                "model": "fixture-model",
+                "api_key": "model-tool-secret",
+                "evidence_database_path": str(database),
+                "user_confirmed": True,
+            }
+            model_tool_sessions = []
+            def model_tool_client_factory(**kwargs):
+                client = ModelToolFixtureMCPClient(**kwargs)
+                model_tool_sessions.append(client)
+                return client
+            with patch(
+                "verity_engine.bridge.OpenAICompatibleAdapter",
+                ModelToolFixtureAdapter,
+            ), patch(
+                "verity_engine.bridge.StdioMCPClient",
+                model_tool_client_factory,
+            ):
+                model_tool_response = dispatch(model_tool_request)
+            self.assertTrue(model_tool_response["ok"], model_tool_response)
+            self.assertEqual(
+                model_tool_response["result"]["steps"][0]["tool_calls"],
+                [{"name": "read_status", "status": "completed"}],
+            )
+            self.assertTrue(model_tool_sessions[0].closed)
+            self.assertIsNone(model_tool_request["api_key"])
+            model_tool_record = next(
+                record for record in EvidenceStore(database).list_runs()
+                if record["scenario_id"] == "model-selected-tool-workflow"
+            )
+            self.assertTrue(model_tool_record["passed"])
+            self.assertNotIn("account state", json.dumps(model_tool_record))
+            self.assertNotIn("model-tool-secret", json.dumps(model_tool_record))
+
             # Exercise the real MCP stdio session: two authorized calls must
             # reuse one child process and close it when the session ends.
             mcp_launch_marker = root / "mcp-session-launches.txt"
