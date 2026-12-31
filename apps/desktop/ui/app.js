@@ -507,6 +507,7 @@
     const addButton = $("#workflow-add-agent-tool");
     if (!stepSelect || !toolSelect || !addButton) return;
     const previousStep = stepSelect.value;
+    const previousTool = toolSelect.value;
     stepSelect.replaceChildren(new Option("Select an agent step", ""));
     try {
       const workflow = parseJson($("#workflow-json").value, "Workflow");
@@ -525,6 +526,9 @@
       ""
     ));
     discoveredMcpTools.forEach((tool) => toolSelect.add(new Option(tool.name, tool.name)));
+    if ([...toolSelect.options].some((option) => option.value === previousTool)) {
+      toolSelect.value = previousTool;
+    }
     addButton.disabled = !stepSelect.value || !toolSelect.value;
   }
 
