@@ -62,6 +62,8 @@ jobs:
     name: Prepare permanent GitHub release
     runs-on: ubuntu-24.04
     steps:
+      - name: Check out repository for GitHub CLI release commands
+        uses: actions/checkout@v4
       - name: Validate release tag and create draft release
         env:
           GH_TOKEN: ${{ github.token }}
