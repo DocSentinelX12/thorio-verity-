@@ -506,7 +506,7 @@
       });
       showResult($("#evidence-result"),
         "Evidence database backup created:\n" + result.backup_path +
-        "\n\nThe original database was not changed. Keep the backup in a separate safe location.",
+        "\n\nThe original database was not changed. Keep the backup in a separate safe location. To use it later, Browse to the backup file and choose Load evidence.",
         "success"
       );
     } catch (error) {
