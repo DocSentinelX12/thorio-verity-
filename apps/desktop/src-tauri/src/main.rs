@@ -52,6 +52,14 @@ fn start_browser_service(
         .spawn()
         .map_err(|_| "The local browser service could not be started.".to_string())?;
     *child_slot = Some(child);
+
+    #[cfg(target_os = "windows")]
+    let _ = Command::new("cmd").args(["/C", "start", "", BROWSER_URL]).spawn();
+    #[cfg(target_os = "macos")]
+    let _ = Command::new("open").arg(BROWSER_URL).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = Command::new("xdg-open").arg(BROWSER_URL).spawn();
+
     Ok(BROWSER_URL.to_string())
 }
 
