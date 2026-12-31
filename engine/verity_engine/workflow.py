@@ -236,7 +236,7 @@ def validate_workflow(
             if step.get("tools"):
                 own_runtime = (
                     own_runtime * 6
-                    + 15 * (mcp.get("timeout_seconds", 10.0) if isinstance(mcp, dict) else 10.0)
+                    + 16 * (mcp.get("timeout_seconds", 10.0) if isinstance(mcp, dict) else 10.0)
                 )
             targets = [step["next"]] + ([step["on_error"]] if step.get("on_error") else [])
         elif kind == "mcp_tool":
