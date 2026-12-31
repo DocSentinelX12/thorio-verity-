@@ -4,8 +4,8 @@
 
 The first desktop shell is Tauri 2.13.1 with a static local frontend and a
 Python engine packaged as a platform-specific PyInstaller executable. It
-contains overview, scenario validation, MCP discovery and one-call tool
-authorization, evidence history, and offline report screens.
+contains the dashboard, Scenario Lab, customer MCP Connections, integrated
+workflow editor, evidence history, and offline report screens.
 
 The frontend communicates with the Rust host through allowlisted IPC commands
 for local engine requests and native file dialogs. Rust starts one fixed engine
@@ -16,15 +16,35 @@ executable path or shell command. The optional
 `THORIO_VERITY_ENGINE` override is for developer builds only and must be set
 outside the application by the developer.
 
-## Current limitations
+## Current implementation and limitations
 
-- The scenario UI can send one prompt to a customer-controlled
-  OpenAI-compatible chat-completion endpoint and compare the text response
-  against deterministic checks. It does not yet run multi-turn conversations,
-  orchestrate agent tool cycles, or inspect all internal agent actions.
-- MCP tools can be called one at a time only after explicit confirmation and
-  input-schema validation. This is direct tool testing, not an AI-agent
-  conversation or a complete end-to-end agent test.
+- Scenario Lab remains a deterministic one-prompt/one-response test path.
+  It compares the returned text with explicit checks.
+- The current main branch also includes an integrated bounded workflow
+  editor and execution engine. Workflows connect agent steps, conditional
+  branches, output passing, explicit MCP steps, and recovery paths. Agent
+  steps can use OpenAI-compatible function calling to request only the MCP
+  tools explicitly allowlisted for that step. The model receives tool results
+  and can continue the same conversation. Explicit MCP steps and
+  model-selected calls share one persistent stdio session.
+- Each tool-enabled agent step is limited to five model tool rounds and ten
+  total tool calls. Tool calls are sequential, schema-validated, explicitly
+  allowlisted, and never automatically retried. A failed or timed-out action
+  can have changed a real external system; inspect its state before retrying.
+- The workflow engine records one sanitized evidence timeline for the run.
+  Reports and Evidence Passports include workflow steps, branch decisions,
+  and tool names/outcomes, but never raw tool arguments or returned data.
+  Evidence hashes detect modification; they are not digital signatures or
+  independent proof of authorship.
+- Model-selected tool calling is limited to OpenAI-compatible chat-completion
+  endpoints that implement the standard function-calling format. It does not
+  inspect hidden internal agent actions or provide universal integrations for
+  every agent framework.
+- The standalone Connections screen still supports one explicitly confirmed
+  MCP tool call for direct testing. Workflow execution is the connected
+  multi-step path.
+- The new workflow path on main has not yet passed the consolidated
+  acceptance gate and is not included in the published v0.1.0 installers.
 - Each agent scenario run requires a selected local evidence database and
   records sanitized outcomes. Raw prompt and response text are not stored. The
   evidence record includes the adapter type, model, and optional user-reported
@@ -36,13 +56,14 @@ outside the application by the developer.
   be opened later through Browse and Load evidence to use it as the active
   evidence database.
 - The sidecar resource must be built separately for each target OS.
-- GitHub Actions run [#31](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52951398152)
+- The published v0.1.0 release was built by GitHub Actions run [#31](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52951398152)
   completed successfully on December 31, 2026. All seven jobs passed:
   the consolidated product acceptance gate, Windows x64 packaging and
   install/launch/uninstall smoke check, Apple Silicon macOS packaging and
   install/launch smoke check, Intel macOS packaging and install/launch smoke
   check, Linux x64 DEB packaging and install/launch/uninstall smoke check,
-  release preparation, and final release publishing. The permanent
+  release preparation, and final release publishing. This run verified the
+  v0.1.0 source, not the newer workflow changes now on main. The permanent
   [v0.1.0 customer release](https://github.com/DocSentinelX12/thorio-verity-/releases/tag/v0.1.0)
   is published with the platform installers. Actions artifacts are not the
   customer download channel.
@@ -54,8 +75,11 @@ outside the application by the developer.
   installer does not bundle a separate runtime. Linux saved credentials
   require an available Secret Service implementation.
 
-These limitations are explicit. The repository is not yet a commercial
-release.
+The repository remains under development and is not yet a complete
+commercial release. The desktop-package workflow now defaults to validation
+and installer smoke checks without publishing a release. Permanent release
+publishing is a separate explicit input and uses a new version tag, defaulting
+to v0.2.0. No Actions artifact is used as a customer download.
 
 ## Native file selection and local workspaces
 
@@ -87,8 +111,12 @@ evidence metadata.
 - Remote provider usage may incur charges. The user must supply and authorize
   the endpoint and any credentials.
 
-This is a single prompt/response test adapter. It is not yet a complete
-multi-turn agent runtime or a certification of the endpoint's internal tools.
+This adapter supports both the single prompt/response Scenario Lab
+path and a bounded multi-turn function-calling path used by the workflow
+engine. The latter is limited to explicitly authorized, locally discovered
+MCP tools and compatible provider endpoints. It is not a universal runtime
+for arbitrary agent frameworks or a certification of the endpoint's internal
+tools.
 
 ## OS-native credential vault
 
