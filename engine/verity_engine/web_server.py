@@ -46,6 +46,10 @@ _DATABASE_ACTIONS = {
     "backup_evidence_store",
     "export_passport",
     "export_report",
+    "evaluate_response",
+    "run_agent_scenario",
+    "run_agent_suite",
+    "run_agent_workflow",
 }
 
 
@@ -103,17 +107,23 @@ def _browser_request(
     download_name = payload.pop("browser_download_name", None)
     action = payload.get("action")
 
-    if payload.get("database_path") == "browser-default":
-        payload["database_path"] = str(default_database_path)
+    for database_field in ("database_path", "evidence_database_path"):
+        if payload.get(database_field) == "browser-default":
+            payload[database_field] = str(default_database_path)
 
     if upload is not None:
         filename, content = _decode_upload(upload)
         suffix = Path(filename).suffix.lower()
         if suffix not in {".json", ".sqlite", ".sqlite3", ".db"}:
             raise ValueError("Choose a JSON or SQLite file supported by this action.")
-        if action in _DATABASE_ACTIONS and "database_path" not in payload:
+        database_field = (
+            "database_path" if "database_path" in payload
+            else "evidence_database_path" if "evidence_database_path" in payload
+            else None
+        )
+        if action in _DATABASE_ACTIONS and database_field is None:
             raise ValueError("The evidence database upload is not attached to a database action.")
-        if "database_path" in payload and payload["database_path"] == "browser-upload":
+        if database_field is not None and payload[database_field] == "browser-upload":
             imports = data_directory / "imports"
             imports.mkdir(parents=True, exist_ok=True)
             digest = hashlib.sha256(content).hexdigest()
@@ -133,7 +143,7 @@ def _browser_request(
                 except sqlite3.Error as exc:
                     database_path.unlink(missing_ok=True)
                     raise ValueError("The selected file is not a readable SQLite database.") from exc
-            payload["database_path"] = str(database_path)
+            payload[database_field] = str(database_path)
         else:
             uploaded_path = work_directory / f"upload{suffix}"
             uploaded_path.write_bytes(content)
@@ -258,8 +268,10 @@ def create_handler(
                         request, work_directory, data_directory, database_path
                     )
                     response = dispatch(prepared)
-                    if response.get("ok") and isinstance(prepared.get("database_path"), str):
-                        response["browser_database_path"] = prepared["database_path"]
+                    if response.get("ok"):
+                        selected_database = prepared.get("database_path") or prepared.get("evidence_database_path")
+                        if isinstance(selected_database, str):
+                            response["browser_database_path"] = selected_database
                     if response.get("ok") and prepared.get("action") == "health":
                         response["result"]["database_path"] = str(
                             database_path
