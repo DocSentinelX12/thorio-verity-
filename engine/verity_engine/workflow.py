@@ -403,12 +403,22 @@ def run_workflow(
                                 not isinstance(item, dict)
                                 or set(item) != {"name", "status"}
                                 or not isinstance(item["name"], str)
-                                or item["status"] != "completed"
+                                or item["status"] not in {"completed", "failed"}
                                 for item in tool_audit
                             )
                         ):
                             raise ValueError("agent adapter returned an invalid tool audit")
                         event["tool_calls"] = tool_audit
+                        for tool_call in tool_audit:
+                            tool_passed = tool_call["status"] == "completed"
+                            evidence_checks.append({
+                                "index": len(evidence_checks),
+                                "type": "workflow_tool",
+                                "expected": f"{tool_call['name']} completed",
+                                "passed": tool_passed,
+                            })
+                            if not tool_passed:
+                                passed = False
                     else:
                         response = agent_result
                     if not isinstance(response, str):
