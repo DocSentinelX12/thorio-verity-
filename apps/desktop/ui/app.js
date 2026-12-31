@@ -299,7 +299,7 @@
         agent_version:$("#agent-version").value.trim() || null,
         model:$("#agent-model").value.trim() || null
       });
-      currentDatabase = databasePath;
+      currentDatabase = browserMode ? (currentDatabase || databasePath) : databasePath;
       const run = result.result;
       const checks = run.checks.map((check) => (check.passed ? "PASS" : "FAIL") + " · " + check.type + " · " + check.expected).join("\n");
       showResult($("#captured-response-result"),
@@ -347,7 +347,7 @@
         requestFields.api_key = $("#agent-api-key").value || null;
       }
       const result = await engineRequest("run_agent_scenario", requestFields);
-      currentDatabase = databasePath;
+      currentDatabase = browserMode ? (currentDatabase || databasePath) : databasePath;
       $("#agent-evidence-database").value = databasePath;
       $("#report-database").value = databasePath;
       $("#evidence-count").textContent = "Updated";
@@ -419,7 +419,7 @@
       if (useSavedCredential) fields.credential_id = $("#agent-credential-id").value.trim();
       else fields.api_key = $("#agent-api-key").value || null;
       const result = await engineRequest("run_agent_suite", fields);
-      currentDatabase = databasePath;
+      currentDatabase = browserMode ? (currentDatabase || databasePath) : databasePath;
       latestSuiteSnapshot = result;
       $("#agent-evidence-database").value = databasePath;
       $("#report-database").value = databasePath;
@@ -530,7 +530,7 @@
       if (useSavedCredential) fields.credential_id = $("#agent-credential-id").value.trim();
       else fields.api_key = $("#agent-api-key").value || null;
       const result = await engineRequest("run_agent_workflow", fields);
-      currentDatabase = databasePath;
+      currentDatabase = browserMode ? (currentDatabase || databasePath) : databasePath;
       $("#agent-evidence-database").value = databasePath;
       $("#report-database").value = databasePath;
       $("#database-path").value = databasePath;
@@ -936,10 +936,10 @@
     if (!path) return;
     try {
       const result = await engineRequest("list_evidence", {database_path:path,limit:1000});
-      currentDatabase = path;
-      $("#database-path").value = path;
-      $("#report-database").value = path;
-      $("#agent-evidence-database").value = path;
+      currentDatabase = browserMode ? (currentDatabase || path) : path;
+      $("#database-path").value = currentDatabase;
+      $("#report-database").value = currentDatabase;
+      $("#agent-evidence-database").value = currentDatabase;
       $("#evidence-count").textContent = String(result.records.length);
       renderEvidence(result.records);
     } catch (_) {
