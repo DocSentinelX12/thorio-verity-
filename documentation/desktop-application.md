@@ -10,9 +10,9 @@ authorization, evidence history, and offline report screens.
 The frontend communicates with the Rust host through allowlisted IPC commands
 for local engine requests and native file dialogs. Rust starts one fixed engine
 executable for each engine request, sends one bounded JSON-lines request,
-closes stdin, reads a bounded response, enforces a per-action process limit with a short shutdown grace period,
-and exits. The
-frontend cannot supply an executable path or shell command. The optional
+closes stdin, reads a bounded response, enforces a per-action process limit
+with a short shutdown grace period, and exits. The frontend cannot supply an
+executable path or shell command. The optional
 `THORIO_VERITY_ENGINE` override is for developer builds only and must be set
 outside the application by the developer.
 
@@ -26,24 +26,26 @@ outside the application by the developer.
   input-schema validation. This is direct tool testing, not an AI-agent
   conversation or a complete end-to-end agent test.
 - Each agent scenario run requires a selected local evidence database and
-  records sanitized outcomes. Raw prompt and response text are not stored. The evidence record includes the
-adapter type, model, and optional user-reported agent name/version labels.
+  records sanitized outcomes. Raw prompt and response text are not stored. The
+  evidence record includes the adapter type, model, and optional user-reported
+  agent name/version labels.
 - Native file pickers are implemented for scenarios, databases, executables,
   and report destinations.
 - The sidecar resource must be built separately for each target OS.
-- The latest successful packaging run generated Windows x64 MSI and NSIS
-  installers, macOS Apple Silicon app and DMG packages, and Linux x64 DEB,
-  RPM, and AppImage packages. The package archives were inspected and contain
-  the expected application and engine files.
-- The workflow now also includes a native Intel macOS build and automated
-  install/launch/uninstall smoke checks for Windows, both Mac architectures, and Linux.
-  Those new checks have not run yet and must pass before installation can be
-  described as verified.
-- The Windows installer configuration now bundles the WebView2 offline
-  installer so a missing runtime does not force customers to download it during
-  setup. This adds roughly 127 MB to the Windows installer. The next native
-  smoke run must verify the installer still succeeds. Linux Secret Service
-  availability remains a prerequisite for saved credentials.
+- GitHub Actions run [#26](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52925224396)
+  completed successfully on December 31, 2026. All five jobs passed:
+  the consolidated product acceptance gate, Windows x64 packaging and
+  install/launch/uninstall smoke check, Apple Silicon macOS packaging and
+  install/launch smoke check, Intel macOS packaging and install/launch smoke
+  check, and Linux x64 DEB packaging and install/launch/uninstall smoke check.
+  All four platform artifact uploads succeeded.
+- The workflow's successful checks ran on GitHub-hosted machines. They do not
+  replace installation and first-use verification on independent customer
+  devices. The installers are unsigned and may display operating-system
+  publisher or security warnings.
+- Windows relies on the supported operating-system WebView2 Runtime; the
+  installer does not bundle a separate runtime. Linux saved credentials
+  require an available Secret Service implementation.
 
 These limitations are explicit. The repository is not yet a commercial
 release.
