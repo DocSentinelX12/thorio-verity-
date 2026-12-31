@@ -13,7 +13,7 @@ from datetime import date
 from typing import Any
 
 from .mcp_schema import validate_tool_arguments
-from .policy import evaluate_tool_allowlist
+from .policy import evaluate_tool_allowlist, validate_tool_name
 
 MCP_PROTOCOL_VERSION = "2026-07-28"
 CLIENT_NAME = "Thorio Verity"
@@ -158,7 +158,6 @@ def parse_discover_response(
     }
 
 
-_TOOL_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_.:/-]{1,128}$")
 _MAX_TOOLS = 100
 _MAX_TOOL_SCHEMA_BYTES = 128 * 1024
 _MAX_TOOL_DESCRIPTION_LENGTH = 4000
@@ -224,8 +223,10 @@ def parse_list_tools_response(
             raise ValueError(f"MCP tool definition {index} must be an object")
         name = tool.get("name")
         schema = tool.get("inputSchema")
-        if not isinstance(name, str) or not _TOOL_NAME_PATTERN.fullmatch(name):
-            raise ValueError(f"MCP tool definition {index} has an invalid name")
+        try:
+            validate_tool_name(name)
+        except ValueError as exc:
+            raise ValueError(f"MCP tool definition {index} has an invalid name") from exc
         if name in seen_names:
             raise ValueError("MCP tools/list contains duplicate tool names")
         seen_names.add(name)
