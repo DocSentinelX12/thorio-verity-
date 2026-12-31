@@ -64,7 +64,7 @@ jobs:
     name: Build desktop package on ${{ matrix.os }}
     needs: acceptance
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
