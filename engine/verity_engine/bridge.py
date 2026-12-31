@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any, BinaryIO
 
+from . import __version__
 from .evidence_store import EvidenceStore
 from .agent_profiles import AgentProfile, compare_agent_versions
 from .suite import run_agent_suite
@@ -29,7 +30,7 @@ from .workflow import run_workflow, validate_workflow
 
 _MAX_REQUEST_BYTES = 1024 * 1024
 _MAX_RESPONSE_BYTES = 5 * 1024 * 1024
-_ENGINE_VERSION = "0.1.0"
+_ENGINE_VERSION = __version__
 
 _ACTION_FIELDS = {
     "health": {"id", "action"},
