@@ -303,8 +303,9 @@ def serve(*, host: str = "127.0.0.1", port: int = 8765, data_directory: Path | N
     if not 1 <= port <= 65535:
         raise ValueError("port must be between 1 and 65535")
 
-    root = Path(__file__).resolve().parents[2]
-    ui_directory = root / "apps" / "desktop" / "ui"
+    import sys
+    bundle_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+    ui_directory = bundle_root / "apps" / "desktop" / "ui"
     if not (ui_directory / "index.html").is_file():
         raise FileNotFoundError("The shared Thorio Verity browser interface was not found.")
     storage = (data_directory or default_data_directory()).expanduser().resolve()
