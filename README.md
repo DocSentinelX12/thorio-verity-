@@ -52,6 +52,12 @@ GitHub Actions run [#27](https://github.com/DocSentinelX12/thorio-verity-/action
 
 The first permanent customer release, [Thorio Verity v0.1.0](https://github.com/DocSentinelX12/thorio-verity-/releases/tag/v0.1.0), is published with Windows, macOS Intel, macOS Apple Silicon, and Linux installers. Release run [#31](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52951398152) passed the consolidated acceptance gate and all four platform build/install/launch smoke checks. Installers remain unsigned and may display operating-system security warnings. Automated CI checks do not replace independent installation tests on customer devices. See [desktop application status](documentation/desktop-application.md).
 
+## Connected workflow engine development
+
+The current main branch now contains an integrated workflow editor and local execution path. Workflows can run multiple one-shot agent requests, evaluate explicit assertions, branch on observed output, pass earlier results into later prompts, and execute allowlisted MCP tool steps through the existing Connections integration. Workflow files can be imported and exported, and each execution appends one combined sanitized record to the existing evidence database for use by the existing history, Evidence Passport, and report screens.
+
+This implementation is under development and has not yet passed the consolidated acceptance gate. It is not included in the published v0.1.0 installers. The current adapter limits, including one-shot agent requests and one MCP server process per tool call, are documented in [workflow engine](documentation/workflow-engine.md).
+
 ## MCP integration progress
 
 The repository includes a local MCP stdio client for modern protocol
@@ -85,4 +91,4 @@ The local SQLite evidence history stores sanitized test outcomes, supports retri
 
 The deterministic runner supports `equals`, `contains`, `not_contains`, `starts_with`, and `ends_with` checks. It validates complete scenarios before adapter invocation and can import portable UTF-8 JSON scenario files (maximum 1 MiB) without third-party packages. Run the repository's development test suite with `make test` (Python 3.10+; standard library core). The desktop acceptance gate is `tests/test_product_acceptance.py`. A successful CI run is evidence of the tested build, not a declaration of production readiness.
 
-See [product requirements](documentation/product-requirements.md), [architecture decisions](documentation/architecture.md), [hosting and cost boundary](documentation/hosting-and-cost-boundary.md), [scenario format](documentation/scenario-format.md), [evidence reports](documentation/evidence-reports.md), [security scenario starters](documentation/security-scenario-starters.md), [trace import](documentation/trace-import.md), [desktop bridge contract](documentation/desktop-bridge.md), [agent adapter limits](documentation/agent-adapters.md), and [local credential vault](documentation/credential-vault.md).
+See [connected workflow engine](documentation/workflow-engine.md), [product requirements](documentation/product-requirements.md), [architecture decisions](documentation/architecture.md), [hosting and cost boundary](documentation/hosting-and-cost-boundary.md), [scenario format](documentation/scenario-format.md), [evidence reports](documentation/evidence-reports.md), [security scenario starters](documentation/security-scenario-starters.md), [trace import](documentation/trace-import.md), [desktop bridge contract](documentation/desktop-bridge.md), [agent adapter limits](documentation/agent-adapters.md), and [local credential vault](documentation/credential-vault.md).
