@@ -34,6 +34,10 @@ def validate_workflow(
     steps = workflow.get("steps")
     if not isinstance(workflow_id, str) or not workflow_id.strip() or len(workflow_id) > 128:
         raise ValueError("workflow.id must be bounded non-empty text")
+    try:
+        workflow_id.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError("workflow.id contains invalid Unicode") from exc
     if not isinstance(steps, list) or not 1 <= len(steps) <= 50:
         raise ValueError("workflow.steps must contain between 1 and 50 steps")
 
@@ -258,6 +262,10 @@ def _validate_check(check: Any, step_id: str) -> None:
         or len(check["value"]) > 4096
     ):
         raise ValueError(f"step {step_id} has an unsupported or oversized check")
+    try:
+        check["value"].encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError(f"step {step_id} check contains invalid Unicode") from exc
 
 
 def _check_response(response: str, check: dict[str, str]) -> bool:
