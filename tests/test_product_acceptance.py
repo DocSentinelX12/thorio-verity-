@@ -401,6 +401,46 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertNotIn("Refund approved.", json.dumps(workflow_records))
             self.assertNotIn("Final review confirmed.", json.dumps(workflow_records))
             self.assertNotIn("workflow-secret", json.dumps(workflow_records))
+            self.assertEqual(
+                workflow_record["result"]["workflow_steps"][2]["tool_calls"],
+                [{"name": "lookup_refund", "status": "completed"}],
+            )
+            self.assertTrue(
+                workflow_record["result"]["workflow_steps"][1]["condition_passed"]
+            )
+            explicit_workflow_report_path = root / "refund-workflow-report.html"
+            explicit_workflow_report = dispatch({
+                "id": "refund-workflow-report",
+                "action": "export_report",
+                "database_path": str(database),
+                "output_path": str(explicit_workflow_report_path),
+                "brand_name": "Acceptance Agency",
+                "thorio_attribution": True,
+            })
+            self.assertTrue(explicit_workflow_report["ok"], explicit_workflow_report)
+            explicit_report_html = explicit_workflow_report_path.read_text(encoding="utf-8")
+            self.assertIn("Tool lookup_refund", explicit_report_html)
+            self.assertIn("condition matched", explicit_report_html)
+            self.assertNotIn("Refund approved.", explicit_report_html)
+            explicit_workflow_passport_path = root / "refund-workflow-passport.json"
+            explicit_workflow_passport_result = dispatch({
+                "id": "refund-workflow-passport",
+                "action": "export_passport",
+                "database_path": str(database),
+                "run_id": workflow_record["run_id"],
+                "output_path": str(explicit_workflow_passport_path),
+            })
+            self.assertTrue(explicit_workflow_passport_result["ok"], explicit_workflow_passport_result)
+            explicit_workflow_passport = json.loads(
+                explicit_workflow_passport_path.read_text(encoding="utf-8")
+            )
+            explicit_result = explicit_workflow_passport["record"]["result"]
+            self.assertEqual(
+                explicit_result["workflow_steps"][2]["tool_calls"],
+                [{"name": "lookup_refund", "status": "completed"}],
+            )
+            self.assertTrue(explicit_result["workflow_steps"][1]["condition_passed"])
+            self.assertTrue(verify_passport(explicit_workflow_passport)["valid"])
 
             workflow_path = root / "refund-workflow.json"
             workflow_export = dispatch({
