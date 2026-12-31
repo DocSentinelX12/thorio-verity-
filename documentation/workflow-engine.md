@@ -70,7 +70,7 @@ After discovering an MCP server in the desktop Connections screen, an agent step
 }
 ```
 
-The desktop adds the currently discovered customer MCP launch configuration when the workflow is run. The model can request only `read_status` in this step. The local engine validates the requested arguments against the discovered schema, executes the tool in the shared MCP session, sends the result back to the same model conversation, and records the tool name and outcome. Tool-enabled agent steps cannot use automatic step retries.
+The desktop adds the currently discovered customer MCP launch configuration when the workflow is run. The model can request only `read_status` in this step. The local engine exposes only schemas whose constraints it can fully enforce, validates each requested argument object against the discovered schema, executes the tool in the shared MCP session, sends the result back to the same model conversation, and records the tool name and outcome. Tool-enabled agent steps cannot use automatic step retries.
 
 ## Validation and execution boundaries
 
