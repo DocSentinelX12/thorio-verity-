@@ -404,7 +404,7 @@ fn main() {
                         let _ = child.kill();
                         let _ = child.wait();
                     }
-                }
+                };
             }
         })
         .invoke_handler(tauri::generate_handler![
