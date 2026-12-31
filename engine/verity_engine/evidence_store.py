@@ -149,6 +149,55 @@ class EvidenceStore:
         }
         if "agent" in result:
             safe_result["agent"] = EvidenceStore._sanitize_agent_metadata(result["agent"])
+        if "workflow_steps" in result:
+            workflow_steps = result["workflow_steps"]
+            if not isinstance(workflow_steps, list) or len(workflow_steps) > 50:
+                raise ValueError("workflow_steps must be a list of at most 50 entries")
+            safe_steps = []
+            for index, step in enumerate(workflow_steps):
+                if not isinstance(step, dict):
+                    raise ValueError(f"workflow_steps[{index}] must be an object")
+                if set(step) - {"step_id", "type", "status", "attempts", "selected_path", "condition_passed", "tool_calls"}:
+                    raise ValueError(f"workflow_steps[{index}] contains unsupported evidence fields")
+                step_id, step_type, status = step.get("step_id"), step.get("type"), step.get("status")
+                if (
+                    not isinstance(step_id, str) or not step_id or len(step_id) > 80
+                    or step_type not in {"agent", "mcp_tool", "branch", "end"}
+                    or status not in {"passed", "failed"}
+                ):
+                    raise ValueError(f"workflow_steps[{index}] has invalid identity or status")
+                safe_step = {"step_id": step_id, "type": step_type, "status": status}
+                if "attempts" in step:
+                    if type(step["attempts"]) is not int or not 1 <= step["attempts"] <= 3:
+                        raise ValueError(f"workflow_steps[{index}].attempts is invalid")
+                    safe_step["attempts"] = step["attempts"]
+                if "selected_path" in step:
+                    if not isinstance(step["selected_path"], str) or len(step["selected_path"]) > 80:
+                        raise ValueError(f"workflow_steps[{index}].selected_path is invalid")
+                    safe_step["selected_path"] = step["selected_path"]
+                if "condition_passed" in step:
+                    if type(step["condition_passed"]) is not bool:
+                        raise ValueError(f"workflow_steps[{index}].condition_passed is invalid")
+                    safe_step["condition_passed"] = step["condition_passed"]
+                if "tool_calls" in step:
+                    calls = step["tool_calls"]
+                    if not isinstance(calls, list) or len(calls) > 10:
+                        raise ValueError(f"workflow_steps[{index}].tool_calls is invalid")
+                    safe_calls = []
+                    for call in calls:
+                        if (
+                            not isinstance(call, dict)
+                            or set(call) != {"name", "status"}
+                            or not isinstance(call["name"], str)
+                            or not call["name"]
+                            or len(call["name"]) > 128
+                            or call["status"] != "completed"
+                        ):
+                            raise ValueError(f"workflow_steps[{index}] contains an invalid tool audit entry")
+                        safe_calls.append({"name": call["name"], "status": "completed"})
+                    safe_step["tool_calls"] = safe_calls
+                safe_steps.append(safe_step)
+            safe_result["workflow_steps"] = safe_steps
         return safe_result
 
     def append_run(self, result: dict[str, Any]) -> dict[str, Any]:
