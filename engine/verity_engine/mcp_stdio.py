@@ -317,7 +317,7 @@ class StdioMCPClient:
                     if "tools" not in initialization["capabilities"]:
                         raise ValueError("legacy MCP server does not advertise tools")
                     legacy._send_notification(build_legacy_initialized_notification())
-                    legacy._session_tools = legacy._list_tools_for_call(legacy=True)
+                    legacy._session_tools = legacy._list_tools_for_call(legacy=True, max_pages=5)
                     legacy._session_legacy = True
                     legacy._session_ready = True
                     return legacy
@@ -332,7 +332,7 @@ class StdioMCPClient:
                 raise ValueError("MCP server does not advertise the protocol version supported by this client")
             if "tools" not in discovery["capabilities"]:
                 raise ValueError("MCP server does not advertise tools")
-            self._session_tools = self._list_tools_for_call(legacy=False)
+            self._session_tools = self._list_tools_for_call(legacy=False, max_pages=5)
             self._session_legacy = False
             self._session_ready = True
             return self
@@ -407,13 +407,17 @@ class StdioMCPClient:
         response = self._exchange(request)
         return parse_tool_call_response(response, expected_id=request["id"])
 
-    def _list_tools_for_call(self, *, legacy: bool) -> list[dict[str, Any]]:
+    def _list_tools_for_call(
+        self, *, legacy: bool, max_pages: int = 20
+    ) -> list[dict[str, Any]]:
         """Read bounded tool-list pages without invoking any tool."""
+        if type(max_pages) is not int or not 1 <= max_pages <= 20:
+            raise ValueError("MCP tool-list page limit must be from 1 to 20")
         collected: list[dict[str, Any]] = []
         seen_names: set[str] = set()
         seen_cursors: set[str] = set()
         cursor: str | None = None
-        for page_number in range(20):
+        for page_number in range(max_pages):
             request_id = f"verity-{'legacy-' if legacy else ''}tools-list-{page_number + 1}"
             request = (
                 build_legacy_list_tools_request(request_id, cursor=cursor)
@@ -440,7 +444,7 @@ class StdioMCPClient:
             if cursor in seen_cursors:
                 raise ValueError("MCP tools/list returned a repeated pagination cursor")
             seen_cursors.add(cursor)
-        raise ValueError("MCP tools/list exceeded the 20-page limit")
+        raise ValueError(f"MCP tools/list exceeded the {max_pages}-page limit")
 
     @staticmethod
     def _build_tool_call(
