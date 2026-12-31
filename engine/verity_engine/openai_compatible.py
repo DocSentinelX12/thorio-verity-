@@ -237,6 +237,16 @@ class OpenAICompatibleAdapter:
                             "an authorized MCP tool call failed; inspect its real-world state before retrying",
                             audit,
                         ) from None
+                    tool_failed = isinstance(result, dict) and result.get("is_error") is True
+                    audit.append({
+                        "name": name,
+                        "status": "failed" if tool_failed else "completed",
+                    })
+                    if tool_failed:
+                        raise ToolConversationError(
+                            "the MCP server reported that an authorized tool call failed; do not retry automatically",
+                            audit,
+                        )
                     encoded_result = json.dumps(
                         result, ensure_ascii=False, separators=(",", ":"), allow_nan=False
                     )
@@ -246,10 +256,6 @@ class OpenAICompatibleAdapter:
                         "role": "tool",
                         "tool_call_id": call["id"],
                         "content": encoded_result,
-                    })
-                    audit.append({
-                        "name": name,
-                        "status": "failed" if isinstance(result, dict) and result.get("is_error") is True else "completed",
                     })
             raise ValueError("agent tool-calling conversation did not finish")
         except Exception as exc:
