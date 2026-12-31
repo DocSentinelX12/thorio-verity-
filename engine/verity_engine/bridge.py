@@ -59,7 +59,7 @@ _ACTION_FIELDS = {
     },
     "run_agent_workflow": {
         "id", "action", "workflow", "agent_id", "agent_name", "agent_version",
-        "base_url", "model", "api_key", "timeout_seconds",
+        "base_url", "model", "api_key", "agent_timeout_seconds",
         "evidence_database_path", "user_confirmed",
     },
     "run_agent_suite": {
@@ -410,7 +410,7 @@ def dispatch(request: Any) -> dict[str, Any]:
                         base_url=request.get("base_url"),
                         model=model,
                         api_key=key_holder[0],
-                        timeout_seconds=request.get("timeout_seconds", 45.0),
+                        timeout_seconds=agent_timeout,
                     )
                     return adapter.run(prompt)
 
@@ -429,7 +429,10 @@ def dispatch(request: Any) -> dict[str, Any]:
                 raise PermissionError("each live workflow run requires explicit user confirmation")
             key_holder = [request.get("api_key")]
             try:
-                workflow = validate_workflow(request.get("workflow"))
+                agent_timeout = request.get("agent_timeout_seconds", 45.0)
+                workflow = validate_workflow(
+                    request.get("workflow"), agent_timeout_seconds=agent_timeout
+                )
                 database = _existing_database(request.get("evidence_database_path"))
                 metadata = {}
                 for field, target in (
@@ -479,6 +482,7 @@ def dispatch(request: Any) -> dict[str, Any]:
                     evidence_store=EvidenceStore(database),
                     agent_metadata=safe_metadata,
                     tool_executor=invoke_workflow_tool if mcp_settings is not None else None,
+                    agent_timeout_seconds=agent_timeout,
                 )
             finally:
                 key_holder[0] = None
