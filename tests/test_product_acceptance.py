@@ -708,7 +708,7 @@ class ProductAcceptanceTest(unittest.TestCase):
                     )
             self.assertEqual(
                 tool_failure.exception.tool_calls,
-                [{"name": "read_status", "status": "failed"}],
+                [{"name": "read_status", "status": "unknown"}],
             )
             self.assertNotIn("private MCP failure detail", str(tool_failure.exception))
 
