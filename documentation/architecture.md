@@ -92,7 +92,9 @@ Keep provider-specific behavior behind adapters and keep workflow, policy, evide
 
 ## 8. Current implementation boundary
 
-The current release contains deterministic scenario execution, suite execution, a one-shot OpenAI-compatible adapter, MCP stdio discovery and individually authorized tool calls, OTLP trace import, local SQLite evidence, Evidence Passport export/verification, regression comparisons, HTML reports, and a desktop application connected to the local engine.
+The published v0.1.0 release contains deterministic scenario execution, suite execution, a one-shot OpenAI-compatible adapter, MCP stdio discovery and individually authorized tool calls, OTLP trace import, local SQLite evidence, Evidence Passport export/verification, regression comparisons, HTML reports, and a desktop application connected to the local engine.
 
-It does not yet provide a complete multi-step agent runtime, graph-based workflow execution, step-level unified policy evaluation, multi-user customer-hosted deployment, or full multi-turn integrations. These are product development requirements, not capabilities to imply are already available.
+The current main branch additionally contains an integrated bounded workflow editor and execution path. It connects multi-step agent requests, assertions, conditional branches, output passing, allowlisted MCP tool steps, workflow import/export, and one combined evidence record to the existing desktop application and reporting path. This work is still awaiting the consolidated acceptance gate and is not included in the published v0.1.0 installers.
+
+A complete multi-turn agent runtime, persistent MCP session across workflow tool steps, unified step-level security policy engine, multi-user customer-hosted deployment, and full multi-turn framework integrations remain development requirements. The current workflow adapter boundaries are documented in workflow-engine.md. Do not imply these unfinished capabilities are already available.
 
