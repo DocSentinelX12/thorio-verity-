@@ -60,9 +60,9 @@ def validate_workflow(
             if set(step) - allowed or not isinstance(step.get("input"), str):
                 raise ValueError(f"agent step {step_id} has unsupported fields or missing input")
             checks = step.get("checks", [])
-            if not isinstance(checks, list) or not checks:
-                raise ValueError(f"agent step {step_id}.checks must be a non-empty list")
-            for check in checks:
+            if not isinstance(checks, list) or not 1 <= len(checks) <= 20:
+                raise ValueError(f"agent step {step_id}.checks must contain 1 to 20 assertions")
+             for check in checks:
                 _validate_check(check, step_id)
             attempts = step.get("max_attempts", 1)
             if type(attempts) is not int or not 1 <= attempts <= 3:
@@ -108,9 +108,9 @@ def validate_workflow(
             if len(encoded_arguments) > 512 * 1024:
                 raise ValueError(f"MCP step {step_id}.arguments exceeds 512 KiB")
             checks = step.get("checks")
-            if not isinstance(checks, list) or not checks:
-                raise ValueError(f"MCP step {step_id}.checks must be a non-empty list")
-            for check in checks:
+            if not isinstance(checks, list) or not 1 <= len(checks) <= 20:
+                raise ValueError(f"MCP step {step_id}.checks must contain 1 to 20 assertions")
+             for check in checks:
                 _validate_check(check, step_id)
         elif kind == "branch":
             allowed = {"id", "type", "source", "check", "on_pass", "on_fail"}
