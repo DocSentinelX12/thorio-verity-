@@ -162,6 +162,7 @@
       "id": "escalation",
       "type": "agent",
       "input": "The refund decision needs escalation. Explain the next safe step.",
+      "checks": [{"type": "contains", "value": "escalation"}],
       "next": "finish"
     },
     {"id": "finish", "type": "end"}
