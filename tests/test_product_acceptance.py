@@ -714,6 +714,20 @@ class ProductAcceptanceTest(unittest.TestCase):
             )
             self.assertNotIn("account state", json.dumps(model_tool_record))
             self.assertNotIn("model-tool-secret", json.dumps(model_tool_record))
+            workflow_report_path = root / "model-tool-workflow-report.html"
+            workflow_report_result = dispatch({
+                "id": "workflow-report",
+                "action": "export_report",
+                "database_path": str(database),
+                "output_path": str(workflow_report_path),
+                "brand_name": "Acceptance Agency",
+                "thorio_attribution": True,
+            })
+            self.assertTrue(workflow_report_result["ok"], workflow_report_result)
+            workflow_report = workflow_report_path.read_text(encoding="utf-8")
+            self.assertIn("Workflow timeline", workflow_report)
+            self.assertIn("Tool read_status", workflow_report)
+            self.assertNotIn("account state", workflow_report)
 
             # Exercise the real MCP stdio session: two authorized calls must
             # reuse one child process and close it when the session ends.
