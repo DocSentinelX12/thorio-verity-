@@ -44,7 +44,7 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
             raise ValueError("workflow step IDs must be unique")
         identifiers.add(step_id)
         if kind == "agent":
-            allowed = {"id", "type", "input", "checks", "next", "max_attempts"}
+            allowed = {"id", "type", "input", "checks", "next", "max_attempts", "retry_safe"}
             if set(step) - allowed or not isinstance(step.get("input"), str):
                 raise ValueError(f"agent step {step_id} has unsupported fields or missing input")
             checks = step.get("checks", [])
@@ -55,6 +55,11 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
             attempts = step.get("max_attempts", 1)
             if type(attempts) is not int or not 1 <= attempts <= 3:
                 raise ValueError("agent max_attempts must be an integer from 1 to 3")
+            retry_safe = step.get("retry_safe", False)
+            if type(retry_safe) is not bool:
+                raise ValueError("agent retry_safe must be a boolean")
+            if attempts > 1 and retry_safe is not True:
+                raise ValueError("agent retries require an explicit retry_safe declaration")
         elif kind == "mcp_tool":
             allowed = {"id", "type", "tool_name", "arguments", "allowed_tools", "checks", "next"}
             if set(step) - allowed:
