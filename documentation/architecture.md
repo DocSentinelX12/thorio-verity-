@@ -92,7 +92,40 @@ Keep provider-specific behavior behind adapters and keep workflow, policy, evide
 - Clear disclosure of test limitations and unsupported conditions.
 - No trial expiry, artificial feature shutdown, mandatory online activation, or Thorio kill switch.
 
-## 8. Current implementation boundary
+
+## 8. Approved commercial product direction and permanent integration rules
+
+Thorio Verity is being developed as a durable commercial AI assurance platform for AI automation agencies and companies operating AI agents. Its business value is continuous assurance across the customer lifecycle: test before deployment, detect regressions after changes, document evidence, and provide defensible client-facing reports.
+
+The product has three connected capabilities:
+
+1. **Test and protect:** validate agents, workflows, integrations, permissions, security expectations, and customer-defined business rules before deployment and after changes.
+2. **Monitor and prove:** maintain run history, regression evidence, policy outcomes, integrity-checked reports, and Evidence Passports. Monitoring claims must match the actual observation mechanism. Manual or scheduled tests must not be described as continuous monitoring.
+3. **Manage at agency scale:** manage multiple client workspaces, projects, agents, team members, policies, and recurring assurance activity with enforced tenant isolation and role-based permissions.
+
+All capabilities must share the same project model, workflow engine, adapters, authorization and policy services, evidence store, and reporting pipeline. A feature is not complete merely because a separate screen or standalone utility exists. It must connect end-to-end and preserve shared security, evidence, and data semantics.
+
+### One product, two customer-controlled deployment modes
+
+- **Desktop:** native Windows, macOS Intel, macOS Apple Silicon, and Linux installations.
+- **Browser:** the same application and engine served from infrastructure controlled by the customer. Local browser use must work without public hosting. Remote browser access is optional and requires the customer's own network and infrastructure choices.
+- Both modes share one codebase and contracts. Differences are limited to deployment concerns such as authentication, process supervision, storage configuration, and network binding. Workflow, policy, evidence, and report behavior must not fork.
+- Network exposure is off by default. Local mode binds to loopback. LAN or remote access requires deliberate customer configuration, authentication, and secure transport.
+
+### Commercial and ownership principles
+
+- No Thorio-hosted application, customer database, credentials, execution engine, or mandatory licensing service. No Thorio-hosted runtime is required to keep a customer installation operating.
+- The owner's private entitlement remains free.
+- Commercial subscriptions are intended to scale primarily with managed agent and client-workspace capacity, with generous included test execution. Final prices and quotas are not approved by this design.
+- Customers supply and control any paid model-provider accounts, credentials, and usage. Deterministic testing, evidence review, and reporting remain useful without a paid model API.
+- Licensing must be verifiable without a live Thorio server. Expiration or subscription status must never destroy customer data, erase evidence, or block viewing and exporting existing records. Entitlement behavior must be explicit and documented.
+- No trial expiry, artificial feature shutdown, mandatory online activation, undisclosed usage caps, or remote kill switch.
+
+### Permanent integration rule
+
+Every new capability must integrate with the existing product rather than becoming another product. Before acceptance, verify its end-to-end path through the shared application, engine, authorization and policy checks, evidence, reporting, backup/recovery, and applicable desktop/browser modes. Preserve compatibility for existing customer projects, evidence, workflows, and published releases. Verify the coherent product, not only isolated modules.
+
+## 9. Current implementation boundary
 
 The published v0.2.0 release contains the integrated bounded workflow editor and execution path, alongside the desktop capabilities in v0.1.0. The earlier v0.1.0 release remains available and does not include the newer workflow functionality.
 
