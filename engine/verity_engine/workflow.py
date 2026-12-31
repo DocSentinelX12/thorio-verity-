@@ -6,6 +6,7 @@ boundary, and EvidenceStore as the existing desktop product.
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -59,8 +60,22 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
             if not isinstance(step.get("arguments"), dict):
                 raise ValueError(f"MCP step {step_id}.arguments must be an object")
             allowed_tools = step.get("allowed_tools")
-            if not isinstance(allowed_tools, list) or step["tool_name"] not in allowed_tools:
+            if (
+                not isinstance(allowed_tools, list)
+                or not allowed_tools
+                or any(not isinstance(name, str) or not name or len(name) > 128 for name in allowed_tools)
+                or len(set(allowed_tools)) != len(allowed_tools)
+                or step["tool_name"] not in allowed_tools
+            ):
                 raise ValueError(f"MCP step {step_id} must explicitly allowlist its tool")
+            try:
+                encoded_arguments = json.dumps(
+                    step["arguments"], ensure_ascii=False, allow_nan=False
+                ).encode("utf-8")
+            except (TypeError, ValueError, UnicodeEncodeError) as exc:
+                raise ValueError(f"MCP step {step_id}.arguments must be valid JSON data") from exc
+            if len(encoded_arguments) > 512 * 1024:
+                raise ValueError(f"MCP step {step_id}.arguments exceeds 512 KiB")
             checks = step.get("checks")
             if not isinstance(checks, list) or not checks:
                 raise ValueError(f"MCP step {step_id}.checks must be a non-empty list")
@@ -85,6 +100,8 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
             if not isinstance(target, str) or not target:
                 raise ValueError(f"step {step_id}.next must name the next step")
     by_id = {step["id"]: step for step in steps}
+    predecessors: dict[str, set[str]] = {step["id"]: set() for step in steps}
+    step_positions = {step["id"]: index for index, step in enumerate(steps)}
     for step in steps:
         kind = step["type"]
         targets = (
@@ -95,14 +112,10 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
         for target in targets:
             if target is not None and target not in by_id:
                 raise ValueError(f"workflow step {step['id']} references an unknown target")
-        if kind == "branch":
-            source_step = by_id.get(step["source"])
-            if (
-                source_step is None
-                or source_step["type"] not in {"agent", "mcp_tool"}
-                or source_step.get("next") != step["id"]
-            ):
-                raise ValueError(f"branch step {step['id']} must follow its output-producing source step")
+            if target is not None:
+                if step_positions[target] <= step_positions[step["id"]]:
+                    raise ValueError("workflow steps must be listed in execution order")
+                predecessors[target].add(step["id"])
 
     # Reject cycles, unreachable steps, and paths that can stop without reaching
     # an explicit end node before any live agent or tool is invoked.
@@ -136,14 +149,57 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
     visit(steps[0]["id"])
     if completed != identifiers:
         raise ValueError("workflow contains steps that cannot be reached from its first step")
+
+    # Compute dominators in topological order. Every branch and prompt reference
+    # must depend only on output guaranteed to exist on every path to that step.
+    dominators: dict[str, set[str]] = {steps[0]["id"]: {steps[0]["id"]}}
+    for step in steps[1:]:
+        step_id = step["id"]
+        incoming = predecessors[step_id]
+        if not incoming:
+            raise ValueError(f"workflow step {step_id} has no reachable predecessor")
+        common = set.intersection(*(dominators[parent] for parent in incoming))
+        dominators[step_id] = common | {step_id}
+    for step in steps:
+        step_id = step["id"]
+        if step["type"] == "branch":
+            source = step["source"]
+            if by_id[source]["type"] not in {"agent", "mcp_tool"} or source not in dominators[step_id]:
+                raise ValueError(f"branch step {step_id} must use output guaranteed on every incoming path")
+        if step["type"] == "agent":
+            for source in _TEMPLATE.findall(step["input"]):
+                if (
+                    source not in by_id
+                    or by_id[source]["type"] not in {"agent", "mcp_tool"}
+                    or source not in dominators[step_id]
+                ):
+                    raise ValueError(f"agent step {step_id} references output not guaranteed to exist")
+
     mcp = workflow.get("mcp")
     if mcp is not None:
         if not isinstance(mcp, dict) or set(mcp) - {"command", "env", "cwd", "timeout_seconds"}:
             raise ValueError("workflow.mcp contains unsupported connection settings")
-        if not isinstance(mcp.get("command"), list) or not mcp["command"]:
-            raise ValueError("workflow.mcp.command must be an executable argument list")
-        if "env" in mcp and not isinstance(mcp["env"], dict):
-            raise ValueError("workflow.mcp.env must be an object")
+        command = mcp.get("command")
+        if (
+            not isinstance(command, list)
+            or not command
+            or any(not isinstance(part, str) or not part or "\\x00" in part for part in command)
+            or not os.path.isabs(command[0])
+        ):
+            raise ValueError("workflow.mcp.command must be an absolute executable argument list")
+        env = mcp.get("env", {})
+        if not isinstance(env, dict) or any(
+            not isinstance(key, str) or not key or "=" in key or "\\x00" in key
+            or not isinstance(value, str) or "\\x00" in value
+            for key, value in env.items()
+        ):
+            raise ValueError("workflow.mcp.env must contain valid string keys and values")
+        cwd = mcp.get("cwd")
+        if cwd is not None and (not isinstance(cwd, str) or not os.path.isabs(cwd)):
+            raise ValueError("workflow.mcp.cwd must be an absolute directory path")
+        timeout = mcp.get("timeout_seconds", 10.0)
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0.05 <= timeout <= 60:
+            raise ValueError("workflow.mcp.timeout_seconds must be between 0.05 and 60")
     if any(step["type"] == "mcp_tool" for step in steps) and mcp is None:
         raise ValueError("MCP workflow steps require workflow.mcp connection settings")
     return workflow
