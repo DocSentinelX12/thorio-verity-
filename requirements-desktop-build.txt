@@ -1,3 +1,11 @@
-# Exact top-level build tool version. PyInstaller's transitive dependencies
-# are resolved by pip and should be captured in the release SBOM.
+# Reproducible desktop sidecar build dependencies for Python 3.12.
+# Keep PyInstaller and its hooks release family aligned. Platform-specific
+# dependencies are pinned too, so each OS resolves the same dependency set.
+altgraph==0.17.5
+macholib==1.16.4; sys_platform == "darwin"
+packaging==26.4
+pefile==2024.8.26; sys_platform == "win32"
 pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+pywin32-ctypes==0.2.3; sys_platform == "win32"
+setuptools==84.2.1
