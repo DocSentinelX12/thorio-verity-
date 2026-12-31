@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import re
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -167,8 +168,12 @@ class OpenAICompatibleAdapter:
                 if not isinstance(item, dict) or set(item) != {"type", "function"}:
                     raise ValueError("each tool definition must use the function tool format")
                 function = item["function"]
-                if not isinstance(function, dict) or not isinstance(function.get("name"), str):
-                    raise ValueError("tool function definition is malformed")
+                if (
+                    not isinstance(function, dict)
+                    or not isinstance(function.get("name"), str)
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", function["name"])
+                ):
+                    raise ValueError("tool function definition has an unsupported name")
                 tool_names.append(function["name"])
             if len(set(tool_names)) != len(tool_names):
                 raise ValueError("tool definitions contain duplicate names")
@@ -195,7 +200,11 @@ class OpenAICompatibleAdapter:
                     total_calls += 1
                     if total_calls > max_tool_calls:
                         raise ValueError("agent exceeded the 10-call tool-calling limit")
-                    if not isinstance(call, dict) or not isinstance(call.get("id"), str):
+                    if (
+                        not isinstance(call, dict)
+                        or not isinstance(call.get("id"), str)
+                        or not 1 <= len(call["id"]) <= 256
+                    ):
                         raise ValueError("agent endpoint returned a malformed tool call")
                     function = call.get("function")
                     if not isinstance(function, dict):
@@ -204,10 +213,12 @@ class OpenAICompatibleAdapter:
                     raw_arguments = function.get("arguments")
                     if name not in tool_names or not isinstance(raw_arguments, str):
                         raise ValueError("agent requested a tool outside the authorized definitions")
+                    if len(raw_arguments.encode("utf-8")) > 512 * 1024:
+                        raise ValueError("agent tool arguments exceed the 512 KiB limit")
                     try:
                         arguments = json.loads(raw_arguments)
-                    except json.JSONDecodeError as exc:
-                        raise ValueError("agent tool arguments were not valid JSON") from exc
+                    except (json.JSONDecodeError, RecursionError) as exc:
+                        raise ValueError("agent tool arguments were not valid bounded JSON") from exc
                     if not isinstance(arguments, dict):
                         raise ValueError("agent tool arguments must be a JSON object")
                     result = tool_executor(name, arguments)
