@@ -179,6 +179,36 @@ def validate_workflow(
             raise ValueError(f"workflow step {step_id} has no reachable predecessor")
         common = set.intersection(*(dominators[parent] for parent in incoming))
         dominators[step_id] = common | {step_id}
+    mcp = workflow.get("mcp")
+    if mcp is not None:
+        if not isinstance(mcp, dict) or set(mcp) - {"command", "env", "cwd", "timeout_seconds"}:
+            raise ValueError("workflow.mcp contains unsupported connection settings")
+        command = mcp.get("command")
+        if (
+            not isinstance(command, list)
+            or not command
+            or any(not isinstance(part, str) or not part or "\x00" in part for part in command)
+            or not os.path.isabs(command[0])
+            or not Path(command[0]).is_file()
+        ):
+            raise ValueError("workflow.mcp.command must be an absolute executable argument list")
+        env = mcp.get("env", {})
+        if not isinstance(env, dict) or any(
+            not isinstance(key, str) or not key or "=" in key or "\x00" in key
+            or not isinstance(value, str) or "\x00" in value
+            for key, value in env.items()
+        ):
+            raise ValueError("workflow.mcp.env must contain valid string keys and values")
+        cwd = mcp.get("cwd")
+        if cwd is not None and (
+            not isinstance(cwd, str) or not os.path.isabs(cwd) or not Path(cwd).is_dir()
+        ):
+            raise ValueError("workflow.mcp.cwd must be an existing absolute directory")
+        timeout = mcp.get("timeout_seconds", 10.0)
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0.05 <= timeout <= 60:
+            raise ValueError("workflow.mcp.timeout_seconds must be between 0.05 and 60")
+    if any(step["type"] == "mcp_tool" for step in steps) and mcp is None:
+        raise ValueError("MCP workflow steps require workflow.mcp connection settings")
     longest_runtime: dict[str, float] = {}
     for step in reversed(steps):
         kind = step["type"]
@@ -215,36 +245,6 @@ def validate_workflow(
                 ):
                     raise ValueError(f"agent step {step_id} references output not guaranteed to exist")
 
-    mcp = workflow.get("mcp")
-    if mcp is not None:
-        if not isinstance(mcp, dict) or set(mcp) - {"command", "env", "cwd", "timeout_seconds"}:
-            raise ValueError("workflow.mcp contains unsupported connection settings")
-        command = mcp.get("command")
-        if (
-            not isinstance(command, list)
-            or not command
-            or any(not isinstance(part, str) or not part or "\x00" in part for part in command)
-            or not os.path.isabs(command[0])
-            or not Path(command[0]).is_file()
-        ):
-            raise ValueError("workflow.mcp.command must be an absolute executable argument list")
-        env = mcp.get("env", {})
-        if not isinstance(env, dict) or any(
-            not isinstance(key, str) or not key or "=" in key or "\x00" in key
-            or not isinstance(value, str) or "\x00" in value
-            for key, value in env.items()
-        ):
-            raise ValueError("workflow.mcp.env must contain valid string keys and values")
-        cwd = mcp.get("cwd")
-        if cwd is not None and (
-            not isinstance(cwd, str) or not os.path.isabs(cwd) or not Path(cwd).is_dir()
-        ):
-            raise ValueError("workflow.mcp.cwd must be an existing absolute directory")
-        timeout = mcp.get("timeout_seconds", 10.0)
-        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0.05 <= timeout <= 60:
-            raise ValueError("workflow.mcp.timeout_seconds must be between 0.05 and 60")
-    if any(step["type"] == "mcp_tool" for step in steps) and mcp is None:
-        raise ValueError("MCP workflow steps require workflow.mcp connection settings")
     return workflow
 
 
