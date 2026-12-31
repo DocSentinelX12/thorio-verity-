@@ -1043,7 +1043,7 @@ print(json.dumps({{
     "result": {{
         "resultType": "complete",
         "supportedVersions": ["2026-07-28"],
-        "capabilities": {{"tools": {{}}},
+        "capabilities": {{"tools": {{}}}},
         "ttlMs": 1000, "cacheScope": "private"
     }}
 }}), flush=True)
