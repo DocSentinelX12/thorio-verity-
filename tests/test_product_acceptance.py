@@ -845,6 +845,36 @@ class ProductAcceptanceTest(unittest.TestCase):
             tampered_workflow_passport["record"]["result"]["workflow_steps"][0]["tool_calls"][0]["name"] = "changed_tool"
             self.assertFalse(verify_passport(tampered_workflow_passport)["valid"])
 
+            from verity_engine.mcp_schema import validate_tool_arguments
+
+            bounded_schema = {
+                "type": "object",
+                "required": ["count"],
+                "additionalProperties": False,
+                "properties": {
+                    "count": {"type": "integer", "minimum": 1, "maximum": 3},
+                    "label": {"type": "string", "maxLength": 12},
+                },
+            }
+            self.assertEqual(
+                validate_tool_arguments(bounded_schema, {"count": 2, "label": "valid"})["valid"],
+                True,
+            )
+            invalid_schema_args = validate_tool_arguments(
+                bounded_schema, {"count": 4, "extra": "not allowed"}
+            )
+            self.assertFalse(invalid_schema_args["valid"])
+            self.assertTrue(invalid_schema_args["complete"])
+            unsupported_schema = {
+                "type": "object",
+                "properties": {"label": {"type": "string", "pattern": "^[a-z]+$"}},
+            }
+            unsupported_schema_result = validate_tool_arguments(
+                unsupported_schema, {"label": "UPPER"}
+            )
+            self.assertIsNone(unsupported_schema_result["valid"])
+            self.assertFalse(unsupported_schema_result["complete"])
+
             # Exercise the real MCP stdio session: two authorized calls must
             # reuse one child process and close it when the session ends.
             mcp_launch_marker = root / "mcp-session-launches.txt"
