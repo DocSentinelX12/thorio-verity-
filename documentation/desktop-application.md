@@ -76,10 +76,14 @@ outside the application by the developer.
   require an available Secret Service implementation.
 
 The repository remains under development and is not yet a complete
-commercial release. The desktop-package workflow now defaults to validation
-and installer smoke checks without publishing a release. Permanent release
-publishing is a separate explicit input and uses a new version tag, defaulting
-to v0.2.0. No Actions artifact is used as a customer download.
+commercial release. The current main-branch application, Cargo, and Python
+engine version metadata are synchronized at 0.2.0; this is a development
+version, not a published customer release. The desktop-package workflow now
+defaults to validation and installer smoke checks without publishing a
+release. Permanent release publishing is a separate explicit input and uses
+a new version tag, defaulting to v0.2.0. The workflow checks that the release
+tag, desktop package, and Python engine versions match. No Actions artifact is
+used as a customer download.
 
 ## Native file selection and local workspaces
 
