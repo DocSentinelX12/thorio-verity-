@@ -189,6 +189,7 @@ class OpenAICompatibleAdapter:
 
             messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
             total_calls = 0
+            seen_call_ids: set[str] = set()
             for round_number in range(max_tool_rounds + 1):
                 message = self._request_chat_message(messages, tools)
                 calls = message.get("tool_calls", [])
@@ -212,8 +213,11 @@ class OpenAICompatibleAdapter:
                         not isinstance(call, dict)
                         or not isinstance(call.get("id"), str)
                         or not 1 <= len(call["id"]) <= 256
+                        or call["id"] in seen_call_ids
+                        or call.get("type") != "function"
                     ):
-                        raise ValueError("agent endpoint returned a malformed tool call")
+                        raise ValueError("agent endpoint returned a malformed or duplicate tool call")
+                    seen_call_ids.add(call["id"])
                     function = call.get("function")
                     if not isinstance(function, dict):
                         raise ValueError("agent endpoint returned a malformed tool function")
