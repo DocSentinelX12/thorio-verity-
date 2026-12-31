@@ -9,7 +9,7 @@ on:
         type: string
         default: "v0.2.0"
       publish_release:
-        description: "Publish permanent customer installers after every build and smoke check succeeds"
+        description: "Leave off for validation only. Enable only when intentionally publishing permanent customer installers."
         required: true
         type: boolean
         default: false
