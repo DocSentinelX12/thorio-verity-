@@ -19,6 +19,17 @@ New users: follow the [Getting Started guide](GETTING_STARTED.md) to download th
 - **No surprise usage charges:** the product must not silently incur third-party usage charges. Integrations that require paid services must be optional, clearly disclosed, and customer-authorized.
 - **Agency isolation:** each client workspace must be isolated from other clients, including credentials, execution history, notes, and reports.
 
+
+## Approved commercial product direction
+
+Thorio Verity is intended to become a durable, agency-focused AI assurance platform, not merely a test runner:
+
+- **Test and protect:** test agents, workflows, integrations, permissions, security expectations, and business rules before deployment and after changes.
+- **Monitor and prove:** build reliable run history, regression evidence, client-ready reports, and Evidence Passports. Monitoring claims must match implemented observation capabilities.
+- **Manage at agency scale:** manage multiple clients, projects, agents, policies, and teams with real workspace isolation and role-based permissions.
+
+These are connected capabilities of one product. They must use the same application, engine, adapters, authorization and policy services, evidence store, and reporting pipeline. A standalone feature that is not connected end-to-end is not complete.
+
 ## One product, customer-controlled deployment modes
 
 - **Desktop mode:** local projects, test execution, storage, and exportable reports for Windows, macOS, and Linux.
