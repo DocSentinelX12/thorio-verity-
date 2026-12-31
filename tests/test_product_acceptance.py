@@ -698,6 +698,10 @@ class ProductAcceptanceTest(unittest.TestCase):
                 [{"name": "read_status", "status": "completed"}],
             )
             self.assertTrue(model_tool_sessions[0].closed)
+            self.assertEqual(
+                model_tool_sessions[0].call,
+                ("read_status", {"query": "account state"}, ["read_status"], True),
+            )
             self.assertIsNone(model_tool_request["api_key"])
             model_tool_record = next(
                 record for record in EvidenceStore(database).list_runs()
@@ -772,6 +776,11 @@ for line in sys.stdin:
             with self.assertRaises(ValueError):
                 mcp_session.openai_tool_definitions(["not_discovered"])
             try:
+                with self.assertRaises(ValueError):
+                    mcp_session.call_tool_in_session(
+                        "read_status", {},
+                        allowlisted_tools=["read_status"], user_confirmed=True,
+                    )
                 first_tool = mcp_session.call_tool_in_session(
                     "read_status", {"query": "first"},
                     allowlisted_tools=["read_status"], user_confirmed=True,
