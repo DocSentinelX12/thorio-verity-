@@ -47,7 +47,9 @@ Constructing or discovering an adapter must not execute an agent or tool. Live e
 ### Policy and evaluation layer
 One shared policy layer evaluates workflow steps and tool actions before execution where possible, and evaluates observed behavior afterward. It must distinguish pass, fail, and indeterminate. Missing observability or unsupported checks must never be treated as a pass.
 
-Policies include tool allowlists, permission boundaries, sensitive-data handling, and customer-defined business rules. Simulation and synthetic data are the defaults. Live side effects require explicit authorization.
+The current main branch includes a shared deterministic tool-allowlist policy used by imported trace audits, MCP request authorization, and workflow preflight. Live MCP calls additionally require explicit user confirmation and supported input-schema validation; unsupported schema constraints are indeterminate and are not silently treated as valid. This is a connected baseline, not yet the complete customer-configurable policy system described by the product requirements.
+
+The broader policy requirements include tool allowlists, permission boundaries, sensitive-data handling, and customer-defined business rules. Simulation and synthetic data are the defaults. Live side effects require explicit authorization.
 
 ### Evidence and reporting
 Every workflow run produces one ordered run record containing its workflow identity/version, agent and adapter metadata, sanitized step outcomes, model-selected tool names/statuses, policy decisions where implemented, evaluation results, and integrity links. Raw prompts, responses, secrets, and tool arguments/outputs are excluded by default. Any opt-in retention must be explicit, bounded, and clearly shown to the customer.
