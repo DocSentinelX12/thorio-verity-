@@ -91,9 +91,11 @@ def _validate_record(record: Any) -> dict[str, Any]:
             )
             if (
                 not isinstance(step_id, str) or not 1 <= len(step_id) <= 80
+                or not isinstance(step_type, str)
                 or step_type not in {"agent", "mcp_tool", "branch", "end"}
+                or not isinstance(step_status, str)
                 or step_status not in {"passed", "failed"}
-            ):
+             ):
                 raise ValueError("evidence workflow step identity or status is invalid")
             safe_step = {
                 "step_id": step_id,
@@ -119,8 +121,9 @@ def _validate_record(record: Any) -> dict[str, Any]:
                         or set(call) != {"name", "status"}
                         or not isinstance(call["name"], str)
                         or not 1 <= len(call["name"]) <= 128
+                        or not isinstance(call["status"], str)
                         or call["status"] not in {"completed", "failed"}
-                    ):
+                     ):
                         raise ValueError("evidence workflow tool audit is invalid")
                     safe_calls.append({
                         "name": call["name"],
