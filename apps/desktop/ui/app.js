@@ -326,6 +326,20 @@
     showResult($("#agent-workflow-result"), "Validating the complete workflow before execution...");
     try {
       const workflow = parseJson($("#workflow-json").value, "Workflow");
+      const mcpSteps = Array.isArray(workflow.steps)
+        ? workflow.steps.filter((step) => step && step.type === "mcp_tool")
+        : [];
+      if (mcpSteps.length) {
+        if (!discoveredMcpCommand || !Array.isArray(discoveredMcpTools) || !discoveredMcpTools.length) {
+          throw new Error("Open Connections and discover the customer MCP server before running a workflow that contains tool steps.");
+        }
+        for (const step of mcpSteps) {
+          if (!discoveredMcpTools.some((tool) => tool.name === step.tool_name)) {
+            throw new Error("Workflow tool " + step.tool_name + " was not discovered on the currently connected MCP server.");
+          }
+        }
+        workflow.mcp = {command:discoveredMcpCommand,env:discoveredMcpEnv || {}};
+      }
       const baseUrl = $("#agent-base-url").value.trim();
       const model = $("#agent-model").value.trim();
       if (!baseUrl || !model) {
