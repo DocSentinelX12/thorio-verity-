@@ -46,6 +46,12 @@
           <article class="metric-card"><span class="metric-icon violet">▤</span><span class="metric-label">Evidence records</span><strong id="evidence-count">—</strong><small>In selected local database</small></article>
           <article class="metric-card"><span class="metric-icon mint">✓</span><span class="metric-label">Evidence integrity</span><strong id="integrity-status">Not checked</strong><small id="integrity-detail">Verify your evidence chain</small></article>
         </div>
+        <div class="panel browser-mode-panel">
+          <div class="panel-heading"><div><div class="eyebrow">SAME PRODUCT, BROWSER ACCESS</div><h3>Open your workspace in a browser</h3></div><span class="panel-symbol">↗</span></div>
+          <p class="muted">Launch the same local assurance engine and evidence workspace in your default browser. It runs on this device only. No Thorio hosting or public server is involved.</p>
+          <div class="editor-footer"><span class="muted small" id="browser-mode-status">Browser service is stopped.</span><button class="primary-button" id="browser-mode-toggle">Open browser workspace</button></div>
+          <div id="browser-mode-result" class="result-box" role="status" aria-live="polite">Desktop and browser access share the same local engine and evidence database.</div>
+        </div>
         <div class="two-column">
           <article class="panel"><div class="panel-heading"><div><div class="eyebrow">GET STARTED</div><h3>Build your first test</h3></div><span class="panel-symbol">✳</span></div><p class="muted">Start with a scenario that describes an input and the behavior your agent must demonstrate.</p><button class="text-button" data-go="scenarios">Create a scenario <span>→</span></button></article>
           <article class="panel"><div class="panel-heading"><div><div class="eyebrow">CONNECT AN AGENT</div><h3>Discover an MCP server</h3></div><span class="panel-symbol">⇄</span></div><p class="muted">Inspect a customer-selected local MCP server. Discovery does not execute its tools.</p><button class="text-button" data-go="connections">Open connections <span>→</span></button></article>
