@@ -534,6 +534,11 @@ def run_workflow(
                 if current is None:
                     break
                 continue
+            event["tool_calls"] = [{"name": step["tool_name"], "status": "completed"}]
+            evidence_checks.append({
+                "index": len(evidence_checks), "type": "workflow_tool",
+                "expected": f"{step['tool_name']} completed", "passed": True,
+            })
             try:
                 output = json.dumps(tool_result, ensure_ascii=False, sort_keys=True)
                 output_size = len(output.encode("utf-8"))
@@ -564,11 +569,6 @@ def run_workflow(
                     break
                 continue
             outputs[current] = output
-            event["tool_calls"] = [{"name": step["tool_name"], "status": "completed"}]
-            evidence_checks.append({
-                "index": len(evidence_checks), "type": "workflow_tool",
-                "expected": f"{step['tool_name']} completed", "passed": True,
-            })
             tool_checks_passed = True
             for check in step["checks"]:
                 check_passed = _check_response(output, check)
