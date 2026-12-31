@@ -2,12 +2,18 @@ name: Desktop package builds
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Permanent customer release tag, for example v0.1.0"
+        required: true
+        type: string
+        default: "v0.1.0"
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: desktop-package-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   acceptance:
@@ -60,9 +66,29 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  prepare-release:
+    name: Prepare permanent GitHub release
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Validate release tag and create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
+            echo "Release tag must be a version such as v0.1.0." >&2
+            exit 1
+          fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists. Choose a new version instead of overwriting a published release." >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" --title "Thorio Verity $RELEASE_TAG" --notes "Customer installers are published here as permanent versioned release downloads, not expiring Actions artifacts."
+
   build:
     name: Build desktop package on ${{ matrix.os }}
-    needs: acceptance
+    needs: [acceptance, prepare-release]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -241,11 +267,34 @@ jobs:
           test ! -e /usr/bin/thorio-verity-desktop
           echo "Linux DEB install, launch, and uninstall smoke check passed."
 
-      - name: Upload unsigned desktop packages
-        uses: actions/upload-artifact@v4
-        with:
-          name: thorio-verity-${{ matrix.os }}
-          path: apps/desktop/src-tauri/target/release/bundle/**
-          if-no-files-found: error
-          retention-days: 30
-          compression-level: 0
+      - name: Upload customer installers directly to the permanent draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle_dir="apps/desktop/src-tauri/target/release/bundle"
+          mapfile -d '' packages < <(find "$bundle_dir" -type f \
+            \( -name '*.msi' -o -name '*-setup.exe' -o -name '*.dmg' \
+               -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -print0)
+          if (( ${#packages[@]} == 0 )); then
+            echo "No customer installer files were produced." >&2
+            exit 1
+          fi
+          printf 'Publishing %s customer installer(s) to release %s\n' "${#packages[@]}" "$RELEASE_TAG"
+          gh release upload "$RELEASE_TAG" "${packages[@]}"
+
+  publish-release:
+    name: Publish permanent customer release
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Publish release after all platform installers succeed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          gh release edit "$RELEASE_TAG" --draft=false --latest
+          gh release view "$RELEASE_TAG" --json url,isDraft,assets
