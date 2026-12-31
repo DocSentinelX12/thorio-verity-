@@ -54,7 +54,7 @@ The first permanent customer release, [Thorio Verity v0.1.0](https://github.com/
 
 ## Connected workflow engine development
 
-The current main branch now contains an integrated workflow editor and local execution path. Workflows can run multiple one-shot agent requests, evaluate explicit assertions, branch on observed output, pass earlier results into later prompts, and execute allowlisted MCP tool steps through the existing Connections integration. Workflow files can be imported and exported, and each execution appends one combined sanitized record to the existing evidence database for use by the existing history, Evidence Passport, and report screens.
+The current main branch now contains an integrated workflow editor and local execution path. Workflows can run multiple one-shot agent requests, evaluate explicit assertions, branch on observed output, route execution failures to recovery steps, and pass earlier results into later agent prompts or MCP tool arguments. Allowlisted MCP tool steps use a persistent stdio session across the workflow. Workflow files can be imported and exported, and each execution appends one combined sanitized record to the existing evidence database for use by the existing history, Evidence Passport, and report screens.
 
 This implementation is under development and has not yet passed the consolidated acceptance gate. It is not included in the published v0.1.0 installers. The current adapter limits, including one-shot agent requests and one MCP server process per tool call, are documented in [workflow engine](documentation/workflow-engine.md).
 
