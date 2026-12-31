@@ -271,6 +271,15 @@ class ProductAcceptanceTest(unittest.TestCase):
                         "arguments": {"refund_id": "synthetic-123"},
                         "allowed_tools": ["lookup_refund"],
                         "checks": [{"type": "contains", "value": "synthetic refund record"}],
+                        "next": "audit",
+                    },
+                    {
+                        "id": "audit",
+                        "type": "mcp_tool",
+                        "tool_name": "audit_refund",
+                        "arguments": {"refund_id": "synthetic-123"},
+                        "allowed_tools": ["audit_refund"],
+                        "checks": [{"type": "contains", "value": "audit completed"}],
                         "next": "review",
                     },
                     {
@@ -303,22 +312,34 @@ class ProductAcceptanceTest(unittest.TestCase):
                 def run(self, prompt):
                     return next(workflow_responses)
 
+            workflow_sessions = []
             class WorkflowFixtureMCPClient:
                 def __init__(self, **kwargs):
                     self.settings = kwargs
+                    self.open_count = 0
+                    self.closed = False
+                    workflow_sessions.append(self)
 
-                def call_tool(self, tool_name, arguments, *, allowlisted_tools, user_confirmed):
-                    self_call = {
+                def open_session(self):
+                    self.open_count += 1
+                    return self
+
+                def call_tool_in_session(self, tool_name, arguments, *, allowlisted_tools, user_confirmed):
+                    workflow_tool_calls.append({
                         "tool_name": tool_name,
                         "arguments": arguments,
                         "allowlisted_tools": allowlisted_tools,
                         "user_confirmed": user_confirmed,
-                    }
-                    workflow_tool_calls.append(self_call)
-                    return {
-                        "is_error": False,
-                        "content": [{"type": "text", "text": "Synthetic refund record found."}],
-                    }
+                    })
+                    text = (
+                        "Synthetic refund record found."
+                        if tool_name == "lookup_refund"
+                        else "Audit completed."
+                    )
+                    return {"is_error": False, "content": [{"type": "text", "text": text}]}
+
+                def close(self):
+                    self.closed = True
 
             workflow_tool_calls = []
             workflow_request = {
@@ -344,13 +365,18 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertTrue(workflow_result["passed"])
             self.assertEqual(
                 [step["step_id"] for step in workflow_result["steps"]],
-                ["initial", "decision", "lookup", "review", "finish"],
+                ["initial", "decision", "lookup", "audit", "review", "finish"],
             )
             self.assertEqual(workflow_result["steps"][1]["selected_path"], "lookup")
-            self.assertEqual(len(workflow_tool_calls), 1)
-            self.assertEqual(workflow_tool_calls[0]["tool_name"], "lookup_refund")
-            self.assertEqual(workflow_tool_calls[0]["allowlisted_tools"], ["lookup_refund"])
-            self.assertTrue(workflow_tool_calls[0]["user_confirmed"])
+            self.assertEqual(len(workflow_tool_calls), 2)
+            self.assertEqual(
+                [call["tool_name"] for call in workflow_tool_calls],
+                ["lookup_refund", "audit_refund"],
+            )
+            self.assertTrue(all(call["user_confirmed"] for call in workflow_tool_calls))
+            self.assertEqual(len(workflow_sessions), 1)
+            self.assertEqual(workflow_sessions[0].open_count, 1)
+            self.assertTrue(workflow_sessions[0].closed)
             self.assertIsNone(workflow_request["api_key"])
             workflow_records = EvidenceStore(database).list_runs()
             workflow_record = next(
