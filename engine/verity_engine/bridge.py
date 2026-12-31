@@ -23,6 +23,7 @@ from .runner import validate_scenario
 from .scenario_io import load_scenario
 from .tool_audit import evaluate_tool_usage_policy
 from .trace_io import load_otlp_json
+from .passport import verify_passport, write_passport
 
 _MAX_REQUEST_BYTES = 1024 * 1024
 _MAX_RESPONSE_BYTES = 5 * 1024 * 1024
@@ -37,6 +38,8 @@ _ACTION_FIELDS = {
     "create_evidence_store": {"id", "action", "database_path"},
     "list_evidence": {"id", "action", "database_path", "limit"},
     "verify_evidence": {"id", "action", "database_path"},
+    "export_passport": {"id", "action", "database_path", "run_id", "output_path"},
+    "verify_passport": {"id", "action", "path"},
     "export_report": {
         "id", "action", "database_path", "output_path", "limit",
         "brand_name", "accent_color", "thorio_attribution",
@@ -170,6 +173,27 @@ def dispatch(request: Any) -> dict[str, Any]:
             database = _existing_database(request.get("database_path"))
             store = EvidenceStore(database)
             result = store.verify_chain()
+        elif action == "export_passport":
+            database = _existing_database(request.get("database_path"))
+            run_id = request.get("run_id")
+            output_path = request.get("output_path")
+            if not isinstance(run_id, str) or not 1 <= len(run_id) <= 128:
+                raise ValueError("run_id must be a bounded string")
+            if not isinstance(output_path, str) or not output_path or not Path(output_path).is_absolute():
+                raise ValueError("output_path must be an absolute local file path")
+            record = EvidenceStore(database).get_run(run_id)
+            if record is None:
+                raise FileNotFoundError("the selected evidence record was not found")
+            result = write_passport(output_path, record)
+        elif action == "verify_passport":
+            path = _absolute_file(request.get("path"), "Evidence Passport file")
+            if path.stat().st_size > 1024 * 1024:
+                raise ValueError("Evidence Passport exceeds the 1 MiB size limit")
+            try:
+                passport = json.loads(path.read_text(encoding="utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError("Evidence Passport must contain valid UTF-8 JSON") from exc
+            result = verify_passport(passport)
         elif action == "export_report":
             database = _existing_database(request.get("database_path"))
             output_path = request.get("output_path")
