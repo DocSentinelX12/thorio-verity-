@@ -205,31 +205,10 @@ jobs:
           deb="$(realpath "$deb")"
           package_name="$(dpkg-deb -f "$deb" Package)"
           sudo apt-get install -y "$deb"
-          desktop_binary="$(dpkg -L "$package_name" | grep '/thorio-verity-desktop
-
-      - name: Upload unsigned desktop packages
-        uses: actions/upload-artifact@v4
-        with:
-          name: thorio-verity-${{ matrix.os }}
-          path: apps/desktop/src-tauri/target/release/bundle/**
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
- | head -n 1)"
-          engine_binary="$(dpkg -L "$package_name" | grep '/verity-engine
-
-      - name: Upload unsigned desktop packages
-        uses: actions/upload-artifact@v4
-        with:
-          name: thorio-verity-${{ matrix.os }}
-          path: apps/desktop/src-tauri/target/release/bundle/**
-          if-no-files-found: error
-          retention-days: 7
- | head -n 1)"
-          test -n "$desktop_binary" && test -x "$desktop_binary"
-          test -n "$engine_binary" && test -x "$engine_binary"
+          test -x /usr/bin/thorio-verity-desktop
+          test -x "/usr/lib/Thorio Verity/verity-engine"
           dbus-run-session -- xvfb-run -a bash -c '
-            "$1" &
+            /usr/bin/thorio-verity-desktop &
             app_pid=$!
             sleep 10
             if ! kill -0 "$app_pid" 2>/dev/null; then
@@ -238,9 +217,9 @@ jobs:
             fi
             kill "$app_pid"
             wait "$app_pid" || true
-          ' _ "$desktop_binary"
-          sudo apt-get remove -y "$package_name"
-          test ! -e "$desktop_binary"
+          '
+          sudo apt-get remove -y thorio-verity
+          test ! -e /usr/bin/thorio-verity-desktop
           echo "Linux DEB install, launch, and uninstall smoke check passed."
 
       - name: Upload unsigned desktop packages
@@ -250,3 +229,4 @@ jobs:
           path: apps/desktop/src-tauri/target/release/bundle/**
           if-no-files-found: error
           retention-days: 7
+          compression-level: 0
