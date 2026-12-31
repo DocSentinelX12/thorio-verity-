@@ -44,7 +44,7 @@ These are deployment modes of one product, not separate products or disconnected
 
 The repository contains the initial product specifications and a local assurance engine: deterministic scenario checks, sanitized SQLite evidence history, portable Evidence Passports, official and white-label offline HTML reports with store-backed hash-chain verification, privacy-filtered OTLP JSON trace import with optional tool-name auditing, agent profiles, regression comparison, repeatable suite execution, modern/legacy local MCP stdio discovery, a local JSON-line bridge, and a Tauri desktop application with offline captured-response evaluation, one-shot customer-controlled agent scenario tests, explicit MCP tool calls, local evidence history, native file dialogs, OS credential storage, and offline report export.
 
-The desktop application is an early product, not a complete commercial release. The current hosted-provider adapter performs one prompt/response request per scenario. MCP is a separate single-tool testing path, not full multi-turn agent orchestration. The Business Self-Hosted edition, team workspaces, licensing, and client portals are planned and are not included in the current desktop build.
+The desktop application remains under active development and is not yet a complete commercial release. The current main branch includes a bounded multi-turn tool-calling workflow path for compatible endpoints, but this code has not yet passed the consolidated acceptance gate and is not in the published v0.1.0 installers. Customer-hosted multi-user workspaces, role-based access, and client portals remain unfinished.
 
 ## Desktop packaging verification
 
@@ -54,9 +54,9 @@ The first permanent customer release, [Thorio Verity v0.1.0](https://github.com/
 
 ## Connected workflow engine development
 
-The current main branch now contains an integrated workflow editor and local execution path. Workflows can run multiple one-shot agent requests, evaluate explicit assertions, branch on observed output, route execution failures to recovery steps, and pass earlier results into later agent prompts or MCP tool arguments. Allowlisted MCP tool steps use a persistent stdio session across the workflow. Workflow files can be imported and exported, and each execution appends one combined sanitized record to the existing evidence database for use by the existing history, Evidence Passport, and report screens.
+The current main branch now contains an integrated workflow editor and local execution path. Workflows can run multi-turn OpenAI-compatible tool-calling conversations, expose only explicitly allowlisted MCP tools to each agent step, receive tool results, and continue the same model conversation. Explicit MCP steps and model-selected calls share one persistent stdio session. Workflows also support assertions, branching, recovery paths, state passing, import/export, and one combined sanitized evidence record containing the ordered execution timeline and tool names/statuses without arguments or returned data.
 
-This implementation is under development and has not yet passed the consolidated acceptance gate. It is not included in the published v0.1.0 installers. The current adapter limits, including one-shot agent requests and one MCP server process per tool call, are documented in [workflow engine](documentation/workflow-engine.md).
+This implementation is under development and has not yet passed the consolidated acceptance gate. It is not included in the published v0.1.0 installers. Model-selected tool calling is limited to OpenAI-compatible chat-completion endpoints that support the standard function-calling format. This new main-branch implementation has not yet passed the consolidated acceptance gate and is not included in v0.1.0.
 
 ## MCP integration progress
 
@@ -73,9 +73,11 @@ separate one-call path can invoke one selected tool only after exact
 allowlisting, input-schema validation, and direct per-call confirmation.
 Timeouts and process failures do not trigger legacy downgrade or automatic
 retries. The connected workflow path in the current main branch can retain one
-MCP stdio session across multiple sequential tool steps; the standalone
-Connections action remains a single-tool call. This is not yet a complete
-AI-agent conversation test. Streamable HTTP is not implemented. See
+MCP stdio session across explicit tool steps and model-selected tool calls.
+The standalone Connections action remains a single-tool call. The model
+conversation is bounded to five tool rounds and ten total calls per agent
+step, and every tool is checked against the exact customer allowlist and
+discovered input schema. Streamable HTTP is not implemented. See
 [MCP connection safety](documentation/mcp-connection-safety.md).
 
 ## Non-goals
