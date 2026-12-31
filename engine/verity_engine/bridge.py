@@ -448,6 +448,7 @@ def dispatch(request: Any) -> dict[str, Any]:
                 metadata["adapter_type"] = "openai-compatible-chat-workflow"
                 safe_metadata = EvidenceStore._sanitize_agent_metadata(metadata)
                 mcp_settings = workflow.get("mcp")
+                mcp_session: list[StdioMCPClient | None] = [None]
 
                 def invoke_workflow_agent(prompt: str) -> str:
                     adapter = OpenAICompatibleAdapter(
@@ -463,13 +464,14 @@ def dispatch(request: Any) -> dict[str, Any]:
                 ) -> dict[str, Any]:
                     if mcp_settings is None:
                         raise ValueError("workflow MCP settings are missing")
-                    client = StdioMCPClient(
-                        command=mcp_settings["command"],
-                        env=mcp_settings.get("env", {}),
-                        cwd=mcp_settings.get("cwd"),
-                        timeout_seconds=mcp_settings.get("timeout_seconds", 10.0),
-                    )
-                    return client.call_tool(
+                    if mcp_session[0] is None:
+                        mcp_session[0] = StdioMCPClient(
+                            command=mcp_settings["command"],
+                            env=mcp_settings.get("env", {}),
+                            cwd=mcp_settings.get("cwd"),
+                            timeout_seconds=mcp_settings.get("timeout_seconds", 10.0),
+                        ).open_session()
+                    return mcp_session[0].call_tool_in_session(
                         tool_name,
                         arguments,
                         allowlisted_tools=allowed_tools,
@@ -485,6 +487,8 @@ def dispatch(request: Any) -> dict[str, Any]:
                     agent_timeout_seconds=agent_timeout,
                 )
             finally:
+                if mcp_session[0] is not None:
+                    mcp_session[0].close()
                 key_holder[0] = None
                 if "api_key" in request:
                     request["api_key"] = None
