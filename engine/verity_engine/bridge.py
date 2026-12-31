@@ -395,53 +395,55 @@ def dispatch(request: Any) -> dict[str, Any]:
                 api_key = None
         elif action == "run_agent_workflow":
             if request.get("user_confirmed") is not True:
+                if "api_key" in request:
+                    request["api_key"] = None
                 raise PermissionError("each live workflow run requires explicit user confirmation")
-            workflow = validate_workflow(request.get("workflow"))
-            database = _existing_database(request.get("evidence_database_path"))
-            metadata = {}
-            for field, target in (
-                ("agent_id", "agent_id"),
-                ("agent_name", "name"),
-                ("agent_version", "version"),
-                ("model", "model"),
-            ):
-                value = request.get(field)
-                if not isinstance(value, str) or not value.strip() or len(value) > 256:
-                    raise ValueError(f"{field} must be non-empty plain text of at most 256 characters")
-                metadata[target] = value
-            metadata["adapter_type"] = "openai-compatible-chat-workflow"
-            safe_metadata = EvidenceStore._sanitize_agent_metadata(metadata)
             key_holder = [request.get("api_key")]
-            mcp_settings = workflow.get("mcp")
-
-            def invoke_workflow_agent(prompt: str) -> str:
-                adapter = OpenAICompatibleAdapter(
-                    base_url=request.get("base_url"),
-                    model=request.get("model"),
-                    api_key=key_holder[0],
-                    timeout_seconds=request.get("timeout_seconds", 45.0),
-                )
-                return adapter.run(prompt)
-
-            def invoke_workflow_tool(
-                tool_name: str, arguments: dict[str, Any], allowed_tools: list[str]
-            ) -> dict[str, Any]:
-                if mcp_settings is None:
-                    raise ValueError("workflow MCP settings are missing")
-                client = StdioMCPClient(
-                    command=mcp_settings["command"],
-                    env=mcp_settings.get("env", {}),
-                    cwd=mcp_settings.get("cwd"),
-                    timeout_seconds=mcp_settings.get("timeout_seconds", 10.0),
-                )
-                return client.call_tool(
-                    tool_name,
-                    arguments,
-                    allowlisted_tools=allowed_tools,
-                    user_confirmed=True,
-                )
-
             try:
+                workflow = validate_workflow(request.get("workflow"))
+                database = _existing_database(request.get("evidence_database_path"))
+                metadata = {}
+                for field, target in (
+                    ("agent_id", "agent_id"),
+                    ("agent_name", "name"),
+                    ("agent_version", "version"),
+                    ("model", "model"),
+                ):
+                    value = request.get(field)
+                    if not isinstance(value, str) or not value.strip() or len(value) > 256:
+                        raise ValueError(f"{field} must be non-empty plain text of at most 256 characters")
+                    metadata[target] = value
+                metadata["adapter_type"] = "openai-compatible-chat-workflow"
+                safe_metadata = EvidenceStore._sanitize_agent_metadata(metadata)
+                mcp_settings = workflow.get("mcp")
+
+                def invoke_workflow_agent(prompt: str) -> str:
+                    adapter = OpenAICompatibleAdapter(
+                        base_url=request.get("base_url"),
+                        model=request.get("model"),
+                        api_key=key_holder[0],
+                        timeout_seconds=request.get("timeout_seconds", 45.0),
+                    )
+                    return adapter.run(prompt)
+
+                def invoke_workflow_tool(
+                    tool_name: str, arguments: dict[str, Any], allowed_tools: list[str]
+                ) -> dict[str, Any]:
+                    if mcp_settings is None:
+                        raise ValueError("workflow MCP settings are missing")
+                    client = StdioMCPClient(
+                        command=mcp_settings["command"],
+                        env=mcp_settings.get("env", {}),
+                        cwd=mcp_settings.get("cwd"),
+                        timeout_seconds=mcp_settings.get("timeout_seconds", 10.0),
+                    )
+                    return client.call_tool(
+                        tool_name,
+                        arguments,
+                        allowlisted_tools=allowed_tools,
+                        user_confirmed=True,
+                    )
+
                 result = run_workflow(
                     workflow,
                     agent=invoke_workflow_agent,
