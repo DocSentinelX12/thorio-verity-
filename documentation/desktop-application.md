@@ -36,13 +36,13 @@ outside the application by the developer.
   be opened later through Browse and Load evidence to use it as the active
   evidence database.
 - The sidecar resource must be built separately for each target OS.
-- GitHub Actions run [#26](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52925224396)
+- GitHub Actions run [#27](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52931928126)
   completed successfully on December 31, 2026. All five jobs passed:
   the consolidated product acceptance gate, Windows x64 packaging and
   install/launch/uninstall smoke check, Apple Silicon macOS packaging and
   install/launch smoke check, Intel macOS packaging and install/launch smoke
   check, and Linux x64 DEB packaging and install/launch/uninstall smoke check.
-  All four platform artifact uploads succeeded.
+  All four platform artifact uploads succeeded. The run #27 artifacts are retained for 30 days and expire January 30, 2027.
 - The workflow's successful checks ran on GitHub-hosted machines. They do not
   replace installation and first-use verification on independent customer
   devices. The installers are unsigned and may display operating-system
