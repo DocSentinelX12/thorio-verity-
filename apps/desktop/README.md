@@ -97,4 +97,4 @@ GitHub Actions run [#27](https://github.com/DocSentinelX12/thorio-verity-/action
 
 This verifies those automated checks on GitHub-hosted machines only. It does not establish compatibility with every customer device or operating-system configuration. Installers are unsigned and may trigger operating-system security warnings. Windows requires the supported system WebView2 Runtime. Linux saved-credential support requires an available Secret Service implementation.
 
-The run #27 artifacts are temporary GitHub Actions artifacts and expire January 30, 2027. They are not a permanent release channel. Do not describe this build as a signed or fully production-ready commercial release.
+The run #27 artifacts are temporary GitHub Actions artifacts and expire January 7, 2027. Future workflow runs will retain artifacts for 30 days. They are not a permanent release channel. Do not describe this build as a signed or fully production-ready commercial release.
