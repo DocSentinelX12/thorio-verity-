@@ -110,6 +110,10 @@ def _validate_record(record: Any) -> dict[str, Any]:
                 if not isinstance(step["selected_path"], str) or len(step["selected_path"]) > 80:
                     raise ValueError("evidence workflow selected path is invalid")
                 safe_step["selected_path"] = step["selected_path"]
+            if "condition_passed" in step:
+                if type(step["condition_passed"]) is not bool:
+                    raise ValueError("evidence workflow branch outcome is invalid")
+                safe_step["condition_passed"] = step["condition_passed"]
             if "tool_calls" in step:
                 calls = step["tool_calls"]
                 if not isinstance(calls, list) or len(calls) > 10:
@@ -258,6 +262,8 @@ def build_html_report(
             detail = step["step_id"] + " · " + step["type"] + " · " + step["status"].upper()
             if step.get("selected_path"):
                 detail += " · route " + step["selected_path"]
+            if "condition_passed" in step:
+                detail += " · condition " + ("matched" if step["condition_passed"] else "not matched")
             if step.get("attempts"):
                 detail += " · attempts " + str(step["attempts"])
             workflow_rows.append(
