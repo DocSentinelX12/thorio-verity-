@@ -353,13 +353,20 @@
       const mcpSteps = Array.isArray(workflow.steps)
         ? workflow.steps.filter((step) => step && step.type === "mcp_tool")
         : [];
-      if (mcpSteps.length) {
+      const modelToolSteps = Array.isArray(workflow.steps)
+        ? workflow.steps.filter((step) => step && step.type === "agent" && Array.isArray(step.tools) && step.tools.length)
+        : [];
+      const requestedTools = new Set([
+        ...mcpSteps.map((step) => step.tool_name),
+        ...modelToolSteps.flatMap((step) => step.tools)
+      ]);
+      if (requestedTools.size) {
         if (!discoveredMcpCommand || !Array.isArray(discoveredMcpTools) || !discoveredMcpTools.length) {
-          throw new Error("Open Connections and discover the customer MCP server before running a workflow that contains tool steps.");
+          throw new Error("Open Connections and discover the customer MCP server before running a workflow that uses tools.");
         }
-        for (const step of mcpSteps) {
-          if (!discoveredMcpTools.some((tool) => tool.name === step.tool_name)) {
-            throw new Error("Workflow tool " + step.tool_name + " was not discovered on the currently connected MCP server.");
+        for (const name of requestedTools) {
+          if (typeof name !== "string" || !discoveredMcpTools.some((tool) => tool.name === name)) {
+            throw new Error("Workflow tool " + name + " was not discovered on the currently connected MCP server.");
           }
         }
         workflow.mcp = {command:discoveredMcpCommand,env:discoveredMcpEnv || {}};
@@ -397,7 +404,10 @@
         const details = [
           step.step_id + ": " + step.status.toUpperCase(),
           step.attempts ? "attempts " + step.attempts : "",
-          step.selected_path ? "route " + step.selected_path : ""
+          step.selected_path ? "route " + step.selected_path : "",
+          Array.isArray(step.tool_calls) && step.tool_calls.length
+            ? "tools " + step.tool_calls.map((call) => call.name + " (" + call.status + ")").join(", ")
+            : ""
         ].filter(Boolean).join(" · ");
         return details;
       }).join("\n");
