@@ -450,18 +450,7 @@ def dispatch(request: Any) -> dict[str, Any]:
                 safe_metadata = EvidenceStore._sanitize_agent_metadata(metadata)
                 mcp_settings = workflow.get("mcp")
 
-                def invoke_workflow_agent(prompt: str) -> str:
-                    adapter = OpenAICompatibleAdapter(
-                        base_url=request.get("base_url"),
-                        model=request.get("model"),
-                        api_key=key_holder[0],
-                        timeout_seconds=agent_timeout,
-                    )
-                    return adapter.run(prompt)
-
-                def invoke_workflow_tool(
-                    tool_name: str, arguments: dict[str, Any], allowed_tools: list[str]
-                ) -> dict[str, Any]:
+                def ensure_workflow_mcp_session() -> StdioMCPClient:
                     if mcp_settings is None:
                         raise ValueError("workflow MCP settings are missing")
                     if mcp_session[0] is None:
@@ -471,7 +460,34 @@ def dispatch(request: Any) -> dict[str, Any]:
                             cwd=mcp_settings.get("cwd"),
                             timeout_seconds=mcp_settings.get("timeout_seconds", 10.0),
                         ).open_session()
-                    return mcp_session[0].call_tool_in_session(
+                    return mcp_session[0]
+
+                def invoke_workflow_agent(
+                    prompt: str, allowed_tools: list[str] | None = None
+                ) -> str | dict[str, Any]:
+                    adapter = OpenAICompatibleAdapter(
+                        base_url=request.get("base_url"),
+                        model=request.get("model"),
+                        api_key=key_holder[0],
+                        timeout_seconds=agent_timeout,
+                    )
+                    if allowed_tools:
+                        session = ensure_workflow_mcp_session()
+                        definitions = session.openai_tool_definitions(allowed_tools)
+                        return adapter.run_with_tools(
+                            prompt,
+                            definitions,
+                            lambda name, arguments: invoke_workflow_tool(
+                                name, arguments, allowed_tools
+                            ),
+                        )
+                    return adapter.run(prompt)
+
+                def invoke_workflow_tool(
+                    tool_name: str, arguments: dict[str, Any], allowed_tools: list[str]
+                ) -> dict[str, Any]:
+                    session = ensure_workflow_mcp_session()
+                    return session.call_tool_in_session(
                         tool_name,
                         arguments,
                         allowlisted_tools=allowed_tools,
