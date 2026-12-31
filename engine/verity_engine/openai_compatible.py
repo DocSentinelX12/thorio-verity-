@@ -297,7 +297,7 @@ class OpenAICompatibleAdapter:
         headers = {
             "Accept": "application/json",
             "Content-Type": "application/json",
-            "User-Agent": "Thorio-Verity/0.1",
+            "User-Agent": "Thorio-Verity/0.2.0",
         }
         if self._api_key:
             headers["Authorization"] = "Bearer " + self._api_key.decode("ascii")
@@ -363,7 +363,7 @@ class OpenAICompatibleAdapter:
         headers = {
             "Accept": "application/json",
             "Content-Type": "application/json",
-            "User-Agent": "Thorio-Verity/0.1",
+            "User-Agent": "Thorio-Verity/0.2.0",
         }
         if self._api_key:
             headers["Authorization"] = "Bearer " + self._api_key.decode("ascii")
