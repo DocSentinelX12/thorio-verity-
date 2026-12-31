@@ -1239,6 +1239,24 @@ for line in sys.stdin:
                 self.assertTrue(uploaded["ok"], uploaded)
                 self.assertEqual(uploaded["result"]["id"], "browser-upload-scenario")
 
+                imported_database = browser_post({
+                    "id": "browser-database-import",
+                    "action": "list_evidence",
+                    "database_path": "browser-upload",
+                    "limit": 1000,
+                    "browser_upload": {
+                        "name": "existing-evidence.sqlite3",
+                        "content_base64": base64.b64encode(database.read_bytes()).decode("ascii"),
+                    },
+                })
+                self.assertTrue(imported_database["ok"], imported_database)
+                self.assertTrue(imported_database["result"]["records"])
+                self.assertTrue(
+                    imported_database["browser_database_path"].startswith(
+                        str(browser_data / "imports")
+                    )
+                )
+
                 with self.assertRaises(urllib.error.HTTPError) as rejected_session:
                     browser_post(
                         {"id": "browser-rejected", "action": "health"},
