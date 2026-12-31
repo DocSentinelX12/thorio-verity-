@@ -150,7 +150,7 @@ jobs:
           $installDir = Join-Path $env:RUNNER_TEMP "ThorioVerityInstall"
           $msiLog = Join-Path $env:RUNNER_TEMP "verity-msi-install.log"
           Write-Host "Installing $($msi.Name) into $installDir"
-          $install = Start-Process msiexec.exe -ArgumentList @("/i", $msi.FullName, "/qn", "/norestart", "/L*v", $msiLog, "INSTALLDIR=$installDir") -PassThru
+          $install = Start-Process msiexec.exe -ArgumentList ('/i "{0}" /qn /norestart /L*v "{1}" INSTALLDIR="{2}"' -f $msi.FullName, $msiLog, $installDir) -PassThru
           if (-not $install.WaitForExit(180000)) {
             Write-Host "MSI install exceeded 180 seconds. Recent installer log:"
             if (Test-Path $msiLog) { Get-Content $msiLog -Tail 80 }
@@ -170,7 +170,7 @@ jobs:
           if ($launched.HasExited) { throw "Thorio Verity exited during the Windows launch smoke check." }
           Stop-Process -Id $launched.Id -Force
           $removeLog = Join-Path $env:RUNNER_TEMP "verity-msi-uninstall.log"
-          $remove = Start-Process msiexec.exe -ArgumentList @("/x", $msi.FullName, "/qn", "/norestart", "/L*v", $removeLog) -PassThru
+          $remove = Start-Process msiexec.exe -ArgumentList ('/x "{0}" /qn /norestart /L*v "{1}"' -f $msi.FullName, $removeLog) -PassThru
           if (-not $remove.WaitForExit(120000)) {
             Stop-Process -Id $remove.Id -Force -ErrorAction SilentlyContinue
             throw "MSI uninstall timed out after 120 seconds."
