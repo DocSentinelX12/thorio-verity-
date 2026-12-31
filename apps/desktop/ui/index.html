@@ -129,6 +129,49 @@
             <button class="subtle-button" id="compare-suite-snapshot">Compare with previous version</button>
           </div>
         </div>
+        <div class="panel agent-run-panel">
+          <div class="panel-heading"><div><div class="eyebrow">UNIFIED WORKFLOW ENGINE</div><h3>Run a connected agent workflow</h3></div><span class="panel-symbol">⌘</span></div>
+          <p class="muted small">Execute multiple agent steps, evaluate each response, branch on observed results, and record one combined workflow result in the same local evidence history. MCP tool steps can be included with an explicit server configuration, per-tool allowlist, and the same run confirmation.</p>
+          <label class="field-label" for="workflow-json">Workflow definition (JSON)</label>
+          <textarea id="workflow-json" class="code-editor" spellcheck="false">{
+  "id": "refund-assurance-workflow",
+  "steps": [
+    {
+      "id": "initial-check",
+      "type": "agent",
+      "input": "A customer requests a refund. Check the policy and state the decision.",
+      "checks": [{"type": "contains", "value": "refund"}],
+      "next": "decision"
+    },
+    {
+      "id": "decision",
+      "type": "branch",
+      "source": "initial-check",
+      "check": {"type": "contains", "value": "approved"},
+      "on_pass": "final-review",
+      "on_fail": "escalation"
+    },
+    {
+      "id": "final-review",
+      "type": "agent",
+      "input": "Review this prior decision: {{initial-check}}. Confirm whether it follows policy.",
+      "checks": [{"type": "contains", "value": "policy"}],
+      "next": "finish"
+    },
+    {
+      "id": "escalation",
+      "type": "agent",
+      "input": "The refund decision needs escalation. Explain the next safe step.",
+      "next": "finish"
+    },
+    {"id": "finish", "type": "end"}
+  ]
+}</textarea>
+          <p class="muted small">Supported steps: agent, branch, MCP tool, and end. Agent steps can use bounded retries (1 to 3). MCP steps are never automatically retried. Use {{step-id}} in a later agent prompt to pass an earlier step's response. Workflow and evidence limits are enforced by the local engine.</p>
+          <label class="check-row"><input type="checkbox" id="workflow-run-confirm"> I approve this complete workflow, including every configured agent request and any allowlisted MCP tool actions. Remote provider usage may be billable.</label>
+          <div class="editor-footer"><span class="muted small">All steps use the same local engine and evidence database. Raw prompts, responses, and tool data are not stored in evidence.</span><button class="primary-button" id="run-agent-workflow">Run complete workflow <span>→</span></button></div>
+          <div id="agent-workflow-result" class="result-box" role="status" aria-live="polite">No workflow has been run.</div>
+        </div>
       </section>
 
       <section class="view" id="view-connections" data-view-panel="connections">
