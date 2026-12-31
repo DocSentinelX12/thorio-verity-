@@ -56,7 +56,7 @@ def validate_workflow(
             raise ValueError("workflow step IDs must be unique")
         identifiers.add(step_id)
         if kind == "agent":
-            allowed = {"id", "type", "input", "checks", "next", "max_attempts", "retry_safe"}
+            allowed = {"id", "type", "input", "checks", "next", "max_attempts", "retry_safe", "on_error"}
             if set(step) - allowed or not isinstance(step.get("input"), str):
                 raise ValueError(f"agent step {step_id} has unsupported fields or missing input")
             checks = step.get("checks", [])
@@ -73,7 +73,7 @@ def validate_workflow(
             if attempts > 1 and retry_safe is not True:
                 raise ValueError("agent retries require an explicit retry_safe declaration")
         elif kind == "mcp_tool":
-            allowed = {"id", "type", "tool_name", "arguments", "allowed_tools", "checks", "next"}
+            allowed = {"id", "type", "tool_name", "arguments", "allowed_tools", "checks", "next", "on_error"}
             if set(step) - allowed:
                 raise ValueError(f"MCP step {step_id} contains unsupported fields")
             if not isinstance(step.get("tool_name"), str) or not step["tool_name"].strip():
@@ -120,6 +120,9 @@ def validate_workflow(
             target = step.get("next")
             if not isinstance(target, str) or not target:
                 raise ValueError(f"step {step_id}.next must name the next step")
+            on_error = step.get("on_error")
+            if on_error is not None and (not isinstance(on_error, str) or not on_error):
+                raise ValueError(f"step {step_id}.on_error must be a step ID")
     if not any(step["type"] == "agent" for step in steps):
         raise ValueError("workflow must contain at least one agent step")
     by_id = {step["id"]: step for step in steps}
@@ -128,7 +131,8 @@ def validate_workflow(
     for step in steps:
         kind = step["type"]
         targets = (
-            [step.get("next")] if kind in {"agent", "mcp_tool"}
+            [step["next"]] + ([step["on_error"]] if step.get("on_error") else [])
+            if kind in {"agent", "mcp_tool"}
             else [step["on_pass"], step["on_fail"]] if kind == "branch"
             else []
         )
@@ -154,7 +158,8 @@ def validate_workflow(
         node = by_id[step_id]
         node_kind = node["type"]
         targets = (
-            [node["next"]] if node_kind in {"agent", "mcp_tool"}
+            [node["next"]] + ([node["on_error"]] if node.get("on_error") else [])
+            if node_kind in {"agent", "mcp_tool"}
             else [node["on_pass"], node["on_fail"]] if node_kind == "branch"
             else []
         )
@@ -218,10 +223,10 @@ def validate_workflow(
         kind = step["type"]
         if kind == "agent":
             own_runtime = agent_timeout_seconds * step.get("max_attempts", 1)
-            targets = [step["next"]]
+            targets = [step["next"]] + ([step["on_error"]] if step.get("on_error") else [])
         elif kind == "mcp_tool":
             own_runtime = mcp.get("timeout_seconds", 10.0) if isinstance(mcp, dict) else 10.0
-            targets = [step["next"]]
+            targets = [step["next"]] + ([step["on_error"]] if step.get("on_error") else [])
         elif kind == "branch":
             own_runtime = 0.0
             targets = [step["on_pass"], step["on_fail"]]
@@ -360,8 +365,12 @@ def run_workflow(
                     "index": len(evidence_checks), "type": "workflow_step",
                     "expected": f"{current} completed", "passed": False,
                 })
+                outputs[current] = '{"execution_status":"error"}'
+                current = step.get("on_error")
                 events.append(event)
-                break
+                if current is None:
+                    break
+                continue
             outputs[current] = response
             step_passed = True
             for check in step.get("checks", []):
@@ -396,8 +405,12 @@ def run_workflow(
                     "index": len(evidence_checks), "type": "workflow_tool",
                     "expected": f"{current} authorized tool call completed", "passed": False,
                 })
+                outputs[current] = '{"execution_status":"error"}'
+                current = step.get("on_error")
                 events.append(event)
-                break
+                if current is None:
+                    break
+                continue
             if tool_result.get("is_error") is True:
                 event["status"] = "failed"
                 passed = False
@@ -405,8 +418,12 @@ def run_workflow(
                     "index": len(evidence_checks), "type": "workflow_tool",
                     "expected": f"{current} authorized tool call completed", "passed": False,
                 })
+                outputs[current] = '{"execution_status":"error"}'
+                current = step.get("on_error")
                 events.append(event)
-                break
+                if current is None:
+                    break
+                continue
             try:
                 output = json.dumps(tool_result, ensure_ascii=False, sort_keys=True)
                 output_size = len(output.encode("utf-8"))
@@ -417,8 +434,12 @@ def run_workflow(
                     "index": len(evidence_checks), "type": "workflow_tool",
                     "expected": f"{current} tool result was usable", "passed": False,
                 })
+                outputs[current] = '{"execution_status":"error"}'
+                current = step.get("on_error")
                 events.append(event)
-                break
+                if current is None:
+                    break
+                continue
             if output_size > 512 * 1024:
                 event["status"] = "failed"
                 passed = False
@@ -426,8 +447,12 @@ def run_workflow(
                     "index": len(evidence_checks), "type": "workflow_tool",
                     "expected": f"{current} tool result was within size limits", "passed": False,
                 })
+                outputs[current] = '{"execution_status":"error"}'
+                current = step.get("on_error")
                 events.append(event)
-                break
+                if current is None:
+                    break
+                continue
             outputs[current] = output
             tool_checks_passed = True
             for check in step["checks"]:
