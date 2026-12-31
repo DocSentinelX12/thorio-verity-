@@ -85,7 +85,7 @@ jobs:
           fi
           app_version="$(python3 -c 'import json; print(json.load(open("apps/desktop/src-tauri/tauri.conf.json", encoding="utf-8"))["version"])')"
           cargo_version="$(sed -n 's/^version = "\(.*\)"/\1/p' apps/desktop/src-tauri/Cargo.toml | head -n 1)"
-          engine_version="$(sed -n 's/^CLIENT_VERSION = "\(.*\)"/\1/p' engine/verity_engine/mcp_protocol.py | head -n 1)"
+          engine_version="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' engine/verity_engine/__init__.py | head -n 1)"
           if [[ "$RELEASE_TAG" != "v$app_version" || "$cargo_version" != "$app_version" || "$engine_version" != "$app_version" ]]; then
             echo "Release tag, Tauri app version, Cargo package version, and engine client version must match." >&2
             echo "Tag: $RELEASE_TAG, Tauri: $app_version, Cargo: $cargo_version, Engine: $engine_version" >&2
