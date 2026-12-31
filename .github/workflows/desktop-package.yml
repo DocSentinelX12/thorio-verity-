@@ -44,6 +44,8 @@ jobs:
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.92.0
 
       - name: Run the single product acceptance test and frontend/config checks
         run: |
