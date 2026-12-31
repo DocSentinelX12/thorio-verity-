@@ -5,9 +5,9 @@ use keyring::Entry;
 const SERVICE: &str = "com.thorio.verity";
 
 fn validate_id(id: &str) -> Result<(), String> {
-    let valid_characters = id.chars().all(|character| {
-        character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-')
-    });
+    let valid_characters = id
+        .chars()
+        .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-'));
     if id.is_empty() || id.len() > 64 || !valid_characters {
         return Err(
             "Credential label must be 1-64 letters, numbers, dots, underscores, or hyphens."
@@ -35,12 +35,9 @@ fn validate_secret(secret: &str) -> Result<(), String> {
 
 pub fn save(id: &str, secret: &str) -> Result<(), String> {
     validate_secret(secret)?;
-    entry(id)?
-        .set_password(secret)
-        .map_err(|_| {
-            "The API key could not be saved to the operating-system credential store."
-                .to_string()
-        })
+    entry(id)?.set_password(secret).map_err(|_| {
+        "The API key could not be saved to the operating-system credential store.".to_string()
+    })
 }
 
 pub fn get(id: &str) -> Result<String, String> {
