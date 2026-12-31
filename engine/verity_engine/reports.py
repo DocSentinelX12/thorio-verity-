@@ -77,6 +77,58 @@ def _validate_record(record: Any) -> dict[str, Any]:
                 raise ValueError("evidence agent metadata contains an invalid field")
             safe_agent[field] = value
 
+    safe_workflow_steps = None
+    if "workflow_steps" in result:
+        workflow_steps = result["workflow_steps"]
+        if not isinstance(workflow_steps, list) or len(workflow_steps) > 50:
+            raise ValueError("evidence workflow_steps must contain at most 50 entries")
+        safe_workflow_steps = []
+        for step in workflow_steps:
+            if not isinstance(step, dict):
+                raise ValueError("evidence workflow step must be an object")
+            step_id, step_type, step_status = (
+                step.get("step_id"), step.get("type"), step.get("status")
+            )
+            if (
+                not isinstance(step_id, str) or not 1 <= len(step_id) <= 80
+                or step_type not in {"agent", "mcp_tool", "branch", "end"}
+                or step_status not in {"passed", "failed"}
+            ):
+                raise ValueError("evidence workflow step identity or status is invalid")
+            safe_step = {
+                "step_id": step_id,
+                "type": step_type,
+                "status": step_status,
+            }
+            if "attempts" in step:
+                if type(step["attempts"]) is not int or not 1 <= step["attempts"] <= 3:
+                    raise ValueError("evidence workflow attempts is invalid")
+                safe_step["attempts"] = step["attempts"]
+            if "selected_path" in step:
+                if not isinstance(step["selected_path"], str) or len(step["selected_path"]) > 80:
+                    raise ValueError("evidence workflow selected path is invalid")
+                safe_step["selected_path"] = step["selected_path"]
+            if "tool_calls" in step:
+                calls = step["tool_calls"]
+                if not isinstance(calls, list) or len(calls) > 10:
+                    raise ValueError("evidence workflow tool calls are invalid")
+                safe_calls = []
+                for call in calls:
+                    if (
+                        not isinstance(call, dict)
+                        or set(call) != {"name", "status"}
+                        or not isinstance(call["name"], str)
+                        or not 1 <= len(call["name"]) <= 128
+                        or call["status"] not in {"completed", "failed"}
+                    ):
+                        raise ValueError("evidence workflow tool audit is invalid")
+                    safe_calls.append({
+                        "name": call["name"],
+                        "status": call["status"],
+                    })
+                safe_step["tool_calls"] = safe_calls
+            safe_workflow_steps.append(safe_step)
+
     safe_checks = []
     for index, check in enumerate(checks):
         if not isinstance(check, dict):
@@ -108,6 +160,8 @@ def _validate_record(record: Any) -> dict[str, Any]:
     }
     if safe_agent is not None:
         safe_record["agent"] = safe_agent
+    if safe_workflow_steps is not None:
+        safe_record["workflow_steps"] = safe_workflow_steps
     return safe_record
 
 
@@ -196,6 +250,28 @@ def build_html_report(
             + "</strong></li>"
             for check in record["checks"]
         )
+        workflow_rows = []
+        for step in record.get("workflow_steps", []):
+            detail = step["step_id"] + " · " + step["type"] + " · " + step["status"].upper()
+            if step.get("selected_path"):
+                detail += " · route " + step["selected_path"]
+            if step.get("attempts"):
+                detail += " · attempts " + str(step["attempts"])
+            workflow_rows.append(
+                "<li><span>" + html.escape(detail, quote=True) + "</span></li>"
+            )
+            for call in step.get("tool_calls", []):
+                call_detail = "Tool " + call["name"] + " · " + call["status"].upper()
+                workflow_rows.append(
+                    "<li class=\\"tool-audit\\"><span>"
+                    + html.escape(call_detail, quote=True)
+                    + "</span></li>"
+                )
+        workflow_html = (
+            '<h3 class="timeline-title">Workflow timeline</h3><ul class="checks timeline">'
+            + "".join(workflow_rows) + "</ul>"
+            if workflow_rows else ""
+        )
         agent_meta = record.get("agent")
         agent_line = ""
         if agent_meta:
@@ -222,7 +298,9 @@ def build_html_report(
             + agent_line
             + '<ul class="checks">'
             + check_rows
-            + '</ul><details><summary>Evidence integrity</summary><p>Record hash: <code>'
+            + '</ul>'
+            + workflow_html
+            + '<details><summary>Evidence integrity</summary><p>Record hash: <code>'
             + record["record_hash"]
             + '</code></p><p>Previous hash: <code>'
             + record["previous_hash"]
@@ -258,6 +336,8 @@ def build_html_report(
         "justify-content:space-between;gap:12px}.pass{color:#147a45}.fail{color:#b42318}"
         ".checks{list-style:none;margin:18px 0 0;padding:0}.checks li{display:flex;"
         "justify-content:space-between;border-top:1px solid var(--line);padding:9px 0}"
+        ".timeline-title{font-size:14px;margin:18px 0 0}.timeline li{font-size:13px;color:var(--muted)}"
+        ".timeline .tool-audit{padding-left:18px}"
         "details{margin-top:16px;color:var(--muted);font-size:12px}code{overflow-wrap:anywhere}"
         ".disclaimer{background:#fff;border-left:4px solid var(--accent);padding:16px;"
         "margin:24px 0;color:var(--muted)}.chain{padding:12px 14px;border-radius:8px;"
