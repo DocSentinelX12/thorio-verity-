@@ -214,7 +214,8 @@
       );
       refreshDashboard();
     } catch (error) {
-      showResult($("#agent-run-result"), error.message + "\n\nIf the request or evidence save failed, check the provider and local database before retrying. The request may already have completed.", "error");
+      await refreshEvidenceHistory(databasePath);
+      showResult($("#agent-run-result"), error.message + "\n\nAny safely recorded failed execution has been added to local evidence history. Check the provider and local database before retrying because the request may already have completed.", "error");
     } finally {
       if (!useSavedCredential) $("#agent-api-key").value = "";
       $("#agent-run-confirm").checked = false;
@@ -284,7 +285,8 @@
       );
       refreshDashboard();
     } catch (error) {
-      showResult($("#agent-suite-result"), error.message + "\n\nIf a request failed midway, earlier scenario evidence remains saved. Check evidence history before retrying.", "error");
+      await refreshEvidenceHistory(databasePath);
+      showResult($("#agent-suite-result"), error.message + "\n\nAny completed or failed execution records have been refreshed in local evidence history. Check the provider and local database before retrying.", "error");
     } finally {
       if (!useSavedCredential) $("#agent-api-key").value = "";
       $("#suite-run-confirm").checked = false;
@@ -503,6 +505,20 @@
       body.appendChild(tr);
     });
     table.appendChild(body); container.replaceChildren(table);
+  }
+  async function refreshEvidenceHistory(path) {
+    if (!path) return;
+    try {
+      const result = await engineRequest("list_evidence", {database_path:path,limit:1000});
+      currentDatabase = path;
+      $("#database-path").value = path;
+      $("#report-database").value = path;
+      $("#agent-evidence-database").value = path;
+      $("#evidence-count").textContent = String(result.records.length);
+      renderEvidence(result.records);
+    } catch (_) {
+      // Preserve the original agent error; the evidence database may be unavailable.
+    }
   }
   $("#verify-evidence").addEventListener("click", async () => {
     const path = $("#database-path").value.trim();
