@@ -1,6 +1,6 @@
 [package]
 name = "thorio-verity-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "Customer-controlled AI agent assurance desktop application"
 authors = ["Thorio"]
 edition = "2021"
