@@ -56,7 +56,7 @@ def validate_workflow(
             raise ValueError("workflow step IDs must be unique")
         identifiers.add(step_id)
         if kind == "agent":
-            allowed = {"id", "type", "input", "checks", "next", "max_attempts", "retry_safe", "on_error"}
+            allowed = {"id", "type", "input", "checks", "next", "max_attempts", "retry_safe", "on_error", "tools"}
             if set(step) - allowed or not isinstance(step.get("input"), str):
                 raise ValueError(f"agent step {step_id} has unsupported fields or missing input")
             checks = step.get("checks", [])
@@ -72,6 +72,14 @@ def validate_workflow(
                 raise ValueError("agent retry_safe must be a boolean")
             if attempts > 1 and retry_safe is not True:
                 raise ValueError("agent retries require an explicit retry_safe declaration")
+            agent_tools = step.get("tools", [])
+            if (
+                not isinstance(agent_tools, list)
+                or len(agent_tools) > 20
+                or any(not isinstance(name, str) or not name or len(name) > 128 for name in agent_tools)
+                or len(set(agent_tools)) != len(agent_tools)
+            ):
+                raise ValueError(f"agent step {step_id}.tools must be a unique list of at most 20 MCP tool names")
         elif kind == "mcp_tool":
             allowed = {"id", "type", "tool_name", "arguments", "allowed_tools", "checks", "next", "on_error"}
             if set(step) - allowed:
@@ -216,13 +224,13 @@ def validate_workflow(
         timeout = mcp.get("timeout_seconds", 10.0)
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0.05 <= timeout <= 60:
             raise ValueError("workflow.mcp.timeout_seconds must be between 0.05 and 60")
-    if any(step["type"] == "mcp_tool" for step in steps) and mcp is None:
+    if any(step["type"] == "mcp_tool" or (step["type"] == "agent" and step.get("tools")) for step in steps) and mcp is None:
         raise ValueError("MCP workflow steps require workflow.mcp connection settings")
     longest_runtime: dict[str, float] = {}
     for step in reversed(steps):
         kind = step["type"]
         if kind == "agent":
-            own_runtime = agent_timeout_seconds * step.get("max_attempts", 1)
+            own_runtime = agent_timeout_seconds * step.get("max_attempts", 1) * (6 if step.get("tools") else 1)
             targets = [step["next"]] + ([step["on_error"]] if step.get("on_error") else [])
         elif kind == "mcp_tool":
             own_runtime = mcp.get("timeout_seconds", 10.0) if isinstance(mcp, dict) else 10.0
@@ -379,7 +387,30 @@ def run_workflow(
             error = False
             for attempt in range(1, attempts + 1):
                 try:
-                    response = agent(prompt)
+                    agent_result = (
+                        agent(prompt, step.get("tools", []))
+                        if step.get("tools")
+                        else agent(prompt)
+                    )
+                    if isinstance(agent_result, dict):
+                        if set(agent_result) != {"text", "tool_calls"}:
+                            raise ValueError("agent adapter returned an invalid tool conversation result")
+                        response = agent_result["text"]
+                        tool_audit = agent_result["tool_calls"]
+                        if (
+                            not isinstance(tool_audit, list)
+                            or any(
+                                not isinstance(item, dict)
+                                or set(item) != {"name", "status"}
+                                or not isinstance(item["name"], str)
+                                or item["status"] != "completed"
+                                for item in tool_audit
+                            )
+                        ):
+                            raise ValueError("agent adapter returned an invalid tool audit")
+                        event["tool_calls"] = tool_audit
+                    else:
+                        response = agent_result
                     if not isinstance(response, str):
                         raise ValueError("agent adapter returned a non-text response")
                     if len(response.encode("utf-8")) > 512 * 1024:
