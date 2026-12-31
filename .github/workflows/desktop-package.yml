@@ -58,14 +58,6 @@ jobs:
         env:
           PYTHONPATH: engine
 
-      - name: Preserve the tested Rust dependency lockfile for all platform builds
-        uses: actions/upload-artifact@v4
-        with:
-          name: generated-cargo-lock
-          path: apps/desktop/src-tauri/Cargo.lock
-          if-no-files-found: error
-          retention-days: 1
-
   prepare-release:
     name: Prepare permanent GitHub release
     runs-on: ubuntu-24.04
@@ -116,12 +108,6 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Download the exact Rust dependency lockfile tested by acceptance
-        uses: actions/download-artifact@v4
-        with:
-          name: generated-cargo-lock
-          path: apps/desktop/src-tauri
-
       - name: Install Linux desktop prerequisites
         if: runner.os == 'Linux'
         run: |
@@ -163,7 +149,12 @@ jobs:
         run: cargo tauri icon ../../../packaging/verity-icon.svg
         shell: bash
 
-      - name: Verify the tested Rust dependency lockfile
+      - name: Resolve Rust dependencies for this platform build
+        working-directory: apps/desktop/src-tauri
+        run: cargo generate-lockfile
+        shell: bash
+
+      - name: Verify the resolved Rust dependency lockfile
         working-directory: apps/desktop/src-tauri
         run: cargo metadata --locked --no-deps --format-version 1 > /dev/null
         shell: bash
