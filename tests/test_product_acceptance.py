@@ -586,6 +586,35 @@ class ProductAcceptanceTest(unittest.TestCase):
                         lambda name, arguments: self.fail("unauthorized tool was executed"),
                     )
             self.assertIsNone(unauthorized_adapter._api_key)
+            failed_tool_adapter = OpenAICompatibleAdapter(
+                base_url="https://provider.example/v1",
+                model="fixture-model",
+            )
+            with patch.object(
+                OpenAICompatibleAdapter,
+                "_request_chat_message",
+                return_value=tool_request_message,
+            ):
+                with self.assertRaises(RuntimeError) as tool_failure:
+                    failed_tool_adapter.run_with_tools(
+                        "Check status.",
+                        [{
+                            "type": "function",
+                            "function": {
+                                "name": "read_status",
+                                "description": "",
+                                "parameters": {"type": "object"},
+                            },
+                        }],
+                        lambda name, arguments: (_ for _ in ()).throw(
+                            RuntimeError("private MCP failure detail")
+                        ),
+                    )
+            self.assertEqual(
+                tool_failure.exception.tool_calls,
+                [{"name": "read_status", "status": "failed"}],
+            )
+            self.assertNotIn("private MCP failure detail", str(tool_failure.exception))
 
             # A model-enabled agent step shares the workflow MCP session and
             # stores only tool names/statuses, never raw arguments or results.
