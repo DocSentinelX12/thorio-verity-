@@ -21,7 +21,7 @@ fn request_timeout(request: &Value) -> Duration {
         .unwrap_or_default();
     let default_seconds = match action {
         "run_agent_scenario" => 45.0,
-        "run_agent_suite" => 600.0,
+        "run_agent_suite" | "run_agent_workflow" => 600.0,
         "discover_mcp" | "call_mcp_tool" => 10.0,
         _ => 15.0,
     };
@@ -93,7 +93,7 @@ fn delete_agent_credential(id: String) -> Result<(), String> {
 fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
     if matches!(
         request.get("action").and_then(Value::as_str),
-        Some("run_agent_scenario" | "run_agent_suite")
+        Some("run_agent_scenario" | "run_agent_suite" | "run_agent_workflow")
     ) {
         let credential_id = request
             .get("credential_id")
