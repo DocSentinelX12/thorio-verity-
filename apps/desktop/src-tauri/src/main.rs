@@ -41,7 +41,7 @@ fn pick_open_file(kind: String) -> Result<Option<String>, String> {
         "snapshot" => rfd::FileDialog::new().add_filter("Thorio Verity suite snapshot", &["json"]),
         "passport" => {
             rfd::FileDialog::new().add_filter("Thorio Verity Evidence Passport", &["json"])
-        },
+        }
         "trace" => rfd::FileDialog::new().add_filter("OpenTelemetry JSON", &["json"]),
         "database" => rfd::FileDialog::new().add_filter("SQLite database", &["sqlite3", "db"]),
         "executable" => rfd::FileDialog::new(),
