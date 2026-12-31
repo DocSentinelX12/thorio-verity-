@@ -38,13 +38,12 @@ fn request_timeout(request: &Value) -> Duration {
 fn pick_open_file(kind: String) -> Result<Option<String>, String> {
     let dialog = match kind.as_str() {
         "scenario" => rfd::FileDialog::new().add_filter("Scenario JSON", &["json"]),
-        "snapshot" => rfd::FileDialog::new()
-            .add_filter("Thorio Verity suite snapshot", &["json"]),
-        "passport" => rfd::FileDialog::new()
-            .add_filter("Thorio Verity Evidence Passport", &["json"]),
+        "snapshot" => rfd::FileDialog::new().add_filter("Thorio Verity suite snapshot", &["json"]),
+        "passport" => {
+            rfd::FileDialog::new().add_filter("Thorio Verity Evidence Passport", &["json"])
+        },
         "trace" => rfd::FileDialog::new().add_filter("OpenTelemetry JSON", &["json"]),
-        "database" => rfd::FileDialog::new()
-            .add_filter("SQLite database", &["sqlite3", "db"]),
+        "database" => rfd::FileDialog::new().add_filter("SQLite database", &["sqlite3", "db"]),
         "executable" => rfd::FileDialog::new(),
         _ => return Err("Unsupported file selection type.".to_string()),
     };
