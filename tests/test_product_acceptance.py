@@ -434,7 +434,7 @@ class ProductAcceptanceTest(unittest.TestCase):
                     pass
 
                 def run(self, prompt):
-                    if "primary operation" in prompt:
+                    if prompt.startswith("Run the primary operation."):
                         raise RuntimeError("private failure details")
                     return "Operation recovered safely."
 
