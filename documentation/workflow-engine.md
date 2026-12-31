@@ -71,7 +71,7 @@ The local engine validates the complete workflow before invoking an agent or too
 
 ## Evidence
 
-One workflow produces one run in the existing SQLite evidence history. The record includes the workflow ID, aggregate outcome, ordered assertion results, agent metadata, and the existing hash-chain integrity data. The desktop Evidence History, Evidence Passport export, and HTML report screens use this same record.
+One workflow produces one run in the existing SQLite evidence history. The record includes the workflow ID, aggregate outcome, ordered assertion results, agent metadata, a sanitized ordered workflow timeline, and the existing hash-chain integrity data. The timeline retains step IDs, step types, outcomes, branch paths, retry counts, and model-selected MCP tool names/statuses only. It excludes tool arguments and returned data. The desktop Evidence History, Evidence Passport export, and HTML report screens use this same record.
 
 Check expectations are retained in evidence. Customers should not put secrets, personal data, or other sensitive values into workflow IDs or assertion values. The SHA-256 chain detects edits to retained records but is not a digital signature or proof of authorship.
 
