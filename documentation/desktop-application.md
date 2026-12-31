@@ -31,11 +31,20 @@ adapter type, model, and optional user-reported agent name/version labels.
 - Native file pickers are implemented for scenarios, databases, executables,
   and report destinations.
 - The sidecar resource must be built separately for each target OS.
-- Installers have not yet been produced or tested.
+- The latest successful packaging run generated Windows x64 MSI and NSIS
+  installers, macOS Apple Silicon app and DMG packages, and Linux x64 DEB,
+  RPM, and AppImage packages. The package archives were inspected and contain
+  the expected application and engine files.
+- The workflow now also includes a native Intel macOS build and automated
+  install/launch smoke checks for Windows, both Mac architectures, and Linux.
+  Those new checks have not run yet and must pass before installation can be
+  described as verified.
+- The installers are unsigned. Windows WebView2 availability and Linux Secret
+  Service availability remain platform prerequisites that need explicit
+  first-install documentation and testing.
 
 These limitations are explicit. The repository is not yet a commercial
 release.
-
 
 ## Native file selection and local workspaces
 
@@ -47,7 +56,6 @@ Users can create a new SQLite evidence workspace through the engine bridge.
 Creation uses exclusive file creation and refuses to overwrite an existing
 file. The first version still asks the user to choose a local path; the
 application does not silently select a location or move customer files.
-
 
 ## Customer-controlled chat-completion adapter
 
@@ -70,7 +78,6 @@ evidence metadata.
 
 This is a single prompt/response test adapter. It is not yet a complete
 multi-turn agent runtime or a certification of the endpoint's internal tools.
-
 
 ## OS-native credential vault
 
