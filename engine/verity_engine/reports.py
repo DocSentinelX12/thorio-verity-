@@ -263,7 +263,7 @@ def build_html_report(
             for call in step.get("tool_calls", []):
                 call_detail = "Tool " + call["name"] + " · " + call["status"].upper()
                 workflow_rows.append(
-                    "<li class=\\"tool-audit\\"><span>"
+                    "<li class=\"tool-audit\"><span>"
                     + html.escape(call_detail, quote=True)
                     + "</span></li>"
                 )
