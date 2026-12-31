@@ -413,7 +413,7 @@ def run_workflow(
                                 or not isinstance(item["name"], str)
                                 or not 1 <= len(item["name"]) <= 128
                                 or not isinstance(item["status"], str)
-                                or item["status"] not in {"completed", "failed"}
+                                or item["status"] not in {"completed", "failed", "unknown"}
                                 for item in tool_audit
                             )
                         ):
@@ -451,7 +451,7 @@ def run_workflow(
                             and isinstance(item["name"], str)
                             and 1 <= len(item["name"]) <= 128
                             and isinstance(item["status"], str)
-                            and item["status"] in {"completed", "failed"}
+                            and item["status"] in {"completed", "failed", "unknown"}
                             for item in tool_audit
                         )
                         else []
@@ -526,7 +526,7 @@ def run_workflow(
                     raise ValueError("MCP adapter returned an invalid tool result")
             except Exception:
                 event["status"] = "failed"
-                event["tool_calls"] = [{"name": step["tool_name"], "status": "failed"}]
+                event["tool_calls"] = [{"name": step["tool_name"], "status": "unknown"}]
                 passed = False
                 evidence_checks.append({
                     "index": len(evidence_checks), "type": "workflow_tool",
