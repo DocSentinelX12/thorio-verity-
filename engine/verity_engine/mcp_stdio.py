@@ -338,6 +338,39 @@ class StdioMCPClient:
             self.close()
             raise
 
+    def openai_tool_definitions(self, allowed_tools: Any) -> list[dict[str, Any]]:
+        """Return OpenAI function schemas for the exact allowlisted session tools."""
+        if not self._session_ready or self._process is None or self._process.poll() is not None:
+            raise RuntimeError("MCP workflow session is not open")
+        if (
+            not isinstance(allowed_tools, list)
+            or not allowed_tools
+            or any(not isinstance(name, str) or not name for name in allowed_tools)
+            or len(set(allowed_tools)) != len(allowed_tools)
+        ):
+            raise ValueError("agent MCP tools require a non-empty unique allowlist")
+        definitions = []
+        for name in allowed_tools:
+            tool = next((item for item in self._session_tools if item["name"] == name), None)
+            if tool is None:
+                raise ValueError("allowlisted tool was not advertised by the MCP server")
+            schema = tool.get("input_schema")
+            if not isinstance(schema, dict):
+                raise ValueError("MCP tool has no usable input schema")
+            definition = {
+                "type": "function",
+                "function": {
+                    "name": name,
+                    "description": tool.get("description", "")[:4096],
+                    "parameters": schema,
+                },
+            }
+            encoded = json.dumps(definition, ensure_ascii=False, allow_nan=False).encode("utf-8")
+            if len(encoded) > 64 * 1024:
+                raise ValueError("MCP tool schema exceeds the 64 KiB limit")
+            definitions.append(definition)
+        return definitions
+
     def call_tool_in_session(
         self,
         tool_name: str,
