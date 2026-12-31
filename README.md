@@ -48,9 +48,9 @@ The desktop application is an early product, not a complete commercial release. 
 
 ## Desktop packaging verification
 
-GitHub Actions run [#27](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52931928126) completed successfully on December 31, 2026. All five jobs passed: the consolidated product acceptance gate, Windows x64 MSI build and install/launch/uninstall smoke check, Apple Silicon macOS build and install/launch smoke check, Intel macOS build and install/launch smoke check, and Linux x64 DEB build and install/launch/uninstall smoke check. The workflow also uploaded platform build artifacts.
+GitHub Actions run [#27](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52931928126) completed successfully on December 31, 2026. All five jobs passed, including the consolidated product acceptance gate and Windows, Apple Silicon macOS, Intel macOS, and Linux native install/launch smoke checks.
 
-These are automated CI checks on GitHub-hosted machines. They do not replace independent installation tests on customer devices. Installers are unsigned, so operating systems may display publisher or security warnings. Artifacts from run #27 expire January 7, 2027 under the retention setting active when that run started. Future workflow runs will retain artifacts for 30 days. These are build artifacts, not a permanent public release channel. See [desktop application status](documentation/desktop-application.md).
+Customer installers are now configured to publish directly to versioned GitHub Releases after every platform build succeeds. They are not distributed through expiring Actions artifacts. The first permanent customer release has not yet been published. Installers remain unsigned and may display operating-system security warnings. Automated CI checks do not replace independent installation tests on customer devices. See [desktop application status](documentation/desktop-application.md).
 
 ## MCP integration progress
 
