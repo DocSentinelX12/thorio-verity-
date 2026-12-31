@@ -147,7 +147,7 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
     if payload.len() > MAX_REQUEST_BYTES {
         return Err("Engine request exceeds the 1 MiB size limit.".to_string());
     }
-    payload.push(b'\\n');
+    payload.push(b'\n');
 
     #[cfg(debug_assertions)]
     let mut command = if let Ok(path) = std::env::var("THORIO_VERITY_ENGINE") {
