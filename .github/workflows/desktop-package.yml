@@ -141,8 +141,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $msi = Get-ChildItem "target/release/bundle/msi" -Filter "*.msi" | Select-Object -First 1
-          $nsis = Get-ChildItem "target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
+          $msi = Get-ChildItem "apps/desktop/src-tauri/target/release/bundle/msi" -Filter "*.msi" | Select-Object -First 1
+          $nsis = Get-ChildItem "apps/desktop/src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
           if (-not $msi -or -not $nsis) { throw "Expected both MSI and NSIS installers." }
           $installDir = Join-Path $env:RUNNER_TEMP "ThorioVerityInstall"
           $install = Start-Process msiexec.exe -ArgumentList @("/i", $msi.FullName, "/qn", "/norestart", "INSTALLDIR=$installDir") -Wait -PassThru
@@ -160,8 +160,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dmg="$(find target/release/bundle/dmg -maxdepth 1 -name '*.dmg' -print -quit)"
-          app_source="$(find target/release/bundle/macos -maxdepth 1 -name '*.app' -print -quit)"
+          dmg="$(find apps/desktop/src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' -print -quit)"
+          app_source="$(find apps/desktop/src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app' -print -quit)"
           test -n "$dmg" && test -d "$app_source"
           app_binary="$app_source/Contents/MacOS/thorio-verity-desktop"
           actual_arch="$(lipo -archs "$app_binary")"
@@ -190,9 +190,9 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get install -y xvfb dbus-x11
-          deb="$(find target/release/bundle/deb -maxdepth 1 -name '*.deb' -print -quit)"
-          rpm="$(find target/release/bundle/rpm -maxdepth 1 -name '*.rpm' -print -quit)"
-          appimage="$(find target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -print -quit)"
+          deb="$(find apps/desktop/src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' -print -quit)"
+          rpm="$(find apps/desktop/src-tauri/target/release/bundle/rpm -maxdepth 1 -name '*.rpm' -print -quit)"
+          appimage="$(find apps/desktop/src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -print -quit)"
           test -n "$deb" && test -n "$rpm" && test -n "$appimage"
           sudo apt-get install -y "$deb"
           test -x /usr/bin/thorio-verity-desktop
