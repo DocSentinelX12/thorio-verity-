@@ -24,6 +24,44 @@
   let pendingBrowserUpload = null;
   let browserDownloadSequence = 0;
 
+  const browserToggle = $("#browser-mode-toggle");
+  if (browserToggle) {
+    if (browserMode) {
+      browserToggle.disabled = true;
+      browserToggle.textContent = "Browser workspace active";
+      $("#browser-mode-status").textContent = "You are using the browser edition of the same local product.";
+      $("#browser-mode-result").textContent = "This browser connects to the customer-controlled local engine and evidence database.";
+    } else {
+      browserToggle.addEventListener("click", async () => {
+        browserToggle.disabled = true;
+        try {
+          const url = await window.__TAURI__.core.invoke("start_browser_service");
+          $("#browser-mode-status").textContent = "Browser service is running on this device.";
+          showResult($("#browser-mode-result"), "Opened the shared browser workspace at " + url + "\nThe service is loopback-only and stops when you select Stop browser service.", "success");
+          browserToggle.textContent = "Stop browser service";
+          browserToggle.disabled = false;
+          browserToggle.onclick = async () => {
+            browserToggle.disabled = true;
+            try {
+              await window.__TAURI__.core.invoke("stop_browser_service");
+              $("#browser-mode-status").textContent = "Browser service is stopped.";
+              showResult($("#browser-mode-result"), "Browser access has stopped. Your evidence database and saved work remain on this device.", "success");
+              browserToggle.textContent = "Open browser workspace";
+              browserToggle.onclick = null;
+            } catch (error) {
+              showResult($("#browser-mode-result"), error.message, "error");
+            } finally {
+              browserToggle.disabled = false;
+            }
+          };
+        } catch (error) {
+          showResult($("#browser-mode-result"), error.message, "error");
+          browserToggle.disabled = false;
+        }
+      });
+    }
+  }
+
   async function nativeDialog(command, kind) {
     if (!browserMode) return await window.__TAURI__.core.invoke(command, {kind});
     if (command === "pick_open_file") {
@@ -59,6 +97,9 @@
   async function engineRequest(action, fields = {}) {
     requestId += 1;
     const request = {id: (browserMode ? "browser-" : "desktop-") + requestId, action, ...fields};
+    if (browserMode && request.credential_id) {
+      throw new Error("Saved operating-system credentials are available in desktop mode. In browser mode, enter a temporary API key for this run; it is not saved by Thorio Verity.");
+    }
     if (browserMode) {
       if (!browserSession) throw new Error("The local browser session token is missing. Restart Thorio Verity browser mode.");
       if (pendingBrowserUpload) {
@@ -211,6 +252,7 @@
       return;
     }
     try {
+      if (browserMode) throw new Error("Browser mode does not save API keys. Enter a temporary key for a single run; Thorio Verity will not store it.");
       await window.__TAURI__.core.invoke("save_agent_credential", {id, secret});
       $("#agent-api-key").value = "";
       $("#agent-use-saved-key").checked = true;
@@ -226,6 +268,7 @@
       return;
     }
     try {
+      if (browserMode) throw new Error("Saved operating-system credentials are managed from the installed desktop application.");
       await window.__TAURI__.core.invoke("delete_agent_credential", {id});
       $("#agent-use-saved-key").checked = false;
       showResult($("#agent-run-result"), "Saved credential deleted from the operating-system secure store.", "success");
