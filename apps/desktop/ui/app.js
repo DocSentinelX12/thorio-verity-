@@ -310,6 +310,30 @@
     }
   });
 
+  $("#browse-workflow").addEventListener("click", async () => {
+    try {
+      const path = await nativeDialog("pick_open_file", "workflow");
+      if (!path) return;
+      const workflow = await engineRequest("import_workflow", {path});
+      $("#workflow-json").value = pretty(workflow);
+      showResult($("#agent-workflow-result"), "Workflow loaded and validated. Select the current agent and connection, then approve the run.", "success");
+    } catch (error) {
+      showResult($("#agent-workflow-result"), error.message, "error");
+    }
+  });
+
+  $("#save-workflow").addEventListener("click", async () => {
+    try {
+      const workflow = parseJson($("#workflow-json").value, "Workflow");
+      const path = await nativeDialog("pick_save_file", "workflow");
+      if (!path) return;
+      const saved = await engineRequest("export_workflow", {workflow,output_path:path});
+      showResult($("#agent-workflow-result"), "Validated workflow saved to:\n" + saved.workflow_path, "success");
+    } catch (error) {
+      showResult($("#agent-workflow-result"), error.message, "error");
+    }
+  });
+
   $("#run-agent-workflow").addEventListener("click", async () => {
     const button = $("#run-agent-workflow");
     if (!$("#workflow-run-confirm").checked) {
