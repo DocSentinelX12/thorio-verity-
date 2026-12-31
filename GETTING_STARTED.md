@@ -4,17 +4,11 @@ This guide walks through a first local test using the desktop application. You d
 
 ## 1. Download the desktop build
 
-The latest verified desktop build is [GitHub Actions run #27](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52931928126).
+Customer installers are distributed from the repository's versioned **Releases** page, not from an Actions run's temporary Artifacts section. The desktop build workflow publishes a release only after the acceptance gate and all four platform build and installation checks succeed.
 
-1. Open the run and scroll to **Artifacts**.
-2. Download the artifact for your operating system:
-   - Windows: `thorio-verity-windows-latest`
-   - Apple Silicon Mac: `thorio-verity-macos-latest`
-   - Intel Mac: `thorio-verity-macos-26-intel`
-   - Linux: `thorio-verity-ubuntu-22.04`
-3. Extract the downloaded ZIP and use the installer or package for your operating system.
+The permanent release publishing workflow is configured, but the first release has not yet been published. Until a version appears on the [Releases page](https://github.com/DocSentinelX12/thorio-verity-/releases), there is no permanent customer installer download. Do not distribute temporary Actions artifacts as customer installers.
 
-The run #27 artifacts expire January 7, 2027 under the retention setting active when that run started. Future workflow runs will retain artifacts for 30 days. These are not a permanent release channel. The installers are unsigned and may display operating-system security warnings. Windows requires the supported Microsoft Edge WebView2 Runtime. Linux saved credentials require an available Secret Service implementation.
+The installers are unsigned and may display operating-system security warnings. Windows requires the supported Microsoft Edge WebView2 Runtime. Linux saved credentials require an available Secret Service implementation.
 
 ## 2. Create your local evidence workspace
 
