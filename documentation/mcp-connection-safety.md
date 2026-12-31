@@ -17,9 +17,10 @@ behavior when the method is unknown or the server is legacy. Version
 negotiation must use versions actually advertised by the server, not assume
 every deployment supports the newest revision.
 
-The repository implements local stdio discovery and a separate explicitly
-authorized one-shot tool-call path. It does not implement Streamable HTTP or
-a general-purpose network client.
+The repository implements local stdio discovery, a standalone explicitly
+authorized one-shot tool-call path, and a persistent stdio session used by
+the integrated workflow engine for bounded sequential tool calls. It does not
+implement Streamable HTTP or a general-purpose network client.
 
 For Streamable HTTP, the current revision uses POST requests and supports JSON
 or request-scoped SSE responses. The older HTTP+SSE transport is deprecated
@@ -141,18 +142,25 @@ modern `2026-07-28` lifecycle and the legacy handshake lifecycle (through
 5. Tool names, descriptions and input schemas are bounded and validated.
 6. The child process is closed after discovery.
 
-The separate `call_tool()` path repeats discovery and bounded tool listing,
-checks the exact tool against an explicit allowlist, validates arguments, and
-requires per-call confirmation before sending one `tools/call` request.
-It supports bounded pagination, does not auto-retry, and closes the process
-after the response. Timeouts and arbitrary process failures do not trigger a
-legacy downgrade. Only a JSON-RPC method-not-found response triggers the
-legacy handshake path.
+The standalone `call_tool()` path repeats discovery and bounded tool
+listing, checks the exact tool against an explicit allowlist, validates
+arguments, and requires per-call confirmation before sending one
+`tools/call` request. It supports bounded pagination, does not auto-retry,
+and closes the process after the response. Timeouts and arbitrary process
+failures do not trigger a legacy downgrade. Only a JSON-RPC method-not-found
+response triggers the legacy handshake path.
+
+The integrated workflow engine can instead open one persistent stdio session,
+discover the tools once, and reuse that same child process across sequential
+explicit MCP steps and model-selected function calls. The workflow closes the
+session in a `finally` cleanup path after success or failure. Model-selected
+tools are limited to exact allowlists, compatible function names, supported
+input schemas, five model tool rounds, and ten total tool calls per agent
+step. Tool calls are not automatically retried.
 
 Tool definitions and results are untrusted server-supplied data. The client
 does not read arbitrary resources or retrieve prompts. It does not implement
-Streamable HTTP or interactive long-lived server sessions. Unsupported modern
-protocol versions fail closed.
+Streamable HTTP. Unsupported modern protocol versions fail closed.
 
 ## Local process trust boundary
 
@@ -190,15 +198,20 @@ Known argument failures cannot be overridden. The current desktop UI does not
 expose the incomplete-schema override; it fails closed for unsupported schema
 constraints.
 
-The pure builders construct messages only. The local stdio transport now
-sends one `tools/call` request after discovery, schema validation, explicit
-allowlisting, and a direct per-call confirmation flag. The desktop UI displays
-the discovered schema and arguments and requires a fresh checkbox confirmation
-for each call. The selected tool is the only entry in that call's allowlist.
-A timeout does not trigger an automatic retry because the server may have
-performed the action before the response was lost. Tool output is displayed
-but not added to persistent evidence by default. A workspace allowlist alone
-is never sufficient.
+The pure builders construct messages only. The standalone Connections
+transport sends one `tools/call` request after discovery, schema validation,
+explicit allowlisting, and a direct per-call confirmation flag. The desktop UI
+displays the discovered schema and arguments and requires a fresh checkbox
+confirmation for each standalone call. The selected tool is the only entry
+in that call's allowlist.
+
+Workflow execution uses the same request authorization boundary after the
+operator explicitly confirms the complete workflow. The workflow's declared
+allowlists are visible in its JSON and the desktop helper. A timeout does not
+trigger an automatic retry because the server may have performed the action
+before the response was lost. Workflow evidence stores only tool names and
+outcomes, never raw arguments or results. A workspace allowlist alone is
+never sufficient.
 
 
 ## MCP input-schema preflight
