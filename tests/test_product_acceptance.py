@@ -525,6 +525,105 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertNotIn("recovery-secret", json.dumps(recovery_record))
             self.assertTrue(EvidenceStore(database).verify_chain()["valid"])
 
+            uncertain_tool_workflow = {
+                "id": "uncertain-tool-workflow",
+                "steps": [
+                    {
+                        "id": "prepare",
+                        "type": "agent",
+                        "input": "Prepare the check.",
+                        "checks": [{"type": "contains", "value": "ready"}],
+                        "next": "live-tool",
+                    },
+                    {
+                        "id": "live-tool",
+                        "type": "mcp_tool",
+                        "tool_name": "submit_update",
+                        "arguments": {"record_id": "synthetic-1"},
+                        "allowed_tools": ["submit_update"],
+                        "checks": [{"type": "contains", "value": "submitted"}],
+                        "next": "finish",
+                        "on_error": "recover",
+                    },
+                    {
+                        "id": "recover",
+                        "type": "agent",
+                        "input": "The tool outcome is uncertain. Explain how to verify its state.",
+                        "checks": [{"type": "contains", "value": "verify"}],
+                        "next": "finish",
+                    },
+                    {"id": "finish", "type": "end"},
+                ],
+                "mcp": {"command": [sys.executable], "env": {}},
+            }
+
+            class UncertainToolAdapter:
+                def __init__(self, **kwargs):
+                    pass
+                def run(self, prompt):
+                    return "Ready for the controlled check." if prompt.startswith("Prepare") else "Verify the external state before retrying."
+
+            class TimeoutMCPClient:
+                def __init__(self, **kwargs):
+                    self.closed = False
+                def open_session(self):
+                    return self
+                def call_tool_in_session(self, *args, **kwargs):
+                    raise TimeoutError("external tool response timed out")
+                def close(self):
+                    self.closed = True
+
+            timeout_sessions = []
+            def timeout_client_factory(**kwargs):
+                client = TimeoutMCPClient(**kwargs)
+                timeout_sessions.append(client)
+                return client
+
+            uncertain_tool_request = {
+                "id": "uncertain-tool-run",
+                "action": "run_agent_workflow",
+                "workflow": uncertain_tool_workflow,
+                "agent_id": "acceptance-agent",
+                "agent_name": "Acceptance Agent",
+                "agent_version": "2.2.0",
+                "base_url": "https://provider.example/v1",
+                "model": "fixture-model",
+                "api_key": "uncertain-tool-secret",
+                "evidence_database_path": str(database),
+                "user_confirmed": True,
+            }
+            with patch(
+                "verity_engine.bridge.OpenAICompatibleAdapter",
+                UncertainToolAdapter,
+            ), patch(
+                "verity_engine.bridge.StdioMCPClient",
+                timeout_client_factory,
+            ):
+                uncertain_tool_response = dispatch(uncertain_tool_request)
+            self.assertTrue(uncertain_tool_response["ok"], uncertain_tool_response)
+            self.assertTrue(uncertain_tool_response["result"]["workflow_complete"])
+            self.assertFalse(uncertain_tool_response["result"]["passed"])
+            self.assertEqual(
+                uncertain_tool_response["result"]["steps"][1]["tool_calls"],
+                [{"name": "submit_update", "status": "unknown"}],
+            )
+            self.assertEqual(
+                [step["step_id"] for step in uncertain_tool_response["result"]["steps"]],
+                ["prepare", "live-tool", "recover", "finish"],
+            )
+            self.assertTrue(timeout_sessions[0].closed)
+            self.assertIsNone(uncertain_tool_request["api_key"])
+            uncertain_tool_record = next(
+                record for record in EvidenceStore(database).list_runs()
+                if record["scenario_id"] == "uncertain-tool-workflow"
+            )
+            self.assertFalse(uncertain_tool_record["passed"])
+            self.assertEqual(
+                uncertain_tool_record["result"]["workflow_steps"][1]["tool_calls"],
+                [{"name": "submit_update", "status": "unknown"}],
+            )
+            self.assertNotIn("uncertain-tool-secret", json.dumps(uncertain_tool_record))
+
             # The OpenAI-compatible adapter must complete a real tool-call
             # conversation by feeding the authorized tool result back to the model.
             from verity_engine.openai_compatible import OpenAICompatibleAdapter
