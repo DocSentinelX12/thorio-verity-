@@ -347,7 +347,7 @@ def _render_input(template: str, outputs: Mapping[str, str]) -> str:
 def run_workflow(
     workflow: dict[str, Any],
     *,
-    agent: Callable[[str], str],
+    agent: Callable[..., Any],
     evidence_store: EvidenceStore,
     agent_metadata: dict[str, str],
     tool_executor: Callable[[str, dict[str, Any], list[str]], dict[str, Any]] | None = None,
