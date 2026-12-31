@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import sys
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -36,6 +37,7 @@ _ACTION_FIELDS = {
     "import_trace": {"id", "action", "path", "include_tool_metadata"},
     "audit_tool_usage": {"id", "action", "path", "allowed_tools"},
     "create_evidence_store": {"id", "action", "database_path"},
+    "backup_evidence_store": {"id", "action", "database_path", "output_path"},
     "list_evidence": {"id", "action", "database_path", "limit"},
     "verify_evidence": {"id", "action", "database_path"},
     "export_passport": {"id", "action", "database_path", "run_id", "output_path"},
@@ -162,6 +164,36 @@ def dispatch(request: Any) -> dict[str, Any]:
                 "created": True,
                 "records": 0,
             }
+        elif action == "backup_evidence_store":
+            database = _existing_database(request.get("database_path"))
+            output_value = request.get("output_path")
+            if not isinstance(output_value, str) or not output_value:
+                raise ValueError("output_path must be a non-empty path string")
+            destination = Path(output_value)
+            if not destination.is_absolute():
+                raise ValueError("output_path must be an absolute local path")
+            if database.resolve() == destination.resolve():
+                raise ValueError("backup destination must be different from the active evidence database")
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            descriptor = os.open(
+                destination,
+                os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+                0o600,
+            )
+            os.close(descriptor)
+            try:
+                with sqlite3.connect(str(database)) as source:
+                    source.execute("PRAGMA query_only = ON")
+                    with sqlite3.connect(str(destination)) as backup:
+                        source.backup(backup)
+                result = {
+                    "backup_path": str(destination),
+                    "created": True,
+                    "integrity": "copied; verify the backup after restoring or opening it",
+                }
+            except BaseException:
+                destination.unlink(missing_ok=True)
+                raise
         elif action == "list_evidence":
             database = _existing_database(request.get("database_path"))
             limit = request.get("limit", 100)
