@@ -6,6 +6,10 @@ _Test with confidence. Deliver with evidence._
 
 Thorio Verity is a customer-controlled platform for testing AI agents before deployment and after meaningful changes. It is designed first for AI automation agencies that need repeatable tests, clear failure explanations, regression evidence, and client-ready reports.
 
+## Start here
+
+New users: follow the [Getting Started guide](GETTING_STARTED.md) to download the desktop build, create a local workspace, run a first test, and export a report.
+
 ## Product principles
 
 - **Customer-controlled by design:** test execution, customer data, credentials, and reports remain on infrastructure controlled by the customer.
