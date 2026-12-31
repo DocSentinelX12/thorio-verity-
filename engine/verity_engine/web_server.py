@@ -35,6 +35,7 @@ _STATIC_FILES = {
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
 }
 _DOWNLOAD_ACTIONS = {
+    "export_workflow": "workflow_path",
     "backup_evidence_store": "backup_path",
     "export_passport": "path",
     "export_report": "report_path",
