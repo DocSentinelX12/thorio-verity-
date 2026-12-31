@@ -140,16 +140,27 @@ jobs:
 
       - name: Install and launch Windows MSI smoke check
         if: runner.os == 'Windows'
-        timeout-minutes: 10
+        timeout-minutes: 8
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           $msi = Get-ChildItem "apps/desktop/src-tauri/target/release/bundle/msi" -Filter "*.msi" | Select-Object -First 1
           $nsis = Get-ChildItem "apps/desktop/src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
           if (-not $msi -or -not $nsis) { throw "Expected both MSI and NSIS installers." }
           $installDir = Join-Path $env:RUNNER_TEMP "ThorioVerityInstall"
           $msiLog = Join-Path $env:RUNNER_TEMP "verity-msi-install.log"
-          $install = Start-Process msiexec.exe -ArgumentList @("/i", $msi.FullName, "/qn", "/norestart", "/L*v", $msiLog, "INSTALLDIR=$installDir") -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "MSI installation failed with exit code $($install.ExitCode)." }
+          Write-Host "Installing $($msi.Name) into $installDir"
+          $install = Start-Process msiexec.exe -ArgumentList @("/i", $msi.FullName, "/qn", "/norestart", "/L*v", $msiLog, "INSTALLDIR=$installDir") -PassThru
+          if (-not $install.WaitForExit(180000)) {
+            Write-Host "MSI install exceeded 180 seconds. Recent installer log:"
+            if (Test-Path $msiLog) { Get-Content $msiLog -Tail 80 }
+            Stop-Process -Id $install.Id -Force -ErrorAction SilentlyContinue
+            throw "MSI installation timed out after 180 seconds."
+          }
+          if ($install.ExitCode -ne 0) {
+            if (Test-Path $msiLog) { Get-Content $msiLog -Tail 80 }
+            throw "MSI installation failed with exit code $($install.ExitCode)."
+          }
           $app = Get-ChildItem $installDir -Recurse -Filter "thorio-verity-desktop.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $app) { throw "Installed desktop executable was not found under $installDir." }
           $engine = Get-ChildItem $installDir -Recurse -Filter "verity-engine.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -158,7 +169,12 @@ jobs:
           Start-Sleep -Seconds 10
           if ($launched.HasExited) { throw "Thorio Verity exited during the Windows launch smoke check." }
           Stop-Process -Id $launched.Id -Force
-          $remove = Start-Process msiexec.exe -ArgumentList @("/x", $msi.FullName, "/qn", "/norestart") -Wait -PassThru
+          $removeLog = Join-Path $env:RUNNER_TEMP "verity-msi-uninstall.log"
+          $remove = Start-Process msiexec.exe -ArgumentList @("/x", $msi.FullName, "/qn", "/norestart", "/L*v", $removeLog) -PassThru
+          if (-not $remove.WaitForExit(120000)) {
+            Stop-Process -Id $remove.Id -Force -ErrorAction SilentlyContinue
+            throw "MSI uninstall timed out after 120 seconds."
+          }
           if ($remove.ExitCode -ne 0) { throw "MSI uninstall failed with exit code $($remove.ExitCode)." }
           if (Test-Path $app.FullName) { throw "Windows uninstall left the application executable behind." }
           Write-Host "Windows MSI install, launch, and uninstall smoke check passed."
