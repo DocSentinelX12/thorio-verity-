@@ -569,6 +569,7 @@ def run_workflow(
         "passed": passed,
         "checks": evidence_checks,
         "agent": agent_metadata,
+        "workflow_steps": events,
     })
     return {
         "workflow_id": workflow["id"],
