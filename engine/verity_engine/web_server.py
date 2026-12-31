@@ -277,6 +277,8 @@ def create_handler(
                             database_path
                         )
                         response["result"]["version"] = __version__
+                        response["result"]["transport"] = "loopback-browser-http"
+                        response["result"]["network_listener"] = True
                     if response.get("ok") and download_path is not None:
                         if not download_path.is_file():
                             raise RuntimeError("The engine did not create the requested download.")
