@@ -491,6 +491,8 @@ class StdioMCPClient:
         self._closed = True
         process = self._process
         if process is None:
+            self._session_ready = False
+            self._session_tools = []
             return
         if process.stdin is not None:
             try:
