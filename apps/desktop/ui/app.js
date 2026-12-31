@@ -66,8 +66,24 @@
       try {
         const result = await engineRequest("list_evidence", {database_path:currentDatabase,limit:1000});
         $("#evidence-count").textContent = String(result.records.length);
-      $("#report-database").value = currentDatabase;
-      } catch (_) { $("#evidence-count").textContent = "—"; }
+        $("#report-database").value = currentDatabase;
+      } catch (_) {
+        $("#evidence-count").textContent = "—";
+      }
+      try {
+        const integrity = await engineRequest("verify_evidence", {database_path:currentDatabase});
+        $("#integrity-status").textContent = integrity.valid ? "Verified" : "Invalid";
+        $("#integrity-detail").textContent = integrity.valid
+          ? "Local evidence hash chain is intact"
+          : "Evidence chain requires investigation";
+      } catch (_) {
+        $("#integrity-status").textContent = "Unavailable";
+        $("#integrity-detail").textContent = "The selected evidence database could not be verified";
+      }
+    } else {
+      $("#evidence-count").textContent = "—";
+      $("#integrity-status").textContent = "Not checked";
+      $("#integrity-detail").textContent = "Select a local evidence database to verify its chain";
     }
   }
 
@@ -486,6 +502,7 @@
       $("#evidence-count").textContent = String(result.records.length);
       renderEvidence(result.records);
       showResult($("#evidence-result"), "Loaded " + result.records.length + " evidence records.", "success");
+      refreshDashboard();
     } catch (error) { showResult($("#evidence-result"), error.message, "error"); }
   });
   function renderEvidence(records) {
