@@ -14,7 +14,7 @@ The latest verified desktop build is [GitHub Actions run #27](https://github.com
    - Linux: `thorio-verity-ubuntu-22.04`
 3. Extract the downloaded ZIP and use the installer or package for your operating system.
 
-These temporary build artifacts are retained for 30 days and expire January 30, 2027. They are not a permanent release channel. The installers are unsigned and may display operating-system security warnings. Windows requires the supported Microsoft Edge WebView2 Runtime. Linux saved credentials require an available Secret Service implementation.
+The run #27 artifacts expire January 7, 2027 under the retention setting active when that run started. Future workflow runs will retain artifacts for 30 days. These are not a permanent release channel. The installers are unsigned and may display operating-system security warnings. Windows requires the supported Microsoft Edge WebView2 Runtime. Linux saved credentials require an available Secret Service implementation.
 
 ## 2. Create your local evidence workspace
 
