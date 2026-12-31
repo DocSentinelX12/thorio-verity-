@@ -11,7 +11,7 @@ from typing import Any, Sequence
 _HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _MAX_REPORT_RECORDS = 1000
-_MAX_CHECKS_PER_RUN = 100
+_MAX_CHECKS_PER_RUN = 2000
 _MAX_REPORT_BYTES = 5 * 1024 * 1024
 
 
