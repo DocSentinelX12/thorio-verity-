@@ -635,6 +635,53 @@ class ProductAcceptanceTest(unittest.TestCase):
                         lambda name, arguments: self.fail("unauthorized tool was executed"),
                     )
             self.assertIsNone(unauthorized_adapter._api_key)
+            duplicate_id_adapter = OpenAICompatibleAdapter(
+                base_url="https://provider.example/v1",
+                model="fixture-model",
+            )
+            duplicate_id_message = {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "duplicate-call",
+                        "type": "function",
+                        "function": {"name": "read_status", "arguments": "{}"},
+                    },
+                    {
+                        "id": "duplicate-call",
+                        "type": "function",
+                        "function": {"name": "read_status", "arguments": "{}"},
+                    },
+                ],
+            }
+            duplicate_id_executions = []
+            with patch.object(
+                OpenAICompatibleAdapter,
+                "_request_chat_message",
+                return_value=duplicate_id_message,
+            ):
+                with self.assertRaises(RuntimeError) as duplicate_id_failure:
+                    duplicate_id_adapter.run_with_tools(
+                        "Check status.",
+                        [{
+                            "type": "function",
+                            "function": {
+                                "name": "read_status",
+                                "description": "",
+                                "parameters": {"type": "object"},
+                            },
+                        }],
+                        lambda name, arguments: (
+                            duplicate_id_executions.append(name) or {"status": "active"}
+                        ),
+                    )
+            self.assertEqual(duplicate_id_executions, ["read_status"])
+            self.assertEqual(
+                duplicate_id_failure.exception.tool_calls,
+                [{"name": "read_status", "status": "completed"}],
+            )
+
             failed_tool_adapter = OpenAICompatibleAdapter(
                 base_url="https://provider.example/v1",
                 model="fixture-model",
