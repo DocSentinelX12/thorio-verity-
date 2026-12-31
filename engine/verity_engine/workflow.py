@@ -230,7 +230,12 @@ def validate_workflow(
     for step in reversed(steps):
         kind = step["type"]
         if kind == "agent":
-            own_runtime = agent_timeout_seconds * step.get("max_attempts", 1) * (6 if step.get("tools") else 1)
+            own_runtime = agent_timeout_seconds * step.get("max_attempts", 1)
+            if step.get("tools"):
+                own_runtime = (
+                    own_runtime * 6
+                    + 10 * (mcp.get("timeout_seconds", 10.0) if isinstance(mcp, dict) else 10.0)
+                )
             targets = [step["next"]] + ([step["on_error"]] if step.get("on_error") else [])
         elif kind == "mcp_tool":
             own_runtime = mcp.get("timeout_seconds", 10.0) if isinstance(mcp, dict) else 10.0
