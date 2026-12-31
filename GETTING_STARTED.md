@@ -10,6 +10,12 @@ The latest published customer release is [Thorio Verity v0.2.0](https://github.c
 
 The installers are unsigned and may display operating-system security warnings. Windows requires the supported Microsoft Edge WebView2 Runtime. Linux saved credentials require an available Secret Service implementation.
 
+## Browser access (development branch)
+
+The integrated browser service is being added to the desktop application. In a build that includes this feature, open **Overview** and select **Open browser workspace**. Thorio Verity starts a local service on your computer and opens the same workspace in your default browser. The desktop and browser interfaces use the same local engine and evidence database.
+
+This first browser mode is local-only. It does not allow LAN, public internet, or multi-user access. Browser mode accepts temporary API keys for a run but does not save operating-system credentials. The published v0.2.0 installers do not yet include this development feature.
+
 ## 2. Create your local evidence workspace
 
 1. Open Thorio Verity.
@@ -64,4 +70,4 @@ Return to **Evidence history** and select **Back up database**. Save the backup 
 - CI installation checks passed on GitHub-hosted machines. They do not replace testing on your own supported computer.
 - The current installers are unsigned. No paid code-signing service is included.
 
-For detailed technical scope, see [Desktop application](documentation/desktop-application.md), [Evidence reports](documentation/evidence-reports.md), and [MCP connection safety](documentation/mcp-connection-safety.md).
+For browser deployment boundaries, see [Customer browser deployment](documentation/browser-deployment.md). For detailed technical scope, see [Desktop application](documentation/desktop-application.md), [Evidence reports](documentation/evidence-reports.md), and [MCP connection safety](documentation/mcp-connection-safety.md).
