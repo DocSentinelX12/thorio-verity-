@@ -48,8 +48,6 @@ The desktop application remains under active development and is not yet a comple
 
 ## Desktop packaging verification
 
-GitHub Actions run [#27](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52931928126) completed successfully on December 31, 2026. All five jobs passed, including the consolidated product acceptance gate and Windows, Apple Silicon macOS, Intel macOS, and Linux native install/launch smoke checks.
-
 The first permanent customer release, [Thorio Verity v0.1.0](https://github.com/DocSentinelX12/thorio-verity-/releases/tag/v0.1.0), is published with Windows, macOS Intel, macOS Apple Silicon, and Linux installers. Release run [#31](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52951398152) passed the consolidated acceptance gate and all four platform build/install/launch smoke checks. Installers remain unsigned and may display operating-system security warnings. Automated CI checks do not replace independent installation tests on customer devices. See [desktop application status](documentation/desktop-application.md).
 
 The manual desktop-package workflow defaults to validation mode: it runs the consolidated acceptance gate and all platform installer smoke checks without publishing a release or creating temporary customer downloads. Permanent publishing requires explicitly enabling `publish_release` and uses a new version tag (default `v0.2.0`); the published `v0.1.0` release is preserved.
