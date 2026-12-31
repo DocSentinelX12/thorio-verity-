@@ -50,7 +50,7 @@ customer-controlled OpenAI-compatible endpoints, MCP discovery and explicitly
 approved single-tool calls, native file pickers, local evidence workspace
 creation, evidence listing/verification, and offline HTML report export.
 OS-native credential storage is now available. Multi-turn agent orchestration
-and verified installers remain under development. See [desktop application status](documentation/desktop-application.md). A manually triggered native packaging workflow is configured, but installer artifacts have not yet been verified.
+and verified installers remain under development. See [desktop application status](documentation/desktop-application.md). The latest successful packaging run produced Windows x64 MSI/NSIS, Apple Silicon macOS app/DMG, and Linux x64 DEB/RPM/AppImage artifacts, and the archives were inspected. The workflow now includes an Intel macOS build plus native install/launch smoke checks for all target platforms. Those new checks have not run yet. Installers remain unsigned, and successful package creation alone does not establish installation, first-launch, sidecar, or uninstall reliability.
 
 ## MCP integration progress
 
