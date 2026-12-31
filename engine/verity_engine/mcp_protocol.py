@@ -13,6 +13,7 @@ from datetime import date
 from typing import Any
 
 from .mcp_schema import validate_tool_arguments
+from .policy import evaluate_tool_allowlist
 
 MCP_PROTOCOL_VERSION = "2026-07-28"
 CLIENT_NAME = "Thorio Verity"
@@ -157,7 +158,7 @@ def parse_discover_response(
     }
 
 
-_TOOL_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
+_TOOL_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_.:/-]{1,128}$")
 _MAX_TOOLS = 100
 _MAX_TOOL_SCHEMA_BYTES = 128 * 1024
 _MAX_TOOL_DESCRIPTION_LENGTH = 4000
@@ -525,16 +526,8 @@ def _authorize_tool_call_request(
     """Enforce exact tool allowlisting and per-call confirmation before building a request."""
     if not _valid_request_id(request_id):
         raise ValueError("tool-call request_id is invalid")
-    if not isinstance(tool_name, str) or not _TOOL_NAME_PATTERN.fullmatch(tool_name):
-        raise ValueError("tool-call name is invalid")
-    if not isinstance(allowlisted_tools, (set, frozenset, list, tuple)):
-        raise ValueError("allowlisted_tools must be an explicit set, list, or tuple")
-    if any(
-        not isinstance(name, str) or not _TOOL_NAME_PATTERN.fullmatch(name)
-        for name in allowlisted_tools
-    ):
-        raise ValueError("allowlisted_tools contains an invalid tool name")
-    if tool_name not in allowlisted_tools:
+    decision = evaluate_tool_allowlist(tool_name, allowlisted_tools)
+    if decision["decision"] != "allow":
         raise PermissionError("tool is not allowlisted for this connection")
     if user_confirmed is not True:
         raise PermissionError("each MCP tool call requires explicit user confirmation")
