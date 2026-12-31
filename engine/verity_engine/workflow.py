@@ -419,6 +419,7 @@ def run_workflow(
                             })
                             if not tool_passed:
                                 passed = False
+                                event["status"] = "failed"
                     else:
                         response = agent_result
                     if not isinstance(response, str):
