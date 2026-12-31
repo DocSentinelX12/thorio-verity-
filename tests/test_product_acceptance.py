@@ -1,6 +1,7 @@
 """One end-to-end acceptance test for the customer-facing assurance workflow."""
 
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -288,7 +289,7 @@ class ProductAcceptanceTest(unittest.TestCase):
                     },
                     {"id": "finish", "type": "end"},
                 ],
-                "mcp": {"command": ["/fixture/mcp-server"], "env": {}},
+                "mcp": {"command": [sys.executable], "env": {}},
             }
             workflow_responses = iter([
                 "Refund approved.",
