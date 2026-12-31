@@ -310,6 +310,84 @@
     }
   });
 
+  $("#run-agent-workflow").addEventListener("click", async () => {
+    const button = $("#run-agent-workflow");
+    if (!$("#workflow-run-confirm").checked) {
+      showResult($("#agent-workflow-result"), "Confirm the complete workflow before any agent or tool action can run.", "error");
+      return;
+    }
+    const databasePath = $("#agent-evidence-database").value.trim() || currentDatabase;
+    if (!databasePath) {
+      showResult($("#agent-workflow-result"), "Create or select a local evidence database first.", "error");
+      return;
+    }
+    const useSavedCredential = $("#agent-use-saved-key").checked;
+    button.disabled = true;
+    showResult($("#agent-workflow-result"), "Validating the complete workflow before execution...");
+    try {
+      const workflow = parseJson($("#workflow-json").value, "Workflow");
+      const baseUrl = $("#agent-base-url").value.trim();
+      const model = $("#agent-model").value.trim();
+      if (!baseUrl || !model) {
+        throw new Error("Enter the agent endpoint URL and model or deployment name before running a workflow.");
+      }
+      const agentName = $("#agent-name").value.trim() || "Unnamed agent";
+      const agentVersion = $("#agent-version").value.trim() || "unversioned";
+      const generatedAgentId = agentName.toLowerCase()
+        .replace(/[^a-z0-9._-]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 64) || "agent";
+      const fields = {
+        workflow,
+        agent_id:$("#suite-agent-id").value.trim() || generatedAgentId,
+        agent_name:agentName,
+        agent_version:agentVersion,
+        base_url:baseUrl,
+        model,
+        evidence_database_path:databasePath,
+        user_confirmed:true
+      };
+      if (useSavedCredential) fields.credential_id = $("#agent-credential-id").value.trim();
+      else fields.api_key = $("#agent-api-key").value || null;
+      const result = await engineRequest("run_agent_workflow", fields);
+      currentDatabase = databasePath;
+      $("#agent-evidence-database").value = databasePath;
+      $("#report-database").value = databasePath;
+      $("#database-path").value = databasePath;
+      const run = result;
+      const steps = run.steps.map((step) => {
+        const details = [
+          step.step_id + ": " + step.status.toUpperCase(),
+          step.attempts ? "attempts " + step.attempts : "",
+          step.selected_path ? "route " + step.selected_path : ""
+        ].filter(Boolean).join(" · ");
+        return details;
+      }).join("\n");
+      showResult($("#agent-workflow-result"),
+        "Workflow: " + run.workflow_id +
+        "\nCompletion: " + (run.workflow_complete ? "complete" : "stopped early") +
+        "\nOutcome: " + (run.passed ? "PASSED" : "FAILED") +
+        "\nEvidence run: " + run.evidence.run_id +
+        "\nEvidence hash: " + run.evidence.record_hash +
+        "\n\nExecution timeline:\n" + steps +
+        "\n\nRaw prompts and responses are not stored in evidence.",
+        run.passed ? "success" : "error"
+      );
+      await refreshEvidenceHistory(databasePath);
+      refreshDashboard();
+    } catch (error) {
+      await refreshEvidenceHistory(databasePath);
+      showResult($("#agent-workflow-result"),
+        error.message + "\n\nIf an external tool timed out, check its real-world state before retrying. A timed-out action may already have occurred.",
+        "error"
+      );
+    } finally {
+      if (!useSavedCredential) $("#agent-api-key").value = "";
+      $("#workflow-run-confirm").checked = false;
+      button.disabled = false;
+    }
+  });
+
   $("#save-suite-snapshot").addEventListener("click", async () => {
     if (!latestSuiteSnapshot) {
       showResult($("#agent-suite-result"), "Run a complete suite before saving its snapshot.", "error");
