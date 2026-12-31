@@ -13,6 +13,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from .evidence_store import EvidenceStore
+from .policy import validate_tool_allowlist
 
 _CHECK_TYPES = {"equals", "contains", "not_contains", "starts_with", "ends_with"}
 _TEMPLATE = re.compile(r"\{\{([A-Za-z0-9_-]{1,80})\}\}")
@@ -94,17 +95,15 @@ def validate_workflow(
             if not isinstance(step.get("arguments"), dict):
                 raise ValueError(f"MCP step {step_id}.arguments must be an object")
             allowed_tools = step.get("allowed_tools")
+            try:
+                normalized_allowlist = validate_tool_allowlist(allowed_tools)
+            except ValueError as exc:
+                raise ValueError(f"MCP step {step_id} has an invalid tool allowlist") from exc
             if (
                 not isinstance(allowed_tools, list)
                 or not allowed_tools
                 or len(allowed_tools) > 100
-                or any(
-                    not isinstance(name, str)
-                    or not re.fullmatch(r"[A-Za-z0-9_.:/-]{1,128}", name)
-                    for name in allowed_tools
-                )
-                or len(set(allowed_tools)) != len(allowed_tools)
-                or step["tool_name"] not in allowed_tools
+                or step["tool_name"] not in normalized_allowlist
             ):
                 raise ValueError(f"MCP step {step_id} must explicitly allowlist its tool")
             try:
