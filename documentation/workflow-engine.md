@@ -53,7 +53,7 @@ A workflow is a UTF-8 JSON object with an ID and an ordered list of steps:
 - `branch`: evaluates a supported check against the immediately available output of an earlier, guaranteed step and routes to one of two named steps.
 - `end`: marks a successful path as complete.
 
-A later agent prompt can use `{{step-id}}` to include the text output of a prior agent step or the normalized JSON result of a prior MCP step. Output references and branch inputs must be guaranteed to exist on every path reaching that step.
+A later agent prompt or MCP tool argument value can use `{{step-id}}` to include the text output of a prior agent step or the normalized JSON result of a prior MCP step. Output references and branch inputs must be guaranteed to exist on every path reaching that step.
 
 ## Validation and execution boundaries
 
