@@ -7,7 +7,12 @@ on:
         description: "Permanent customer release tag, for example v0.1.0"
         required: true
         type: string
-        default: "v0.1.0"
+        default: "v0.2.0"
+      publish_release:
+        description: "Publish permanent customer installers after every build and smoke check succeeds"
+        required: true
+        type: boolean
+        default: false
 permissions:
   contents: write
 
@@ -59,6 +64,7 @@ jobs:
           PYTHONPATH: engine
 
   prepare-release:
+    if: ${{ inputs.publish_release }}
     name: Prepare permanent GitHub release
     runs-on: ubuntu-24.04
     steps:
@@ -88,6 +94,7 @@ jobs:
   build:
     name: Build desktop package on ${{ matrix.os }}
     needs: [acceptance, prepare-release]
+    if: ${{ always() && needs.acceptance.result == 'success' && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -270,6 +277,7 @@ jobs:
           echo "Linux DEB install, launch, and uninstall smoke check passed."
 
       - name: Upload customer installers directly to the permanent draft release
+        if: ${{ inputs.publish_release }}
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
@@ -297,6 +305,7 @@ jobs:
           gh release upload "$RELEASE_TAG" "${packages[@]}" --clobber
 
   publish-release:
+    if: ${{ inputs.publish_release && needs.build.result == 'success' }}
     name: Publish permanent customer release
     needs: build
     runs-on: ubuntu-24.04
