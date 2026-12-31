@@ -402,6 +402,7 @@ def dispatch(request: Any) -> dict[str, Any]:
                 version=agent_version,
                 adapter_type="openai-compatible-chat",
             )
+            agent_timeout = request.get("timeout_seconds", 45.0)
             api_key = request.get("api_key")
             key_holder = [api_key]
             try:
