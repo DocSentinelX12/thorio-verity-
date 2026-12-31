@@ -36,13 +36,16 @@ outside the application by the developer.
   be opened later through Browse and Load evidence to use it as the active
   evidence database.
 - The sidecar resource must be built separately for each target OS.
-- GitHub Actions run [#27](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52931928126)
-  completed successfully on December 31, 2026. All five jobs passed:
+- GitHub Actions run [#31](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52951398152)
+  completed successfully on December 31, 2026. All seven jobs passed:
   the consolidated product acceptance gate, Windows x64 packaging and
   install/launch/uninstall smoke check, Apple Silicon macOS packaging and
   install/launch smoke check, Intel macOS packaging and install/launch smoke
-  check, and Linux x64 DEB packaging and install/launch/uninstall smoke check.
-  The workflow now uploads each platform installer directly to a versioned GitHub Release and publishes that release only after every platform job succeeds. The first permanent release has not yet been published. Actions artifacts are not the customer download channel.
+  check, Linux x64 DEB packaging and install/launch/uninstall smoke check,
+  release preparation, and final release publishing. The permanent
+  [v0.1.0 customer release](https://github.com/DocSentinelX12/thorio-verity-/releases/tag/v0.1.0)
+  is published with the platform installers. Actions artifacts are not the
+  customer download channel.
 - The workflow's successful checks ran on GitHub-hosted machines. They do not
   replace installation and first-use verification on independent customer
   devices. The installers are unsigned and may display operating-system
