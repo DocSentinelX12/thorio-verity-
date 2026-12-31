@@ -15,7 +15,7 @@ from verity_engine.mcp_stdio import StdioMCPClient
 
 
 class ProductAcceptanceTest(unittest.TestCase):
-    def test_agent_suite_evidence_regression_and_report_work_together(self):
+    def test_integrated_product_workflows_evidence_regression_and_report_work_together(self):
         prompts = []
 
         class LocalFixtureAdapter:
