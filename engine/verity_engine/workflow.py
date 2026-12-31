@@ -508,10 +508,11 @@ def run_workflow(
                     raise ValueError("MCP adapter returned an invalid tool result")
             except Exception:
                 event["status"] = "failed"
+                event["tool_calls"] = [{"name": step["tool_name"], "status": "failed"}]
                 passed = False
                 evidence_checks.append({
                     "index": len(evidence_checks), "type": "workflow_tool",
-                    "expected": f"{current} authorized tool call completed", "passed": False,
+                    "expected": f"{step['tool_name']} completed", "passed": False,
                 })
                 outputs[current] = '{"execution_status":"error"}'
                 current = step.get("on_error")
@@ -521,10 +522,11 @@ def run_workflow(
                 continue
             if tool_result.get("is_error") is True:
                 event["status"] = "failed"
+                event["tool_calls"] = [{"name": step["tool_name"], "status": "failed"}]
                 passed = False
                 evidence_checks.append({
                     "index": len(evidence_checks), "type": "workflow_tool",
-                    "expected": f"{current} authorized tool call completed", "passed": False,
+                    "expected": f"{step['tool_name']} completed", "passed": False,
                 })
                 outputs[current] = '{"execution_status":"error"}'
                 current = step.get("on_error")
@@ -562,6 +564,11 @@ def run_workflow(
                     break
                 continue
             outputs[current] = output
+            event["tool_calls"] = [{"name": step["tool_name"], "status": "completed"}]
+            evidence_checks.append({
+                "index": len(evidence_checks), "type": "workflow_tool",
+                "expected": f"{step['tool_name']} completed", "passed": True,
+            })
             tool_checks_passed = True
             for check in step["checks"]:
                 check_passed = _check_response(output, check)
