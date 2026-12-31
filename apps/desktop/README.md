@@ -91,8 +91,8 @@ a shell.
 
 ## Packaging verification
 
-GitHub Actions run [#26](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52925224396) completed successfully on December 31, 2026. The consolidated product acceptance gate passed. Windows x64 MSI, Apple Silicon macOS, Intel macOS, and Linux x64 DEB jobs all built and completed their configured native install/launch smoke checks; Windows and Linux also completed uninstall checks. All four platform artifact uploads succeeded.
+GitHub Actions run [#27](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52931928126) completed successfully on December 31, 2026. The consolidated product acceptance gate passed. Windows x64 MSI, Apple Silicon macOS, Intel macOS, and Linux x64 DEB jobs all built and completed their configured native install/launch smoke checks; Windows and Linux also completed uninstall checks. All four platform artifact uploads succeeded.
 
 This verifies those automated checks on GitHub-hosted machines only. It does not establish compatibility with every customer device or operating-system configuration. Installers are unsigned and may trigger operating-system security warnings. Windows requires the supported system WebView2 Runtime. Linux saved-credential support requires an available Secret Service implementation.
 
-The run #26 artifacts are temporary GitHub Actions artifacts and expire January 7, 2027. They are not a permanent release channel. Do not describe this build as a signed or fully production-ready commercial release.
+The run #27 artifacts are temporary GitHub Actions artifacts and expire January 30, 2027. They are not a permanent release channel. Do not describe this build as a signed or fully production-ready commercial release.
