@@ -343,6 +343,7 @@ def serve(
             session_token=token,
             host=host,
             port=port,
+            database_path=active_database,
         ),
     )
     server.daemon_threads = True
