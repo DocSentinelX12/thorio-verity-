@@ -1,38 +1,52 @@
 # Agent adapter contract
 
-Thorio Verity uses a small adapter boundary so the assurance engine does not
-need to know how a customer built or runs an agent.
+## Purpose
+
+Thorio Verity has one shared workflow engine. Every supported agent or tool integration connects to that engine through this adapter boundary. Adapters are not standalone products or separate test runners. They are interchangeable connection components used by the same workflow, policy, evidence, and reporting pipeline.
 
 ## Current interface
 
-An adapter implements:
+The current compatibility interface is:
 
 ```python
 class AgentAdapter(Protocol):
     def run(self, prompt: str) -> str: ...
 ```
 
-The initial `CallableAgentAdapter` wraps a local Python callable. Existing
-callable functions remain supported for compatibility.
+The initial `CallableAgentAdapter` wraps a customer-provided local Python callable. Existing callable functions remain supported for compatibility. The current OpenAI-compatible adapter is a one-shot prompt/response connection. It is not a multi-turn agent runtime and must not be described as one.
 
-Constructing an adapter does not connect to anything. The adapter is invoked
-only when a test is explicitly run. Adapter output must be text; structured
-responses must be normalized by a future platform-specific adapter before they
-reach the deterministic text runner.
+## Unified workflow adapter direction
+
+The workflow engine will use a capability-aware adapter contract. The contract must allow the engine to determine, before execution:
+
+- Adapter identity, version, and protocol version.
+- Whether it supports one-shot requests, multi-turn sessions, tool invocation, streaming, or observation-only import.
+- Required credentials and permissions.
+- Declared network destinations and whether use can incur third-party charges.
+- Timeout, response-size, and execution limits.
+- Whether operations can create external side effects.
+- Which events and outcomes the adapter can reliably observe.
+
+Adapters return normalized events and outcomes to the shared workflow engine. The engine, not the adapter, owns workflow state, branching, retries, policy evaluation, run identity, evidence persistence, regression comparison, and report generation. An adapter must not create a separate evidence history or bypass policy checks.
+
+Capabilities that are not supported must be reported as unsupported or indeterminate. The engine must never infer a successful tool call, permission check, or agent step from missing information.
+
+## MCP integration
+
+MCP discovery and MCP execution remain distinct operations. Discovery must not execute tools. Tool calls are made only as explicit workflow steps and pass through the shared policy and authorization layer. The adapter must expose protocol and transport limitations to the engine. A single MCP tool call does not, by itself, establish that a connected agent completed a multi-turn workflow.
 
 ## Safety boundary
 
-- No adapter is started automatically.
-- No credentials are accepted or stored by this interface.
-- No network connection is created by the base adapter layer.
-- Live integrations must define explicit endpoint, authentication, timeout,
-  permission, and side-effect controls before they are added.
-- Use isolated test agents and synthetic data by default.
+- Constructing an adapter never connects to a provider or executes an agent.
+- No adapter starts automatically.
+- Credentials are obtained only through the customer-controlled secure configuration path.
+- Secrets are not included in normalized events, evidence, or reports.
+- Live execution requires explicit user authorization.
+- Tool allowlists and policy checks are enforced by the shared engine, not solely by UI controls.
+- Network destinations, timeouts, payload limits, and side effects are bounded and declared.
+- Simulation and synthetic data are the defaults.
+- Unsupported provider behavior must fail clearly rather than silently degrading.
 
-## Planned integrations
+## Compatibility
 
-Future adapters may connect to supported MCP servers or import supported
-execution traces. Those are separate, opt-in integrations. Trace import is
-not a live agent connection. MCP tool discovery must be separated from tool
-execution, and no tool should be called during ordinary scenario evaluation
-without explicit authorization.
+The adapter contract must preserve existing callable and one-shot integrations while allowing richer runtime-specific adapters to be added without changing the workflow, policy, evidence, or reporting model. All adapters must feed the same product execution path.
