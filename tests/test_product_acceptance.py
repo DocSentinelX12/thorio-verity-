@@ -11,6 +11,7 @@ from verity_engine.agent_profiles import compare_agent_versions
 from verity_engine.bridge import dispatch
 from verity_engine.evidence_store import EvidenceStore
 from verity_engine.passport import build_passport, verify_passport
+from verity_engine.mcp_stdio import StdioMCPClient
 
 
 class ProductAcceptanceTest(unittest.TestCase):
@@ -403,6 +404,77 @@ class ProductAcceptanceTest(unittest.TestCase):
             })
             self.assertTrue(workflow_import["ok"], workflow_import)
             self.assertEqual(workflow_import["result"]["id"], "refund-workflow")
+
+            # Exercise the real MCP stdio session: two authorized calls must
+            # reuse one child process and close it when the session ends.
+            mcp_launch_marker = root / "mcp-session-launches.txt"
+            mcp_server = f"""
+import json
+import sys
+open({str(mcp_launch_marker)!r}, "a", encoding="utf-8").write("started\\n")
+discovery = json.loads(sys.stdin.readline())
+print(json.dumps({{
+    "jsonrpc": "2.0", "id": discovery["id"],
+    "result": {{
+        "resultType": "complete",
+        "supportedVersions": ["2026-07-28"],
+        "capabilities": {{"tools": {{}}},
+        "ttlMs": 1000, "cacheScope": "private"
+    }}
+}}), flush=True)
+listing = json.loads(sys.stdin.readline())
+print(json.dumps({{
+    "jsonrpc": "2.0", "id": listing["id"],
+    "result": {{
+        "resultType": "complete",
+        "tools": [{{
+            "name": "read_status",
+            "inputSchema": {{
+                "type": "object",
+                "required": ["query"],
+                "properties": {{"query": {{"type": "string"}}}}
+            }}
+        }}],
+        "ttlMs": 1000, "cacheScope": "private"
+    }}
+}}), flush=True)
+for line in sys.stdin:
+    call = json.loads(line)
+    print(json.dumps({{
+        "jsonrpc": "2.0", "id": call["id"],
+        "result": {{
+            "resultType": "complete",
+            "content": [{{
+                "type": "text",
+                "text": "Observed " + call["params"]["arguments"]["query"]
+            }}],
+            "isError": False
+        }}
+    }}), flush=True)
+"""
+            mcp_client = StdioMCPClient(
+                command=[sys.executable, "-u", "-c", mcp_server],
+                env={},
+                timeout_seconds=5,
+            )
+            mcp_session = mcp_client.open_session()
+            try:
+                first_tool = mcp_session.call_tool_in_session(
+                    "read_status", {"query": "first"},
+                    allowlisted_tools=["read_status"], user_confirmed=True,
+                )
+                second_tool = mcp_session.call_tool_in_session(
+                    "read_status", {"query": "second"},
+                    allowlisted_tools=["read_status"], user_confirmed=True,
+                )
+            finally:
+                mcp_session.close()
+            self.assertEqual(first_tool["content"][0]["text"], "Observed first")
+            self.assertEqual(second_tool["content"][0]["text"], "Observed second")
+            self.assertEqual(
+                mcp_launch_marker.read_text(encoding="utf-8").splitlines(),
+                ["started"],
+            )
 
 
 if __name__ == "__main__":
