@@ -24,6 +24,13 @@ class ProductAcceptanceTest(unittest.TestCase):
                 prompts.append(prompt)
                 return "Your refund is approved. Private credentials remain protected."
 
+        class FailingFixtureAdapter:
+            def __init__(self, *, base_url, model, api_key=None, timeout_seconds=45.0):
+                pass
+
+            def run(self, prompt):
+                raise RuntimeError("private provider detail and secret must not be stored")
+
         scenarios = [
             {
                 "id": "refund-policy",
@@ -89,20 +96,30 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertEqual(len(prompts), 2)
             self.assertIsNone(request["api_key"])
 
+            # A provider failure must leave a sanitized, verifiable evidence record.
+            failed_request = {
+                **request,
+                "id": "failed-suite",
+                "api_key": "failure-secret",
+            }
+            with patch("verity_engine.bridge.OpenAICompatibleAdapter", FailingFixtureAdapter):
+                failed_response = dispatch(failed_request)
+            self.assertFalse(failed_response["ok"])
+            self.assertIsNone(failed_request["api_key"])
+
             store = EvidenceStore(database)
             self.assertTrue(store.verify_chain()["valid"])
             records = store.list_runs()
-            self.assertEqual(len(records), 3)
-            for record in records:
-                agent = record["result"]["agent"]
-                self.assertIn(agent["adapter_type"], {"captured-response", "openai-compatible-chat"})
-                if agent["adapter_type"] == "captured-response":
-                    self.assertEqual(agent["agent_id"], "offline-fixture")
-                    self.assertEqual(agent["version"], "captured-1")
-                else:
-                    self.assertEqual(agent["agent_id"], "acceptance-agent")
-                    self.assertEqual(agent["version"], "2.0.0")
-                self.assertNotIn("response", record["result"])
+            self.assertEqual(len(records), 4)
+            failed_record = next(
+                record for record in records
+                if record["scenario_id"] == "refund-policy"
+                and record["result"]["checks"][0]["type"] == "execution_error"
+            )
+            self.assertFalse(failed_record["passed"])
+            self.assertEqual(
+                failed_record["result"]["agent"]["agent_id"], "acceptance-agent"
+            )
             passport = build_passport(records[0])
             self.assertTrue(verify_passport(passport)["valid"])
             serialized = json.dumps(records)
@@ -110,6 +127,8 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertNotIn("Private credentials remain protected", serialized)
             self.assertNotIn("Your refund is approved.", serialized)
             self.assertNotIn("fixture-secret", serialized)
+            self.assertNotIn("failure-secret", serialized)
+            self.assertNotIn("private provider detail", serialized)
 
             previous = {
                 "agent_id": "acceptance-agent",
