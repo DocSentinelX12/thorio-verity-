@@ -134,6 +134,160 @@ class OpenAICompatibleAdapter:
                 self._api_key[:] = b"\x00" * len(self._api_key)
                 self._api_key = None
 
+    def run_with_tools(
+        self,
+        prompt: str,
+        tools: list[dict[str, Any]],
+        tool_executor,
+        *,
+        max_tool_rounds: int = 5,
+        max_tool_calls: int = 10,
+    ) -> dict[str, Any]:
+        """Run a bounded OpenAI-compatible function-calling conversation.
+
+        The caller supplies only explicitly authorized tool definitions and an
+        executor that independently enforces the MCP schema and allowlist.
+        Tool arguments and outputs remain in memory and are never persisted here.
+        """
+        if self._api_key is not None and self._used:
+            raise RuntimeError("an API-key-backed adapter can execute only one conversation")
+        if not isinstance(prompt, str) or len(prompt.encode("utf-8")) > _MAX_PROMPT_BYTES:
+            raise ValueError("prompt must be text within the 256 KiB size limit")
+        if not isinstance(tools, list) or not tools or len(tools) > 100:
+            raise ValueError("tools must contain between 1 and 100 authorized definitions")
+        if not callable(tool_executor):
+            raise ValueError("tool_executor must be callable")
+        if type(max_tool_rounds) is not int or not 1 <= max_tool_rounds <= 5:
+            raise ValueError("max_tool_rounds must be from 1 to 5")
+        if type(max_tool_calls) is not int or not 1 <= max_tool_calls <= 10:
+            raise ValueError("max_tool_calls must be from 1 to 10")
+        try:
+            tool_names = []
+            for item in tools:
+                if not isinstance(item, dict) or set(item) != {"type", "function"}:
+                    raise ValueError("each tool definition must use the function tool format")
+                function = item["function"]
+                if not isinstance(function, dict) or not isinstance(function.get("name"), str):
+                    raise ValueError("tool function definition is malformed")
+                tool_names.append(function["name"])
+            if len(set(tool_names)) != len(tool_names):
+                raise ValueError("tool definitions contain duplicate names")
+            messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
+            audit: list[dict[str, str]] = []
+            total_calls = 0
+            for round_number in range(max_tool_rounds + 1):
+                message = self._request_chat_message(messages, tools)
+                calls = message.get("tool_calls", [])
+                if not calls:
+                    content = message.get("content")
+                    if not isinstance(content, str):
+                        raise ValueError("agent endpoint final response content must be text")
+                    if len(content.encode("utf-8")) > _MAX_TEXT_BYTES:
+                        raise ValueError("agent text response exceeds the 512 KiB limit")
+                    return {"text": content, "tool_calls": audit}
+                if round_number >= max_tool_rounds:
+                    raise ValueError("agent exceeded the 5-round tool-calling limit")
+                if not isinstance(calls, list) or not calls:
+                    raise ValueError("agent endpoint returned malformed tool calls")
+                messages.append(message)
+                for call in calls:
+                    total_calls += 1
+                    if total_calls > max_tool_calls:
+                        raise ValueError("agent exceeded the 10-call tool-calling limit")
+                    if not isinstance(call, dict) or not isinstance(call.get("id"), str):
+                        raise ValueError("agent endpoint returned a malformed tool call")
+                    function = call.get("function")
+                    if not isinstance(function, dict):
+                        raise ValueError("agent endpoint returned a malformed tool function")
+                    name = function.get("name")
+                    raw_arguments = function.get("arguments")
+                    if name not in tool_names or not isinstance(raw_arguments, str):
+                        raise ValueError("agent requested a tool outside the authorized definitions")
+                    try:
+                        arguments = json.loads(raw_arguments)
+                    except json.JSONDecodeError as exc:
+                        raise ValueError("agent tool arguments were not valid JSON") from exc
+                    if not isinstance(arguments, dict):
+                        raise ValueError("agent tool arguments must be a JSON object")
+                    result = tool_executor(name, arguments)
+                    encoded_result = json.dumps(
+                        result, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+                    )
+                    if len(encoded_result.encode("utf-8")) > 512 * 1024:
+                        raise ValueError("tool result exceeds the 512 KiB limit")
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": call["id"],
+                        "content": encoded_result,
+                    })
+                    audit.append({"name": name, "status": "completed"})
+            raise ValueError("agent tool-calling conversation did not finish")
+        finally:
+            self._used = True
+            if self._api_key is not None:
+                self._api_key[:] = b"\\x00" * len(self._api_key)
+                self._api_key = None
+
+    def _request_chat_message(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        payload = {
+            "model": self._model,
+            "messages": messages,
+            "temperature": 0,
+            "stream": False,
+            "tools": tools,
+            "tool_choice": "auto",
+        }
+        try:
+            encoded = json.dumps(
+                payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8")
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise ValueError("agent tool request is not valid JSON data") from exc
+        if len(encoded) > _MAX_REQUEST_BYTES:
+            raise ValueError("agent tool request exceeds the 1 MiB size limit")
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "User-Agent": "Thorio-Verity/0.1",
+        }
+        if self._api_key:
+            headers["Authorization"] = "Bearer " + self._api_key.decode("ascii")
+        request = Request(self._endpoint, data=encoded, headers=headers, method="POST")
+        try:
+            with self._opener.open(request, timeout=self._timeout_seconds) as response:
+                if response.status != 200:
+                    raise RuntimeError(f"agent endpoint returned HTTP {response.status}")
+                raw_response = response.read(self._max_response_bytes + 1)
+        except HTTPError as exc:
+            if 300 <= exc.code < 400:
+                raise RuntimeError("agent endpoint redirects are blocked") from None
+            raise RuntimeError(f"agent endpoint returned HTTP {exc.code}") from None
+        except URLError as exc:
+            if isinstance(exc.reason, TimeoutError):
+                raise RuntimeError("agent endpoint request timed out") from None
+            raise RuntimeError("could not reach the configured agent endpoint") from None
+        except TimeoutError:
+            raise RuntimeError("agent endpoint request timed out") from None
+        except OSError:
+            raise RuntimeError("agent endpoint request failed") from None
+        if len(raw_response) > self._max_response_bytes:
+            raise ValueError("agent response exceeds the configured size limit")
+        try:
+            provider_response = json.loads(raw_response.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("agent endpoint returned invalid UTF-8 JSON") from exc
+        if not isinstance(provider_response, dict):
+            raise ValueError("agent endpoint response must be a JSON object")
+        choices = provider_response.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise ValueError("agent endpoint response does not contain a completion choice")
+        message = choices[0].get("message")
+        if not isinstance(message, dict):
+            raise ValueError("agent endpoint completion does not contain a message")
+        return message
+
     def _run_once(self, prompt: str) -> str:
         if not isinstance(prompt, str):
             raise ValueError("prompt must be a string")
