@@ -34,7 +34,9 @@ fn start_browser_service(
         match child.try_wait() {
             Ok(None) => return Ok(BROWSER_URL.to_string()),
             Ok(Some(_)) => *child_slot = None,
-            Err(_) => return Err("The existing browser service status could not be checked.".to_string()),
+            Err(_) => {
+                return Err("The existing browser service status could not be checked.".to_string())
+            }
         }
     }
 
@@ -46,7 +48,9 @@ fn start_browser_service(
     let binary_path = app
         .path()
         .resolve(binary_name, BaseDirectory::Resource)
-        .map_err(|_| "The browser service component is missing from this installation.".to_string())?;
+        .map_err(|_| {
+            "The browser service component is missing from this installation.".to_string()
+        })?;
     let listener = TcpListener::bind("127.0.0.1:8765")
         .map_err(|_| "The local browser port 8765 is already in use. Close the other local service and try again.".to_string())?;
     drop(listener);
@@ -67,14 +71,20 @@ fn start_browser_service(
     let ready_deadline = Instant::now() + Duration::from_secs(8);
     let mut ready = false;
     while Instant::now() < ready_deadline {
-        if child.try_wait().map_err(|_| "The browser service status could not be checked.".to_string())?.is_some() {
+        if child
+            .try_wait()
+            .map_err(|_| "The browser service status could not be checked.".to_string())?
+            .is_some()
+        {
             let _ = child.wait();
             return Err("The browser service stopped before it became ready. The local port may already be in use.".to_string());
         }
         if TcpStream::connect_timeout(
             &"127.0.0.1:8765".parse().expect("static loopback address"),
             Duration::from_millis(150),
-        ).is_ok() {
+        )
+        .is_ok()
+        {
             ready = true;
             break;
         }
@@ -88,7 +98,9 @@ fn start_browser_service(
     *child_slot = Some(child);
 
     #[cfg(target_os = "windows")]
-    let _ = Command::new("cmd").args(["/C", "start", "", BROWSER_URL]).spawn();
+    let _ = Command::new("cmd")
+        .args(["/C", "start", "", BROWSER_URL])
+        .spawn();
     #[cfg(target_os = "macos")]
     let _ = Command::new("open").arg(BROWSER_URL).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
