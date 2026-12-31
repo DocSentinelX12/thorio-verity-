@@ -48,7 +48,7 @@ A workflow is a UTF-8 JSON object with an ID and an ordered list of steps:
 
 ## Step types
 
-- `agent`: sends one prompt to the configured OpenAI-compatible endpoint, receives text, and evaluates one or more deterministic checks.
+- `agent`: sends a prompt to the configured OpenAI-compatible endpoint, receives text, and evaluates deterministic checks. An optional `tools` array exposes only those named, discovered MCP tools to the model through the endpoint function-calling interface. The model may request an allowed tool, receive its result, and continue the same conversation.
 - `mcp_tool`: calls one explicitly allowlisted MCP tool using the server discovered in the desktop Connections screen. Each tool step requires checks against the normalized tool result.
 - `branch`: evaluates a supported check against the immediately available output of an earlier, guaranteed step and routes to one of two named steps.
 - `end`: marks a successful path as complete.
@@ -63,10 +63,11 @@ The local engine validates the complete workflow before invoking an agent or too
 - Every agent and MCP action requires at least one explicit assertion.
 - Agent attempts default to one. A value from 1 to 3 is supported only when `retry_safe` is explicitly set to `true`.
 - MCP tool steps are never automatically retried because a timed-out call may already have changed an external system.
-- MCP tools must be discovered and individually named in the step's allowlist.
+- MCP tools must be discovered and individually named in the step's allowlist. For model-selected tools, add `"tools": ["exact_tool_name"]` to the agent step. The same names are the only functions exposed to that model request. The MCP server schema is validated again when each requested tool is executed.
 - The operator must approve the complete live workflow before execution.
 - Agent request timeouts are bounded, MCP timeouts are bounded, and the calculated worst-case workflow duration must fit within the desktop execution limit.
-- Raw prompts, agent responses, tool arguments, and tool outputs are not included in the evidence record by default.
+- Tool-enabled agent conversations are limited to 5 model tool rounds and 10 total tool calls per agent step. Tool calls execute sequentially, with no automatic tool retry.
+- Raw prompts, agent responses, tool arguments, and tool outputs are not included in the evidence record by default. The workflow timeline records only each invoked tool name and its completion status.
 
 ## Evidence
 
@@ -76,6 +77,6 @@ Check expectations are retained in evidence. Customers should not put secrets, p
 
 ## Current integration limits
 
-The current OpenAI-compatible adapter makes a separate one-shot request for each agent step. It does not intercept or prove the internal multi-turn tool loop of an arbitrary external agent runtime. MCP steps are explicit workflow actions, not tools dynamically selected by the model. The current workflow path can retain one stdio MCP server process and protocol session across sequential tool steps, while the standalone Connections tool-call action remains short-lived. The session is closed at workflow completion or failure. These boundaries must be shown clearly in product claims and reports until richer runtime adapters are implemented and verified.
+Model-selected tool conversations are supported only by OpenAI-compatible chat-completion endpoints that implement the standard function/tool-calling message format. This does not introspect an arbitrary external agent runtime or guarantee that a provider follows its own advertised behavior. Every exposed tool is selected by the customer in the workflow JSON, and the engine rejects model requests outside that exact allowlist. Tool arguments are revalidated against the discovered MCP input schema before execution. The workflow reuses one stdio MCP server process and protocol session across model-selected and explicit MCP tool steps; the session closes at workflow completion or failure. Other agent-framework adapters remain future integration work.
 
 Workflow import/export and execution are integrated into the desktop application. The published v0.1.0 installers do not contain this later main-branch development.
