@@ -58,7 +58,7 @@ The manual desktop-package workflow defaults to validation mode: it runs the con
 
 The current main branch now contains an integrated workflow editor and local execution path. Workflows can run multi-turn OpenAI-compatible tool-calling conversations, expose only explicitly allowlisted MCP tools to each agent step, receive tool results, and continue the same model conversation. Explicit MCP steps and model-selected calls share one persistent stdio session. Workflows also support assertions, branching, recovery paths, state passing, import/export, and one combined sanitized evidence record containing the ordered execution timeline and tool names/statuses without arguments or returned data.
 
-This implementation is under development and has not yet passed the consolidated acceptance gate. It is not included in the published v0.1.0 installers. Model-selected tool calling is limited to OpenAI-compatible chat-completion endpoints that support the standard function-calling format. This new main-branch implementation has not yet passed the consolidated acceptance gate and is not included in v0.1.0.
+This implementation is under development and has not yet passed the consolidated acceptance gate. It is not included in the published v0.1.0 installers. Model-selected tool calling is limited to OpenAI-compatible chat-completion endpoints that support the standard function-calling format.
 
 ## MCP integration progress
 
@@ -66,16 +66,18 @@ The repository includes a local MCP stdio client for modern protocol
 revision `2026-07-28` and supported legacy handshake revisions. It starts
 only a customer-selected executable on an explicit discovery or tool-call
 action, uses `shell=False` and a supplied environment mapping, applies
-timeouts and message-size limits, and stops the process after each action.
+timeouts and message-size limits, and stops standalone processes after each action. Workflow runs keep one
+MCP process alive across the connected sequence of tool steps.
 
 It performs modern `server/discover` or the legacy `initialize` handshake,
 then requests `tools/list` when the server advertises that capability.
 Returned tool names and schemas are validated and marked as untrusted. A
-separate one-call path can invoke one selected tool only after exact
-allowlisting, input-schema validation, and direct per-call confirmation.
-Timeouts and process failures do not trigger legacy downgrade or automatic
-retries. The connected workflow path in the current main branch can retain one
-MCP stdio session across explicit tool steps and model-selected tool calls.
+separate standalone Connections path can invoke one selected tool only after
+exact allowlisting, supported input-schema validation, and direct per-call
+confirmation. Timeouts and process failures do not trigger legacy downgrade or
+automatic retries. The connected workflow path in the current main branch
+retains one MCP stdio session across explicit tool steps and model-selected
+calls.
 The standalone Connections action remains a single-tool call. The model
 conversation is bounded to five tool rounds and ten total calls per agent
 step, and every tool is checked against the exact customer allowlist and
