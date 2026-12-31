@@ -155,7 +155,10 @@ jobs:
           Start-Sleep -Seconds 10
           if ($launched.HasExited) { throw "Thorio Verity exited during the Windows launch smoke check." }
           Stop-Process -Id $launched.Id -Force
-          Write-Host "Windows MSI install and launch smoke check passed."
+          $remove = Start-Process msiexec.exe -ArgumentList @("/x", $msi.FullName, "/qn", "/norestart") -Wait -PassThru
+          if ($remove.ExitCode -ne 0) { throw "MSI uninstall failed with exit code $($remove.ExitCode)." }
+          if (Test-Path $app.FullName) { throw "Windows uninstall left the application executable behind." }
+          Write-Host "Windows MSI install, launch, and uninstall smoke check passed."
 
       - name: Install and launch macOS disk image smoke check
         if: runner.os == 'macOS'
@@ -184,8 +187,10 @@ jobs:
           sleep 10
           pgrep -x thorio-verity-desktop >/dev/null
           pkill -x thorio-verity-desktop || true
+          rm -rf "$install_path"
           hdiutil detach "$mount_point"
-          echo "macOS disk image install and launch smoke check passed for $expected_arch."
+          test ! -e "$install_path"
+          echo "macOS disk image install, launch, and uninstall smoke check passed for $expected_arch."
 
       - name: Install and launch Linux DEB smoke check
         if: runner.os == 'Linux'
@@ -211,7 +216,9 @@ jobs:
             kill "$app_pid"
             wait "$app_pid" || true
           '
-          echo "Linux DEB install and launch smoke check passed."
+          sudo apt-get remove -y thorio-verity
+          test ! -e /usr/bin/thorio-verity-desktop
+          echo "Linux DEB install, launch, and uninstall smoke check passed."
 
       - name: Upload unsigned desktop packages
         uses: actions/upload-artifact@v4
