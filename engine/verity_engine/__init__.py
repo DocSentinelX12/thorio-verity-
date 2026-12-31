@@ -1,5 +1,7 @@
 """Thorio Verity deterministic assurance engine."""
 
+__version__ = "0.2.0"
+
 from .adapters import AgentAdapter, CallableAgentAdapter
 from .agent_profiles import AgentProfile, compare_agent_versions
 from .evidence_store import EvidenceStore
