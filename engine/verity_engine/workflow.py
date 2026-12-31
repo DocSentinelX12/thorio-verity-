@@ -253,8 +253,37 @@ def validate_workflow(
                     or source not in dominators[step_id]
                 ):
                     raise ValueError(f"agent step {step_id} references output not guaranteed to exist")
+        if step["type"] == "mcp_tool":
+            for source in _template_sources(step["arguments"]):
+                if (
+                    source not in by_id
+                    or by_id[source]["type"] not in {"agent", "mcp_tool"}
+                    or source not in dominators[step_id]
+                ):
+                    raise ValueError(f"MCP step {step_id} references output not guaranteed to exist")
 
     return workflow
+
+
+def _template_sources(value: Any):
+    if isinstance(value, str):
+        yield from _TEMPLATE.findall(value)
+    elif isinstance(value, dict):
+        for nested in value.values():
+            yield from _template_sources(nested)
+    elif isinstance(value, list):
+        for nested in value:
+            yield from _template_sources(nested)
+
+
+def _render_json_value(value: Any, outputs: Mapping[str, str]) -> Any:
+    if isinstance(value, str):
+        return _render_input(value, outputs)
+    if isinstance(value, dict):
+        return {key: _render_json_value(nested, outputs) for key, nested in value.items()}
+    if isinstance(value, list):
+        return [_render_json_value(nested, outputs) for nested in value]
+    return value
 
 
 def _validate_check(check: Any, step_id: str) -> None:
@@ -397,8 +426,14 @@ def run_workflow(
             try:
                 if tool_executor is None:
                     raise ValueError("this workflow has MCP steps but no MCP connection is available")
+                arguments = _render_json_value(step["arguments"], outputs)
+                encoded_arguments = json.dumps(
+                    arguments, ensure_ascii=False, allow_nan=False
+                ).encode("utf-8")
+                if len(encoded_arguments) > 512 * 1024:
+                    raise ValueError("rendered MCP arguments exceed the 512 KiB limit")
                 tool_result = tool_executor(
-                    step["tool_name"], step["arguments"], step["allowed_tools"]
+                    step["tool_name"], arguments, step["allowed_tools"]
                 )
                 if not isinstance(tool_result, dict):
                     raise ValueError("MCP adapter returned an invalid tool result")
