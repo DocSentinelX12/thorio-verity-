@@ -103,6 +103,9 @@ def _browser_request(
     download_name = payload.pop("browser_download_name", None)
     action = payload.get("action")
 
+    if payload.get("database_path") == "browser-default":
+        payload["database_path"] = str(data_directory / "evidence.sqlite3")
+
     if upload is not None:
         filename, content = _decode_upload(upload)
         suffix = Path(filename).suffix.lower()
@@ -248,6 +251,8 @@ def create_handler(
                         request, work_directory, data_directory
                     )
                     response = dispatch(prepared)
+                    if response.get("ok") and isinstance(prepared.get("database_path"), str):
+                        response["browser_database_path"] = prepared["database_path"]
                     if response.get("ok") and prepared.get("action") == "health":
                         response["result"]["database_path"] = str(
                             data_directory / "evidence.sqlite3"
