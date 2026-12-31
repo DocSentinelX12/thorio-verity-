@@ -369,6 +369,15 @@ class ProductAcceptanceTest(unittest.TestCase):
                 ["initial", "decision", "lookup", "audit", "review", "finish"],
             )
             self.assertEqual(workflow_result["steps"][1]["selected_path"], "lookup")
+            self.assertEqual(
+                workflow_result["steps"][2]["tool_calls"],
+                [{"name": "lookup_refund", "status": "completed"}],
+            )
+            self.assertEqual(
+                workflow_result["steps"][3]["tool_calls"],
+                [{"name": "audit_refund", "status": "completed"}],
+            )
+            self.assertTrue(workflow_result["steps"][1]["condition_passed"])
             self.assertEqual(len(workflow_tool_calls), 2)
             self.assertEqual(
                 [call["tool_name"] for call in workflow_tool_calls],
