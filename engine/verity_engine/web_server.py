@@ -157,9 +157,6 @@ def create_handler(
     host: str,
     port: int,
 ):
-    allowed_hosts = {f"{host}:{port}", f"localhost:{port}"}
-    allowed_origins = {f"http://{host}:{port}", f"http://localhost:{port}"}
-
     class Handler(BaseHTTPRequestHandler):
         server_version = "ThorioVerityLocal/0.2"
         sys_version = ""
@@ -188,7 +185,14 @@ def create_handler(
             self.wfile.write(body)
 
         def _host_allowed(self) -> bool:
+            actual_port = self.server.server_port
+            allowed_hosts = {f"{host}:{actual_port}", f"localhost:{actual_port}"}
             return self.headers.get("Host", "") in allowed_hosts
+
+        def _origin_allowed(self) -> bool:
+            actual_port = self.server.server_port
+            allowed_origins = {f"http://{host}:{actual_port}", f"http://localhost:{actual_port}"}
+            return self.headers.get("Origin", "") in allowed_origins
 
         def do_GET(self) -> None:
             if not self._host_allowed():
@@ -225,9 +229,8 @@ def create_handler(
             if not self._host_allowed():
                 self._send(403, b"Forbidden", "text/plain; charset=utf-8")
                 return
-            origin = self.headers.get("Origin", "")
             if (
-                origin not in allowed_origins
+                not self._origin_allowed()
                 or self.headers.get("X-Thorio-Session", "") != session_token
                 or self.headers.get("X-Thorio-Request", "") != "same-origin"
             ):
