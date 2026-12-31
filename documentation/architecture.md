@@ -1,89 +1,85 @@
-# Initial Architecture
+# Thorio Verity Product Architecture
 
-## 1. Architecture objective
+## 1. One integrated product
 
-Use one assurance engine with two delivery modes:
-- A local desktop application.
-- A customer-operated Business Self-Hosted deployment.
+Thorio Verity is one product with one shared assurance engine and one connected application experience. It is not a collection of separate products, separately maintained editions, or disconnected feature packages.
 
-The customer's environment owns execution, data, credentials, compute, backups, and any optional model-provider usage. Thorio does not operate a required runtime service.
+Every customer workflow uses the same connected path:
 
-## 2. Architectural boundaries
+1. The application manages projects, agent connections, workflow definitions, policies, runs, evidence, comparisons, and reports.
+2. The workflow engine executes the complete test from start to finish.
+3. The integration layer communicates with customer-owned agents and tools through declared adapters.
+4. The policy and evaluation layers inspect each step, tool request, state transition, and final outcome.
+5. The evidence layer records sanitized, ordered events and results in the same run record.
+6. The reporting layer verifies that evidence and produces the customer's shareable report and Evidence Passport.
 
-### Core engine
-Owns scenario definitions, deterministic execution, evaluation, result normalization, regression comparisons, evidence records, and report data models.
+A feature is not complete if it only works in isolation or bypasses this shared path.
 
-### Trace-based tool audit
-The OTLP JSON importer discards span attributes by default. An explicit
-opt-in retains only a fixed allowlist of bounded tool and operation names,
-never tool arguments or outputs. A deterministic policy check compares those
-observed names with a workspace allowlist. Missing trace metadata produces an
-indeterminate result, not a pass.
+## 2. One engine, multiple customer-controlled deployment modes
 
-### Adapters
-Adapters isolate external agent interfaces from the core engine. The initial
-customer-controlled OpenAI-compatible adapter sends one prompt and receives
-one text response. It uses the Python standard library, requires HTTPS for
-remote endpoints, permits plain HTTP only on loopback, blocks redirects and
-ambient proxy inheritance, applies size/time limits, and never retries. API
-keys are kept in process memory only. This is a single-turn test adapter, not
-a complete multi-turn agent runtime or tool-cycle orchestrator.
+The desktop installation and any future customer-hosted deployment are deployment modes of the same product, not different products.
 
-An adapter must declare:
-- Supported protocol and version
-- Required permissions
-- Required credentials, if any
-- Whether it can execute actions or only import observations
-- Network destinations
-- Known limitations
-- Whether operation can incur third-party charges
+- Desktop mode runs the shared engine locally and stores its project data and evidence locally.
+- Customer-hosted mode, when delivered, runs that same engine and application services on infrastructure selected and operated by the customer. It may add multi-user access to the same project, workflow, policy, evidence, and reporting capabilities.
+- Both modes must use the same workflow format, adapter contracts, policy semantics, evidence schema, and report formats.
+- A capability must not be advertised as available in a deployment mode until that mode actually implements and verifies it.
+- There is no Thorio-hosted runtime, database, credential store, activation service, or required network dependency.
 
-Unsupported providers or protocol variants must fail clearly rather than silently degrading.
+The customer owns execution, data, credentials, compute, backups, and any optional model-provider usage. The customer may choose to run entirely locally where the selected integration supports it.
 
-### Desktop application
-Owns local project management, local persistence, local credential access, and report export. The app must not require a Thorio-hosted backend.
+## 3. Shared product components
 
-### Business Self-Hosted application
-Runs in infrastructure selected and operated by the customer. It adds authentication, organization/team administration, client workspaces, role-based access, and client-facing report views. The customer is responsible for infrastructure and operations.
+### Application and project model
+One application experience manages customer projects, agent profiles, workflow definitions, connection configuration, policy rules, execution history, evidence, regression comparisons, and report exports. Screens are connected views of the same underlying project and run data, not standalone utilities.
 
-### Evidence and reports
-Evidence records are append-oriented and versioned. Integrity metadata should make accidental or unauthorized changes detectable. Reports must state the test scope and limitations. The initial HTML report renderer is self-contained, uses no remote assets, escapes untrusted values, omits raw prompts and agent responses, and supports agency branding. Reports built directly from an EvidenceStore verify the full local hash chain first; if verification fails, potentially tampered run details are withheld. The renderer itself does not prove authorship or timestamps.
+### Workflow engine
+The workflow engine is the central execution path. It runs a validated workflow as an ordered, bounded graph of steps. The initial workflow model is intended to support agent invocation, tool invocation, assertions, conditional branches, bounded retries, timeouts, explicit failure handling, and state passing. Each step emits a normalized event into the current run.
 
-## 3. Data separation
+The engine must make the difference between simulation, imported observations, and live execution explicit. It must never claim to have tested an agent's live behavior when it only evaluated a captured response or imported trace.
 
-- Credentials are not copied into reports.
-- Credentials are not included in ordinary logs.
-- Client workspace identifiers are enforced by the data-access layer, not just by UI filtering.
+### Integration and adapter layer
+Adapters connect the workflow engine to customer-owned agents and tools. Every adapter declares supported protocol and version, capabilities, required permissions, credentials, network destinations, side-effect behavior, limits, known limitations, and whether use can incur third-party charges.
+
+The initial supported integration surfaces include the existing OpenAI-compatible one-shot adapter and MCP stdio tools. These are not interchangeable: a one-shot prompt adapter cannot be represented as a multi-turn agent runtime. Additional runtime-specific adapters may be added behind the same contract. Unsupported providers or protocol variants must fail clearly rather than silently degrading.
+
+Constructing or discovering an adapter must not execute an agent or tool. Live execution requires an explicit user action and applicable permission checks. Tool discovery is separate from tool execution.
+
+### Policy and evaluation layer
+One shared policy layer evaluates workflow steps and tool actions before execution where possible, and evaluates observed behavior afterward. It must distinguish pass, fail, and indeterminate. Missing observability or unsupported checks must never be treated as a pass.
+
+Policies include tool allowlists, permission boundaries, sensitive-data handling, and customer-defined business rules. Simulation and synthetic data are the defaults. Live side effects require explicit authorization.
+
+### Evidence and reporting
+Every workflow run produces one ordered run record containing its workflow identity/version, agent and adapter metadata, step outcomes, policy decisions, evaluation results, and integrity links. Raw prompts, responses, secrets, and tool arguments/outputs are excluded by default. Any opt-in retention must be explicit, bounded, and clearly shown to the customer.
+
+Evidence records are append-oriented and versioned. The existing SQLite hash chain detects modification of retained rows and broken links, but is not a digital signature, external timestamp, trusted certification, or protection against replacement of the entire database or deletion of the final record. Evidence Passport exports and reports must verify the source chain before exposing run details and must state the test scope and limitations.
+
+### Desktop experience
+The existing desktop application is the customer-facing control center for the shared engine. Dashboard, Scenario Lab, Connections, Evidence History, and Reports must all operate on the same project and evidence context. Workflow authoring and run inspection extend this application rather than creating a separate product or standalone utility.
+
+## 4. Data separation and security
+
+- Credentials are never copied into reports or ordinary logs.
+- Client workspace identifiers, when multi-user customer-hosted mode is implemented, are enforced by the data-access layer and authorization checks, not just UI filtering.
 - Every client-facing request is authorized against the authenticated user and workspace.
 - Agency-only notes and other clients' data are never exposed to client users.
-- Backups must preserve access controls and workspace relationships.
+- Backups preserve access controls, workspace relationships, workflow definitions, and evidence.
+- No telemetry by default, no hidden network calls, and no automatic third-party API usage.
+- Local services bind only as narrowly as required and are not exposed to a network without explicit customer configuration.
 
-## 4. Integration policy
+## 5. Integration policy
 
-The initial product should favor stable local interfaces and documented open standards over a long list of fragile hosted integrations.
+Prefer stable local interfaces and documented open standards over a long list of fragile hosted integrations.
 
-Priority order:
-1. Deterministic scenario execution against a local test adapter.
-2. Import of documented trace formats.
-3. MCP support with explicit protocol/transport compatibility.
-4. Carefully selected direct integrations only where demand and long-term supportability justify them.
+No integration may be described as unlimited or permanently free without evidence. Paid-provider connections remain optional and must disclose possible charges before use. The core product must remain usable for deterministic tests, local workflows, evidence review, and report generation without a paid AI API.
 
-No integration may be described as unlimited or permanently free without evidence. Paid-provider connections remain optional and must be clearly disclosed before use.
+## 6. Dependency and distribution policy
 
-## 5. Initial implementation direction
+Before adopting a dependency, verify current maintenance, supported versions, commercial redistribution license, transitive dependency licenses, known security advisories, supported operating systems and packaging, paid-service requirements, and replaceability.
 
-The earlier candidate stack included Tauri, React/TypeScript, a local engine, SQLite, PostgreSQL for Business Self-Hosted, and containerized deployment. These are candidates, not binding decisions. Before adopting a dependency, verify:
-- Current maintenance and supported versions
-- Commercial redistribution license
-- Transitive dependency licenses
-- Known security advisories
-- Supported operating systems and packaging
-- Whether it introduces a paid service or usage limit
-- Whether it can be replaced without rewriting the core engine
+Keep provider-specific behavior behind adapters and keep workflow, policy, evidence, and report formats portable across deployment modes. Windows, macOS Intel, macOS Apple Silicon, and Linux are required desktop targets.
 
-Keep provider-specific behavior behind adapters and keep the core test/evidence formats portable.
-
-## 6. Trust and safety defaults
+## 7. Trust and safety defaults
 
 - Simulation and synthetic data by default.
 - No live tool action without explicit operator authorization.
@@ -92,19 +88,11 @@ Keep provider-specific behavior behind adapters and keep the core test/evidence 
 - No hidden network calls.
 - No automatic third-party API usage.
 - Clear disclosure of test limitations and unsupported conditions.
+- No trial expiry, artificial feature shutdown, mandatory online activation, or Thorio kill switch.
 
+## 8. Current implementation boundary
 
-## 7. Local evidence history (initial implementation)
+The current release contains deterministic scenario execution, suite execution, a one-shot OpenAI-compatible adapter, MCP stdio discovery and individually authorized tool calls, OTLP trace import, local SQLite evidence, Evidence Passport export/verification, regression comparisons, HTML reports, and a desktop application connected to the local engine.
 
-The initial evidence store uses Python's standard-library SQLite support. It stores a versioned, sanitized record containing scenario ID, pass/fail status, individual deterministic checks, UTC creation time, a unique run ID, and a SHA-256 hash linked to the preceding record.
+It does not yet provide a complete multi-step agent runtime, graph-based workflow execution, step-level unified policy evaluation, multi-user customer-hosted deployment, or full multi-turn integrations. These are product development requirements, not capabilities to imply are already available.
 
-By default it does not persist scenario input or raw agent responses. This reduces accidental retention of sensitive customer content, but check expectations and scenario identifiers may themselves contain sensitive information; customers should avoid secrets and personal data in them.
-
-The hash chain detects modification of retained rows and broken links. It is not a digital signature, external timestamp, trusted certification, or protection against replacement of the entire database or deletion of the final record. Stronger provenance requires exporting and retaining evidence outside the same database under customer-controlled controls.
-
-
-## 8. Portable Evidence Passport (initial implementation)
-
-The engine can build, write, and verify a versioned JSON Evidence Passport from a stored evidence record. Export uses exclusive file creation and refuses to overwrite an existing destination. The exported artifact includes the sanitized outcome, check details, preceding-record hash, and a SHA-256 integrity value.
-
-The verifier detects changes to the fields covered by the hash. This is an integrity check, not a digital signature or proof of identity, authorship, execution environment, or timestamp. A customer can preserve exported passports in a separately controlled archive for stronger retention. The initial implementation exports JSON; a formatted PDF report and cryptographic signing are not yet implemented.
