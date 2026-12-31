@@ -39,7 +39,7 @@ _REQUEST_ID = "verity-discovery-1"
 
 
 class StdioMCPClient:
-    """One-shot MCP stdio discovery client for a customer-configured process."""
+    """Customer-configured MCP stdio client with bounded reusable sessions."""
 
     def __init__(
         self,
@@ -101,6 +101,10 @@ class StdioMCPClient:
         self._reader_thread: threading.Thread | None = None
         self._messages: queue.Queue[bytes | BaseException | None] = queue.Queue(maxsize=4)
         self._closed = False
+        self._session_ready = False
+        self._session_legacy = False
+        self._session_tools: list[dict[str, Any]] = []
+        self._tool_call_sequence = 0
 
     @property
     def is_running(self) -> bool:
@@ -284,6 +288,82 @@ class StdioMCPClient:
         finally:
             self.close()
 
+    def open_session(self) -> "StdioMCPClient":
+        """Start one MCP process and retain its protocol session for sequential calls."""
+        if self._closed:
+            raise RuntimeError("MCP stdio client is closed")
+        self._start()
+        try:
+            discovery_response = self._exchange(build_discover_request(_REQUEST_ID))
+            if "error" in discovery_response:
+                error = discovery_response["error"]
+                if not isinstance(error, dict) or type(error.get("code")) is not int:
+                    raise ValueError("MCP discovery returned a malformed JSON-RPC error")
+                if error["code"] == -32022:
+                    raise ValueError("MCP server is modern but does not support this client's protocol version")
+                if error["code"] != -32601:
+                    raise ValueError(f"MCP discovery failed with JSON-RPC code {error['code']}")
+                self.close()
+                legacy = self._new_sibling_client()
+                legacy._start()
+                try:
+                    initialize_id = "verity-legacy-initialize-1"
+                    initialization = parse_legacy_initialize_response(
+                        legacy._exchange(build_legacy_initialize_request(initialize_id)),
+                        expected_id=initialize_id,
+                    )
+                    if "tools" not in initialization["capabilities"]:
+                        raise ValueError("legacy MCP server does not advertise tools")
+                    legacy._send_notification(build_legacy_initialized_notification())
+                    legacy._session_tools = legacy._list_tools_for_call(legacy=True)
+                    legacy._session_legacy = True
+                    legacy._session_ready = True
+                    return legacy
+                except BaseException:
+                    legacy.close()
+                    raise
+
+            discovery = parse_discover_response(
+                discovery_response, expected_id=_REQUEST_ID
+            )
+            if MCP_PROTOCOL_VERSION not in discovery["supported_versions"]:
+                raise ValueError("MCP server does not advertise the protocol version supported by this client")
+            if "tools" not in discovery["capabilities"]:
+                raise ValueError("MCP server does not advertise tools")
+            self._session_tools = self._list_tools_for_call(legacy=False)
+            self._session_legacy = False
+            self._session_ready = True
+            return self
+        except BaseException:
+            self.close()
+            raise
+
+    def call_tool_in_session(
+        self,
+        tool_name: str,
+        arguments: dict[str, Any],
+        *,
+        allowlisted_tools: Any,
+        user_confirmed: bool,
+        allow_incomplete_schema_validation: bool = False,
+    ) -> dict[str, Any]:
+        """Call one discovered tool without restarting the open MCP server process."""
+        if not self._session_ready or self._process is None or self._process.poll() is not None:
+            raise RuntimeError("MCP workflow session is not open")
+        self._tool_call_sequence += 1
+        request = self._build_tool_call(
+            tool_name,
+            arguments,
+            self._session_tools,
+            allowlisted_tools=allowlisted_tools,
+            user_confirmed=user_confirmed,
+            allow_incomplete_schema_validation=allow_incomplete_schema_validation,
+            legacy=self._session_legacy,
+            request_id=f"verity-tool-call-{self._tool_call_sequence}",
+        )
+        response = self._exchange(request)
+        return parse_tool_call_response(response, expected_id=request["id"])
+
     def _list_tools_for_call(self, *, legacy: bool) -> list[dict[str, Any]]:
         """Read bounded tool-list pages without invoking any tool."""
         collected: list[dict[str, Any]] = []
@@ -329,11 +409,11 @@ class StdioMCPClient:
         user_confirmed: bool,
         allow_incomplete_schema_validation: bool,
         legacy: bool,
+        request_id: str = "verity-tool-call-1",
     ) -> dict[str, Any]:
         tool = next((item for item in tools if item["name"] == tool_name), None)
         if tool is None:
             raise ValueError("requested tool was not advertised by the MCP server")
-        request_id = "verity-tool-call-1"
         builder = build_legacy_tool_call_request if legacy else build_tool_call_request
         return builder(
             request_id,
@@ -391,65 +471,18 @@ class StdioMCPClient:
         user_confirmed: bool,
         allow_incomplete_schema_validation: bool = False,
     ) -> dict[str, Any]:
-        """Execute one MCP tool only after discovery, schema validation, allowlisting, and confirmation.
-
-        The process is started only when this method is explicitly called. It
-        discovers the server, reads the advertised tool schema, validates the
-        arguments, sends exactly one tools/call request, and then closes the
-        process. It never retries a tool call because a lost response may follow
-        an action that already happened.
-        """
-        if self._closed:
-            raise RuntimeError("MCP stdio client is closed")
-        self._start()
+        """Execute one authorized tool call using a short-lived MCP session."""
+        session = self.open_session()
         try:
-            discovery_response = self._exchange(
-                build_discover_request(_REQUEST_ID)
-            )
-
-            if "error" in discovery_response:
-                error = discovery_response["error"]
-                if not isinstance(error, dict) or type(error.get("code")) is not int:
-                    raise ValueError("MCP discovery returned a malformed JSON-RPC error")
-                if error["code"] == -32022:
-                    raise ValueError(
-                        "MCP server is modern but does not support this client's protocol version"
-                    )
-                if error["code"] == -32601:
-                    self.close()
-                    return self._new_sibling_client()._call_tool_legacy_session(
-                        tool_name,
-                        arguments,
-                        allowlisted_tools=allowlisted_tools,
-                        user_confirmed=user_confirmed,
-                        allow_incomplete_schema_validation=allow_incomplete_schema_validation,
-                    )
-                raise ValueError(f"MCP discovery failed with JSON-RPC code {error['code']}")
-
-            discovery = parse_discover_response(
-                discovery_response, expected_id=_REQUEST_ID
-            )
-            if MCP_PROTOCOL_VERSION not in discovery["supported_versions"]:
-                raise ValueError(
-                    "MCP server does not advertise the protocol version supported by this client"
-                )
-            if "tools" not in discovery["capabilities"]:
-                raise ValueError("MCP server does not advertise tools")
-            tools = self._list_tools_for_call(legacy=False)
-            request = self._build_tool_call(
+            return session.call_tool_in_session(
                 tool_name,
                 arguments,
-                tools,
                 allowlisted_tools=allowlisted_tools,
                 user_confirmed=user_confirmed,
                 allow_incomplete_schema_validation=allow_incomplete_schema_validation,
-                legacy=False,
             )
-            response = self._exchange(request)
-            return parse_tool_call_response(response, expected_id=request["id"])
         finally:
-            self.close()
-
+            session.close()
 
     def close(self) -> None:
         """Close stdin and stop the child process; safe to call repeatedly."""
@@ -481,6 +514,8 @@ class StdioMCPClient:
             process.stdout.close()
         self._reader_thread = None
         self._process = None
+        self._session_ready = False
+        self._session_tools = []
 
     def __enter__(self) -> "StdioMCPClient":
         if self._closed:
