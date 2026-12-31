@@ -1,5 +1,7 @@
 # Thorio Verity Desktop
 
+New users: start with the [customer Getting Started guide](../../GETTING_STARTED.md).
+
 Thorio Verity is a local-first AI agent assurance desktop application for
 Windows, macOS, and Linux. The desktop shell uses Tauri 2, a static local
 frontend, and a packaged Python engine sidecar. It does not require a Thorio
