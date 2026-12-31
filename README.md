@@ -19,12 +19,12 @@ New users: follow the [Getting Started guide](GETTING_STARTED.md) to download th
 - **No surprise usage charges:** the product must not silently incur third-party usage charges. Integrations that require paid services must be optional, clearly disclosed, and customer-authorized.
 - **Agency isolation:** each client workspace must be isolated from other clients, including credentials, execution history, notes, and reports.
 
-## Planned editions
+## One product, customer-controlled deployment modes
 
-1. **Desktop Professional** — local projects, local test execution, local storage, and exportable reports for Windows, macOS, and Linux.
-2. **Business Self-Hosted** — customer-deployed multi-user edition with isolated client workspaces, team permissions, and client-facing report access.
+- **Desktop mode:** local projects, test execution, storage, and exportable reports for Windows, macOS, and Linux.
+- **Customer-hosted mode:** the same product and assurance engine deployed on infrastructure selected and operated by the customer, with multi-user access and isolated client workspaces as those capabilities are implemented.
 
-Both editions are intended to share the same assurance engine. The Business edition is deployed and operated by the customer, not hosted by Thorio.
+These are deployment modes of one product, not separate products or disconnected codebases. Customer-hosted operation is not yet included in the published desktop release.
 
 ## Initial capabilities
 
