@@ -34,8 +34,11 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
             raise ValueError(f"workflow.steps[{index}] must be an object")
         step_id = step.get("id")
         kind = step.get("type")
-        if not isinstance(step_id, str) or not step_id.strip() or len(step_id) > 80:
-            raise ValueError(f"workflow.steps[{index}].id must be bounded non-empty text")
+        if (
+            not isinstance(step_id, str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", step_id)
+        ):
+            raise ValueError(f"workflow.steps[{index}].id must use 1 to 80 letters, numbers, underscores, or hyphens")
         if step_id in identifiers:
             raise ValueError("workflow step IDs must be unique")
         identifiers.add(step_id)
@@ -99,6 +102,8 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
             target = step.get("next")
             if not isinstance(target, str) or not target:
                 raise ValueError(f"step {step_id}.next must name the next step")
+    if not any(step["type"] == "agent" for step in steps):
+        raise ValueError("workflow must contain at least one agent step")
     by_id = {step["id"]: step for step in steps}
     predecessors: dict[str, set[str]] = {step["id"]: set() for step in steps}
     step_positions = {step["id"]: index for index, step in enumerate(steps)}
@@ -208,8 +213,13 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
 def _validate_check(check: Any, step_id: str) -> None:
     if not isinstance(check, dict) or set(check) != {"type", "value"}:
         raise ValueError(f"step {step_id} check must contain exactly type and value")
-    if check["type"] not in _CHECK_TYPES or not isinstance(check["value"], str):
-        raise ValueError(f"step {step_id} has an unsupported check")
+    if (
+        not isinstance(check["type"], str)
+        or check["type"] not in _CHECK_TYPES
+        or not isinstance(check["value"], str)
+        or len(check["value"]) > 4096
+    ):
+        raise ValueError(f"step {step_id} has an unsupported or oversized check")
 
 
 def _check_response(response: str, check: dict[str, str]) -> bool:
