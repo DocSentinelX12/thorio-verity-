@@ -269,6 +269,7 @@ class ProductAcceptanceTest(unittest.TestCase):
                         "tool_name": "lookup_refund",
                         "arguments": {"refund_id": "synthetic-123"},
                         "allowed_tools": ["lookup_refund"],
+                        "checks": [{"type": "contains", "value": "synthetic refund record"}],
                         "next": "review",
                     },
                     {
@@ -282,6 +283,7 @@ class ProductAcceptanceTest(unittest.TestCase):
                         "id": "fallback",
                         "type": "agent",
                         "input": "Escalate the refund request.",
+                        "checks": [{"type": "contains", "value": "escalation"}],
                         "next": "finish",
                     },
                     {"id": "finish", "type": "end"},
