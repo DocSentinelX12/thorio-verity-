@@ -72,8 +72,10 @@ Returned tool names and schemas are validated and marked as untrusted. A
 separate one-call path can invoke one selected tool only after exact
 allowlisting, input-schema validation, and direct per-call confirmation.
 Timeouts and process failures do not trigger legacy downgrade or automatic
-retries. This is direct MCP tool testing, not a complete AI-agent conversation
-test. Streamable HTTP is not implemented. See
+retries. The connected workflow path in the current main branch can retain one
+MCP stdio session across multiple sequential tool steps; the standalone
+Connections action remains a single-tool call. This is not yet a complete
+AI-agent conversation test. Streamable HTTP is not implemented. See
 [MCP connection safety](documentation/mcp-connection-safety.md).
 
 ## Non-goals
