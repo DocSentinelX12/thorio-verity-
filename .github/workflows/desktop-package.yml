@@ -81,10 +81,15 @@ jobs:
             exit 1
           fi
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG already exists. Choose a new version instead of overwriting a published release." >&2
-            exit 1
+            is_draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft')"
+            if [[ "$is_draft" != "true" ]]; then
+              echo "Release $RELEASE_TAG is already published. Choose a new version." >&2
+              exit 1
+            fi
+            echo "Resuming existing draft release $RELEASE_TAG."
+          else
+            gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" --title "Thorio Verity $RELEASE_TAG" --notes "Customer installers are published here as permanent versioned release downloads, not expiring Actions artifacts."
           fi
-          gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" --title "Thorio Verity $RELEASE_TAG" --notes "Customer installers are published here as permanent versioned release downloads, not expiring Actions artifacts."
 
   build:
     name: Build desktop package on ${{ matrix.os }}
@@ -97,12 +102,16 @@ jobs:
         include:
           - os: windows-latest
             bundles: msi,nsis
+            asset_suffix: windows-x64
           - os: macos-latest
             bundles: app,dmg
+            asset_suffix: macos-arm64
           - os: macos-26-intel
             bundles: app,dmg
+            asset_suffix: macos-x64
           - os: ubuntu-22.04
             bundles: deb,rpm,appimage
+            asset_suffix: linux-x64
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -275,15 +284,24 @@ jobs:
         run: |
           set -euo pipefail
           bundle_dir="apps/desktop/src-tauri/target/release/bundle"
-          mapfile -d '' packages < <(find "$bundle_dir" -type f \
+          stage_dir="$RUNNER_TEMP/verity-release-assets"
+          mkdir -p "$stage_dir"
+          while IFS= read -r -d '' source; do
+            filename="$(basename "$source")"
+            extension="${filename##*.}"
+            stem="${filename%.*}"
+            cp "$source" "$stage_dir/${stem}-${{ matrix.asset_suffix }}.${extension}"
+          done < <(find "$bundle_dir" -type f \
             \( -name '*.msi' -o -name '*-setup.exe' -o -name '*.dmg' \
                -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -print0)
+          shopt -s nullglob
+          packages=("$stage_dir"/*)
           if (( ${#packages[@]} == 0 )); then
             echo "No customer installer files were produced." >&2
             exit 1
           fi
-          printf 'Publishing %s customer installer(s) to release %s\n' "${#packages[@]}" "$RELEASE_TAG"
-          gh release upload "$RELEASE_TAG" "${packages[@]}"
+          printf 'Publishing %s customer installer(s) to permanent release %s\n' "${#packages[@]}" "$RELEASE_TAG"
+          gh release upload "$RELEASE_TAG" "${packages[@]}" --clobber
 
   publish-release:
     name: Publish permanent customer release
