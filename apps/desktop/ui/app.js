@@ -495,7 +495,7 @@
     table.className = "evidence-table";
     const head = document.createElement("thead");
     const row = document.createElement("tr");
-    ["Scenario","Result","Created","Evidence hash"].forEach((label) => { const th=document.createElement("th"); th.textContent=label; row.appendChild(th); });
+    ["Scenario","Result","Created","Evidence hash","Passport"].forEach((label) => { const th=document.createElement("th"); th.textContent=label; row.appendChild(th); });
     head.appendChild(row); table.appendChild(head);
     const body = document.createElement("tbody");
     records.forEach((record) => {
