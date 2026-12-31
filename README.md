@@ -37,24 +37,19 @@ Both editions are intended to share the same assurance engine. The Business edit
 
 ## Current status
 
-The repository contains the initial product specifications and a growing local assurance engine: deterministic scenario checks, sanitized SQLite evidence history, portable Evidence Passports, official and white-label offline HTML reports with store-backed hash-chain verification, privacy-filtered OTLP JSON trace import with optional tool-name auditing, agent profiles, regression comparison, repeatable suite execution, modern/legacy local MCP stdio discovery, a local JSON-line bridge, and the first Tauri desktop shell with offline dashboard, one-shot customer-controlled agent scenario tests, explicit MCP tool calls, local evidence history, native file dialogs, OS credential storage, and offline report export. The engine currently relies on Python's standard library and does not require paid AI APIs. Its optional OpenAI-compatible adapter uses customer-supplied endpoints and credentials; local model endpoints can be used without an API key. It is still an early development product, not a complete commercial release.
+The repository contains the initial product specifications and a local assurance engine: deterministic scenario checks, sanitized SQLite evidence history, portable Evidence Passports, official and white-label offline HTML reports with store-backed hash-chain verification, privacy-filtered OTLP JSON trace import with optional tool-name auditing, agent profiles, regression comparison, repeatable suite execution, modern/legacy local MCP stdio discovery, a local JSON-line bridge, and a Tauri desktop application with offline captured-response evaluation, one-shot customer-controlled agent scenario tests, explicit MCP tool calls, local evidence history, native file dialogs, OS credential storage, and offline report export.
 
-## Desktop application progress
+The desktop application is an early product, not a complete commercial release. The current hosted-provider adapter performs one prompt/response request per scenario. MCP is a separate single-tool testing path, not full multi-turn agent orchestration. The Business Self-Hosted edition, team workspaces, licensing, and client portals are planned and are not included in the current desktop build.
 
-The first cross-platform Tauri desktop shell is in the repository under
-`apps/desktop`. Its frontend is static and local. A PyInstaller build script
-creates a native engine executable for the current OS; release builds must
-produce separate native sidecars for Windows, macOS, and Linux. The desktop
-screens currently support scenario validation, offline evaluation of captured responses without provider calls, and one-shot testing through
-customer-controlled OpenAI-compatible endpoints, MCP discovery and explicitly
-approved single-tool calls, native file pickers, local evidence workspace
-creation, evidence listing/verification, and offline HTML report export.
-OS-native credential storage is now available. Multi-turn agent orchestration
-and verified installers remain under development. See [desktop application status](documentation/desktop-application.md). The latest successful packaging run produced Windows x64 MSI/NSIS, Apple Silicon macOS app/DMG, and Linux x64 DEB/RPM/AppImage artifacts, and the archives were inspected. The workflow now includes an Intel macOS build plus native install/launch/uninstall smoke checks for all target platforms. Those new checks have not run yet. Installers remain unsigned, and successful package creation alone does not establish installation, first-launch, sidecar, or uninstall reliability.
+## Desktop packaging verification
+
+GitHub Actions run [#26](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52925224396) completed successfully on December 31, 2026. All five jobs passed: the consolidated product acceptance gate, Windows x64 MSI build and install/launch/uninstall smoke check, Apple Silicon macOS build and install/launch smoke check, Intel macOS build and install/launch smoke check, and Linux x64 DEB build and install/launch/uninstall smoke check. The workflow also uploaded platform build artifacts.
+
+These are automated CI checks on GitHub-hosted machines. They do not replace independent installation tests on customer devices. Installers are unsigned, so operating systems may display publisher or security warnings. Artifacts from run #26 are temporary and expire January 7, 2027; they are build artifacts, not a permanent public release channel. See [desktop application status](documentation/desktop-application.md).
 
 ## MCP integration progress
 
-The repository now includes a local MCP stdio client for modern protocol
+The repository includes a local MCP stdio client for modern protocol
 revision `2026-07-28` and supported legacy handshake revisions. It starts
 only a customer-selected executable on an explicit discovery or tool-call
 action, uses `shell=False` and a supplied environment mapping, applies
@@ -79,8 +74,10 @@ test. Streamable HTTP is not implemented. See
 - Mandatory third-party free-tier services
 - A claim that any finite test suite proves an agent completely safe
 
-## Development status
+## Development and verification
 
-Early foundation. A local SQLite evidence history now stores sanitized test outcomes, supports retrieval and newest-first history, and verifies a SHA-256 hash chain. The engine also includes an initial privacy-filtered importer for OpenTelemetry OTLP JSON trace exports, immutable agent profile metadata, deterministic comparisons of scenario outcomes across two versions of the same agent, and repeatable suite execution that saves each result with stable agent identity and returns a version-labelled evidence snapshot. The desktop UI can export and reload snapshots for before/after regression comparisons. Portable JSON Evidence Passports can be exported without overwriting existing files and independently checked for accidental modification. Raw agent responses and scenario inputs are excluded from stored records by default. A small execution helper connects scenario runs to evidence persistence.
+The local SQLite evidence history stores sanitized test outcomes, supports retrieval and newest-first history, and verifies a SHA-256 hash chain. The engine includes an initial privacy-filtered importer for OpenTelemetry OTLP JSON trace exports, immutable agent profile metadata, deterministic comparisons of scenario outcomes across two versions of the same agent, and repeatable suite execution that saves each result with stable agent identity and returns a version-labelled evidence snapshot. The desktop UI can export and reload snapshots for before/after regression comparisons. Portable JSON Evidence Passports can be exported without overwriting existing files and independently checked for accidental modification. Raw agent responses and scenario inputs are excluded from stored records by default.
 
-The deterministic runner currently supports `equals`, `contains`, `not_contains`, `starts_with`, and `ends_with` checks. It validates complete scenarios before adapter invocation and can import portable UTF-8 JSON scenario files (maximum 1 MiB) without third-party packages. It validates the complete scenario, including rejecting unknown fields, before invoking the supplied agent adapter. Portable JSON examples and a v1 JSON Schema are included. Run its tests with `make test` from the repository root (Python 3.10+; standard library only). No production-ready release is available yet. See [the product requirements](documentation/product-requirements.md), [architecture decisions](documentation/architecture.md), [the hosting and cost boundary](documentation/hosting-and-cost-boundary.md), [the initial scenario format](documentation/scenario-format.md), [evidence reports](documentation/evidence-reports.md), [security scenario starters](documentation/security-scenario-starters.md), [trace import](documentation/trace-import.md), and [the desktop bridge contract](documentation/desktop-bridge.md), [agent adapter limits](documentation/agent-adapters.md), and [the local credential vault](documentation/credential-vault.md).
+The deterministic runner supports `equals`, `contains`, `not_contains`, `starts_with`, and `ends_with` checks. It validates complete scenarios before adapter invocation and can import portable UTF-8 JSON scenario files (maximum 1 MiB) without third-party packages. Run the repository's development test suite with `make test` (Python 3.10+; standard library core). The desktop acceptance gate is `tests/test_product_acceptance.py`. A successful CI run is evidence of the tested build, not a declaration of production readiness.
+
+See [product requirements](documentation/product-requirements.md), [architecture decisions](documentation/architecture.md), [hosting and cost boundary](documentation/hosting-and-cost-boundary.md), [scenario format](documentation/scenario-format.md), [evidence reports](documentation/evidence-reports.md), [security scenario starters](documentation/security-scenario-starters.md), [trace import](documentation/trace-import.md), [desktop bridge contract](documentation/desktop-bridge.md), [agent adapter limits](documentation/agent-adapters.md), and [local credential vault](documentation/credential-vault.md).
