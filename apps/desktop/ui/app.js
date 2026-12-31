@@ -491,6 +491,29 @@
     } catch (error) { showResult($("#evidence-result"), error.message, "error"); }
   });
 
+  $("#backup-database").addEventListener("click", async () => {
+    const databasePath = $("#database-path").value.trim() || currentDatabase;
+    if (!databasePath) {
+      showResult($("#evidence-result"), "Select or load an evidence database before creating a backup.", "error");
+      return;
+    }
+    try {
+      const outputPath = await nativeDialog("pick_save_file", "database");
+      if (!outputPath) return;
+      const result = await engineRequest("backup_evidence_store", {
+        database_path:databasePath,
+        output_path:outputPath
+      });
+      showResult($("#evidence-result"),
+        "Evidence database backup created:\n" + result.backup_path +
+        "\n\nThe original database was not changed. Keep the backup in a separate safe location.",
+        "success"
+      );
+    } catch (error) {
+      showResult($("#evidence-result"), error.message, "error");
+    }
+  });
+
   $("#load-evidence").addEventListener("click", async () => {
     const path = $("#database-path").value.trim();
     if (!path) { showResult($("#evidence-result"), "Enter the absolute path to your local evidence database.", "error"); return; }
