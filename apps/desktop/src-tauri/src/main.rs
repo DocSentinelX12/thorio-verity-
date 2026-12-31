@@ -2,7 +2,8 @@
 
 use serde_json::Value;
 use std::io::{Read, Write};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{path::BaseDirectory, AppHandle, Manager};
@@ -13,6 +14,59 @@ mod credential_vault;
 const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 const MAX_RESPONSE_BYTES: usize = 5 * 1024 * 1024;
 const ENGINE_GRACE_PERIOD: Duration = Duration::from_secs(5);
+const BROWSER_URL: &str = "http://127.0.0.1:8765/";
+
+struct BrowserService(Mutex<Option<Child>>);
+
+#[tauri::command]
+fn start_browser_service(
+    app: AppHandle,
+    service: tauri::State<'_, BrowserService>,
+) -> Result<String, String> {
+    let mut child_slot = service
+        .0
+        .lock()
+        .map_err(|_| "Browser service state is unavailable.".to_string())?;
+    if let Some(child) = child_slot.as_mut() {
+        match child.try_wait() {
+            Ok(None) => return Ok(BROWSER_URL.to_string()),
+            Ok(Some(_)) => *child_slot = None,
+            Err(_) => return Err("The existing browser service status could not be checked.".to_string()),
+        }
+    }
+
+    let binary_name = if cfg!(windows) {
+        "verity-browser.exe"
+    } else {
+        "verity-browser"
+    };
+    let binary_path = app
+        .path()
+        .resolve(binary_name, BaseDirectory::Resource)
+        .map_err(|_| "The browser service component is missing from this installation.".to_string())?;
+    let child = Command::new(binary_path)
+        .args(["--host", "127.0.0.1", "--port", "8765"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "The local browser service could not be started.".to_string())?;
+    *child_slot = Some(child);
+    Ok(BROWSER_URL.to_string())
+}
+
+#[tauri::command]
+fn stop_browser_service(service: tauri::State<'_, BrowserService>) -> Result<(), String> {
+    let mut child_slot = service
+        .0
+        .lock()
+        .map_err(|_| "Browser service state is unavailable.".to_string())?;
+    if let Some(mut child) = child_slot.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    Ok(())
+}
 
 fn request_timeout(request: &Value) -> Duration {
     let action = request
@@ -287,7 +341,10 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
 
 fn main() {
     tauri::Builder::default()
+        .manage(BrowserService(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![
+            start_browser_service,
+            stop_browser_service,
             engine_request,
             pick_open_file,
             pick_save_file,
