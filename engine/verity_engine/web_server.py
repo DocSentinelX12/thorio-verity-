@@ -23,7 +23,6 @@ from urllib.parse import urlsplit
 
 from . import __version__
 from .bridge import dispatch
-from .evidence_store import EvidenceStore
 
 _MAX_REQUEST_BYTES = 8 * 1024 * 1024
 _MAX_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -128,6 +127,9 @@ def _browser_request(
                         check = database.execute("PRAGMA quick_check").fetchone()
                         if not check or check[0] != "ok":
                             raise ValueError("The selected SQLite evidence file failed its integrity check.")
+                except ValueError:
+                    database_path.unlink(missing_ok=True)
+                    raise
                 except sqlite3.Error as exc:
                     database_path.unlink(missing_ok=True)
                     raise ValueError("The selected file is not a readable SQLite database.") from exc
