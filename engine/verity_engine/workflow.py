@@ -212,9 +212,19 @@ def run_workflow(
         elif kind == "mcp_tool":
             if tool_executor is None:
                 raise ValueError("this workflow has MCP steps but no MCP connection is available")
-            tool_result = tool_executor(
-                step["tool_name"], step["arguments"], step["allowed_tools"]
-            )
+            try:
+                tool_result = tool_executor(
+                    step["tool_name"], step["arguments"], step["allowed_tools"]
+                )
+            except Exception:
+                event["status"] = "failed"
+                passed = False
+                evidence_checks.append({
+                    "index": len(evidence_checks), "type": "workflow_tool",
+                    "expected": f"{current} authorized tool call completed", "passed": False,
+                })
+                events.append(event)
+                break
             output = json.dumps(tool_result, ensure_ascii=False, sort_keys=True)
             outputs[current] = output
             evidence_checks.append({
