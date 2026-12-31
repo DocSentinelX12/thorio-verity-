@@ -51,11 +51,11 @@ deployment are not included in this desktop build.
 
 ## Windows runtime requirement
 
-Windows installers use the Microsoft Edge WebView2 Runtime supplied by supported
-Windows 10 and Windows 11 releases. The installer does not download or install
-a separate WebView2 runtime. A machine where that operating-system runtime has
-been removed or disabled must have WebView2 restored by its administrator
-before Thorio Verity can launch.
+The Windows installer uses the Microsoft Edge WebView2 Runtime available on
+supported Windows 10 and Windows 11 releases. The installer does not bundle or
+install a separate WebView2 runtime. A machine where that operating-system
+runtime has been removed or disabled must have WebView2 restored by its
+administrator before Thorio Verity can launch.
 
 ## Build from source
 
@@ -86,12 +86,10 @@ For Rust-side local development without a packaged sidecar, set
 executable. This override selects one exact executable path and does not invoke
 a shell.
 
-## Packaging status
+## Packaging verification
 
-The repository contains a cross-platform packaging workflow configured for
-Windows MSI/NSIS, macOS app/DMG, and Linux DEB output. The workflow is a build
-configuration, not proof that installers have been produced or validated.
-Installers remain unsigned unless a future release process adds platform code
-signing and, for macOS distribution, notarization. No installer should be
-distributed to customers until native builds, installation, first launch,
-sidecar startup, and uninstall behavior have been verified on each supported OS.
+GitHub Actions run [#26](https://github.com/DocSentinelX12/thorio-verity-/actions/runs/52925224396) completed successfully on December 31, 2026. The consolidated product acceptance gate passed. Windows x64 MSI, Apple Silicon macOS, Intel macOS, and Linux x64 DEB jobs all built and completed their configured native install/launch smoke checks; Windows and Linux also completed uninstall checks. All four platform artifact uploads succeeded.
+
+This verifies those automated checks on GitHub-hosted machines only. It does not establish compatibility with every customer device or operating-system configuration. Installers are unsigned and may trigger operating-system security warnings. Windows requires the supported system WebView2 Runtime. Linux saved-credential support requires an available Secret Service implementation.
+
+The run #26 artifacts are temporary GitHub Actions artifacts and expire January 7, 2027. They are not a permanent release channel. Do not describe this build as a signed or fully production-ready commercial release.
