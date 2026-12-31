@@ -44,6 +44,9 @@ fn pick_open_file(kind: String) -> Result<Option<String>, String> {
         "snapshot" => {
             dialog.add_filter("Thorio Verity suite snapshot", &["json"]);
         }
+        "passport" => {
+            dialog.add_filter("Thorio Verity Evidence Passport", &["json"]);
+        }
         "trace" => {
             dialog.add_filter("OpenTelemetry JSON", &["json"]);
         }
@@ -73,6 +76,10 @@ fn pick_save_file(kind: String) -> Result<Option<String>, String> {
         "snapshot" => {
             dialog.set_file_name("verity-suite-snapshot.json");
             dialog.add_filter("JSON snapshot", &["json"]);
+        }
+        "passport" => {
+            dialog.set_file_name("verity-evidence-passport.json");
+            dialog.add_filter("Evidence Passport", &["json"]);
         }
         _ => return Err("Unsupported save selection type.".to_string()),
     }
