@@ -50,6 +50,7 @@
         database:"thorio-evidence.sqlite3", backup:"thorio-evidence-backup.sqlite3",
         passport:"thorio-evidence-passport.json", report:"thorio-evidence-report.html"
       };
+      if (kind === "database") return "browser-default";
       return "browser-download:" + (defaults[kind] || "thorio-verity-export-" + browserDownloadSequence + ".json");
     }
     throw new Error("This file operation is not supported in browser mode.");
@@ -141,8 +142,14 @@
     try {
       const health = await engineRequest("health");
       $("#engine-status").textContent = "Connected";
-      $("#engine-detail").textContent = "Engine " + health.version + " · local process";
+      $("#engine-detail").textContent = "Engine " + health.version + (browserMode ? " · customer browser service" : " · local process");
       $("#snapshot-label").textContent = "Local engine is ready";
+      if (browserMode && health.database_path) {
+        currentDatabase = health.database_path;
+        ["#database-path","#report-database","#agent-evidence-database"].forEach((selector) => {
+          const element = $(selector); if (element) element.value = currentDatabase;
+        });
+      }
     } catch (error) {
       $("#engine-status").textContent = "Unavailable";
       $("#engine-detail").textContent = error.message;
