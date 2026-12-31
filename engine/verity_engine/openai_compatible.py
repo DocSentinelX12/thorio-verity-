@@ -268,7 +268,7 @@ class OpenAICompatibleAdapter:
         finally:
             self._used = True
             if self._api_key is not None:
-                self._api_key[:] = b"\\x00" * len(self._api_key)
+                self._api_key[:] = b"\x00" * len(self._api_key)
                 self._api_key = None
 
     def _request_chat_message(
