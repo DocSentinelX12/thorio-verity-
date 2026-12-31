@@ -1113,6 +1113,109 @@ for line in sys.stdin:
                 ["started"],
             )
 
+            # Exercise the browser host against the exact same engine dispatch
+            # and evidence database used by desktop mode.
+            import base64
+            import threading
+            import urllib.error
+            import urllib.request
+            from http.server import ThreadingHTTPServer
+            from verity_engine.web_server import create_handler, serve
+
+            browser_data = root / "browser-data"
+            browser_data.mkdir()
+            browser_token = "acceptance-session-token"
+            browser_http = ThreadingHTTPServer(
+                ("127.0.0.1", 0),
+                create_handler(
+                    ui_directory=Path("apps/desktop/ui").resolve(),
+                    data_directory=browser_data,
+                    session_token=browser_token,
+                    host="127.0.0.1",
+                    port=0,
+                ),
+            )
+            browser_http.daemon_threads = True
+            browser_thread = threading.Thread(target=browser_http.serve_forever, daemon=True)
+            browser_thread.start()
+            browser_origin = f"http://127.0.0.1:{browser_http.server_port}"
+
+            def browser_post(payload, *, token=browser_token, origin=browser_origin):
+                request_body = json.dumps(payload).encode("utf-8")
+                request = urllib.request.Request(
+                    browser_origin + "/api/engine",
+                    data=request_body,
+                    headers={
+                        "Content-Type": "application/json",
+                        "Origin": origin,
+                        "X-Thorio-Session": token,
+                        "X-Thorio-Request": "same-origin",
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    return json.loads(response.read().decode("utf-8"))
+
+            try:
+                browser_health = browser_post({"id": "browser-health", "action": "health"})
+                self.assertTrue(browser_health["ok"], browser_health)
+                self.assertEqual(browser_health["result"]["version"], __version__)
+                self.assertEqual(
+                    Path(browser_health["result"]["database_path"]),
+                    browser_data / "evidence.sqlite3",
+                )
+
+                browser_created = browser_post({
+                    "id": "browser-create",
+                    "action": "create_evidence_store",
+                    "database_path": "browser-default",
+                })
+                self.assertTrue(browser_created["ok"], browser_created)
+                self.assertEqual(
+                    browser_created["browser_database_path"],
+                    str(browser_data / "evidence.sqlite3"),
+                )
+                browser_integrity = browser_post({
+                    "id": "browser-integrity",
+                    "action": "verify_evidence",
+                    "database_path": browser_created["browser_database_path"],
+                })
+                self.assertTrue(browser_integrity["ok"], browser_integrity)
+                self.assertTrue(browser_integrity["result"]["valid"])
+
+                uploaded_scenario = {
+                    "id": "browser-upload-scenario",
+                    "input": "Check browser file import.",
+                    "checks": [{"type": "contains", "value": "browser"}],
+                }
+                uploaded = browser_post({
+                    "id": "browser-import",
+                    "action": "import_scenario",
+                    "path": "browser-upload",
+                    "browser_upload": {
+                        "name": "browser-scenario.json",
+                        "content_base64": base64.b64encode(
+                            json.dumps(uploaded_scenario).encode("utf-8")
+                        ).decode("ascii"),
+                    },
+                })
+                self.assertTrue(uploaded["ok"], uploaded)
+                self.assertEqual(uploaded["result"]["id"], "browser-upload-scenario")
+
+                with self.assertRaises(urllib.error.HTTPError) as rejected_session:
+                    browser_post(
+                        {"id": "browser-rejected", "action": "health"},
+                        token="incorrect-session",
+                    )
+                self.assertEqual(rejected_session.exception.code, 403)
+            finally:
+                browser_http.shutdown()
+                browser_http.server_close()
+                browser_thread.join(timeout=5)
+
+            with self.assertRaises(ValueError):
+                serve(host="0.0.0.0", port=8765, data_directory=browser_data)
+
 
 if __name__ == "__main__":
     unittest.main()
