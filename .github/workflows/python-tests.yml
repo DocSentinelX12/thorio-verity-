@@ -4,10 +4,9 @@ concurrency:
   group: product-acceptance-${{ github.ref }}
   cancel-in-progress: true
 
+# Run only when deliberately requested. This avoids repeatedly requesting
+# hosted runner time while the account's GitHub Actions allowance is blocked.
 on:
-  push:
-    branches: ["main"]
-  pull_request:
   workflow_dispatch:
 
 permissions:
