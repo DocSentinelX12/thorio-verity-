@@ -3,6 +3,7 @@
 use serde_json::Value;
 use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
@@ -23,6 +24,7 @@ struct BrowserService(Mutex<Option<Child>>);
 fn start_browser_service(
     app: AppHandle,
     service: tauri::State<'_, BrowserService>,
+    database_path: Option<String>,
 ) -> Result<String, String> {
     let mut child_slot = service
         .0
@@ -45,8 +47,15 @@ fn start_browser_service(
         .path()
         .resolve(binary_name, BaseDirectory::Resource)
         .map_err(|_| "The browser service component is missing from this installation.".to_string())?;
-    let child = Command::new(binary_path)
-        .args(["--host", "127.0.0.1", "--port", "8765"])
+    let mut command = Command::new(binary_path);
+    command.args(["--host", "127.0.0.1", "--port", "8765"]);
+    if let Some(path) = database_path.filter(|value| !value.trim().is_empty()) {
+        if !Path::new(&path).is_absolute() {
+            return Err("The selected evidence database path must be absolute.".to_string());
+        }
+        command.arg("--database-path").arg(path);
+    }
+    let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
