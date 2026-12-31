@@ -73,6 +73,8 @@ def validate_workflow(
             if attempts > 1 and retry_safe is not True:
                 raise ValueError("agent retries require an explicit retry_safe declaration")
             agent_tools = step.get("tools", [])
+            if attempts > 1 and agent_tools:
+                raise ValueError("tool-enabled agent steps cannot be automatically retried")
             if (
                 not isinstance(agent_tools, list)
                 or len(agent_tools) > 20
@@ -433,8 +435,28 @@ def run_workflow(
                         raise ValueError("agent response exceeds the 512 KiB workflow limit")
                     error = False
                     break
-                except Exception:
+                except Exception as exc:
                     error = True
+                    tool_audit = getattr(exc, "tool_calls", None)
+                    if isinstance(tool_audit, list) and tool_audit:
+                        event["tool_calls"] = tool_audit
+                        for tool_call in tool_audit:
+                            tool_passed = (
+                                isinstance(tool_call, dict)
+                                and tool_call.get("status") == "completed"
+                            )
+                            evidence_checks.append({
+                                "index": len(evidence_checks),
+                                "type": "workflow_tool",
+                                "expected": (
+                                    f"{tool_call.get('name', 'authorized tool')} completed"
+                                    if isinstance(tool_call, dict)
+                                    else "authorized tool completed"
+                                ),
+                                "passed": tool_passed,
+                            })
+                        passed = False
+                        event["status"] = "failed"
                     if attempt == attempts:
                         break
             event["attempts"] = attempt
