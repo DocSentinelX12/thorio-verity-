@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from .mcp_schema import validate_tool_arguments
+from .policy import validate_tool_allowlist
 from .mcp_protocol import (
     MCP_PROTOCOL_VERSION,
     build_discover_request,
@@ -344,13 +345,9 @@ class StdioMCPClient:
         """Return OpenAI function schemas for the exact allowlisted session tools."""
         if not self._session_ready or self._process is None or self._process.poll() is not None:
             raise RuntimeError("MCP workflow session is not open")
-        if (
-            not isinstance(allowed_tools, list)
-            or not allowed_tools
-            or any(not isinstance(name, str) or not name for name in allowed_tools)
-            or len(set(allowed_tools)) != len(allowed_tools)
-        ):
+        if not isinstance(allowed_tools, list) or not allowed_tools:
             raise ValueError("agent MCP tools require a non-empty unique allowlist")
+        validate_tool_allowlist(allowed_tools)
         definitions = []
         for name in allowed_tools:
             tool = next((item for item in self._session_tools if item["name"] == name), None)
