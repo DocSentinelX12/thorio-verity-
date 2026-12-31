@@ -162,9 +162,11 @@ class EvidenceStore:
                 step_id, step_type, status = step.get("step_id"), step.get("type"), step.get("status")
                 if (
                     not isinstance(step_id, str) or not step_id or len(step_id) > 80
+                    or not isinstance(step_type, str)
                     or step_type not in {"agent", "mcp_tool", "branch", "end"}
+                    or not isinstance(status, str)
                     or status not in {"passed", "failed"}
-                ):
+                 ):
                     raise ValueError(f"workflow_steps[{index}] has invalid identity or status")
                 safe_step = {"step_id": step_id, "type": step_type, "status": status}
                 if "attempts" in step:
@@ -191,8 +193,9 @@ class EvidenceStore:
                             or not isinstance(call["name"], str)
                             or not call["name"]
                             or len(call["name"]) > 128
+                            or not isinstance(call["status"], str)
                             or call["status"] not in {"completed", "failed"}
-                        ):
+                         ):
                             raise ValueError(f"workflow_steps[{index}] contains an invalid tool audit entry")
                         safe_calls.append({"name": call["name"], "status": call["status"]})
                     safe_step["tool_calls"] = safe_calls
