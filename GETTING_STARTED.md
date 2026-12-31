@@ -6,7 +6,7 @@ This guide walks through a first local test using the desktop application. You d
 
 Customer installers are distributed from the repository's versioned **Releases** page, not from an Actions run's temporary Artifacts section. The desktop build workflow publishes a release only after the acceptance gate and all four platform build and installation checks succeed.
 
-The permanent release publishing workflow is configured, but the first release has not yet been published. Until a version appears on the [Releases page](https://github.com/DocSentinelX12/thorio-verity-/releases), there is no permanent customer installer download. Do not distribute temporary Actions artifacts as customer installers.
+The first permanent customer release, [Thorio Verity v0.1.0](https://github.com/DocSentinelX12/thorio-verity-/releases/tag/v0.1.0), is published. Download the installer for your operating system from that release page. Customer installers are distributed through versioned GitHub Releases, not temporary Actions artifacts.
 
 The installers are unsigned and may display operating-system security warnings. Windows requires the supported Microsoft Edge WebView2 Runtime. Linux saved credentials require an available Secret Service implementation.
 
