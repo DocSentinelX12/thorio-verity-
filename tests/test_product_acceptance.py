@@ -745,6 +745,9 @@ class ProductAcceptanceTest(unittest.TestCase):
                 [{"name": "read_status", "status": "completed"}],
             )
             self.assertTrue(verify_passport(workflow_passport)["valid"])
+            tampered_workflow_passport = json.loads(json.dumps(workflow_passport))
+            tampered_workflow_passport["record"]["result"]["workflow_steps"][0]["tool_calls"][0]["name"] = "changed_tool"
+            self.assertFalse(verify_passport(tampered_workflow_passport)["valid"])
 
             # Exercise the real MCP stdio session: two authorized calls must
             # reuse one child process and close it when the session ends.
