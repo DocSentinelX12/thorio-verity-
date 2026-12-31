@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import re
+from .policy import evaluate_tool_allowlist, validate_tool_allowlist, validate_tool_name
 from typing import Any
 
-_TOOL_NAME = re.compile(r"^[A-Za-z0-9_.:/-]{1,128}$")
 _TOOL_OPERATIONS = {"tools/call", "execute_tool", "tool_call", "tool.invoke"}
 
 
@@ -22,15 +21,7 @@ def evaluate_tool_usage_policy(
     """
     if not isinstance(trace, dict) or not isinstance(trace.get("spans"), list):
         raise ValueError("trace must contain a spans list")
-    if not isinstance(allowed_tools, (set, frozenset, list, tuple)):
-        raise ValueError("allowed_tools must be an explicit set, list, or tuple")
-    if any(
-        not isinstance(name, str) or not _TOOL_NAME.fullmatch(name)
-        for name in allowed_tools
-    ):
-        raise ValueError("allowed_tools contains an invalid tool name")
-
-    allowlist = set(allowed_tools)
+    allowlist = validate_tool_allowlist(allowed_tools)
     violations = []
     observed_names = []
     observed_calls = 0
@@ -61,11 +52,12 @@ def evaluate_tool_usage_policy(
                     "reason": "tool_name_missing",
                 })
             continue
-        if not isinstance(tool_name, str) or not _TOOL_NAME.fullmatch(tool_name):
+        try:\n            validate_tool_name(tool_name)\n        except ValueError as exc:\n            raise ValueError(f"trace spans[{index}].tool_name is invalid") from exc
             raise ValueError(f"trace spans[{index}].tool_name is invalid")
         observed_calls += 1
         observed_names.append(tool_name)
-        if tool_name not in allowlist:
+        decision = evaluate_tool_allowlist(tool_name, allowlist)
+        if decision["decision"] != "allow":
             violations.append({
                 "span_id": span_id,
                 "tool_name": tool_name,
