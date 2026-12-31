@@ -191,10 +191,10 @@ class EvidenceStore:
                             or not isinstance(call["name"], str)
                             or not call["name"]
                             or len(call["name"]) > 128
-                            or call["status"] != "completed"
+                            or call["status"] not in {"completed", "failed"}
                         ):
                             raise ValueError(f"workflow_steps[{index}] contains an invalid tool audit entry")
-                        safe_calls.append({"name": call["name"], "status": "completed"})
+                        safe_calls.append({"name": call["name"], "status": call["status"]})
                     safe_step["tool_calls"] = safe_calls
                 safe_steps.append(safe_step)
             safe_result["workflow_steps"] = safe_steps
