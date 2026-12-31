@@ -97,8 +97,12 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
                 raise ValueError(f"workflow step {step['id']} references an unknown target")
         if kind == "branch":
             source_step = by_id.get(step["source"])
-            if source_step is None or source_step["type"] not in {"agent", "mcp_tool"}:
-                raise ValueError(f"branch step {step['id']} must reference an output-producing step")
+            if (
+                source_step is None
+                or source_step["type"] not in {"agent", "mcp_tool"}
+                or source_step.get("next") != step["id"]
+            ):
+                raise ValueError(f"branch step {step['id']} must follow its output-producing source step")
 
     # Reject cycles, unreachable steps, and paths that can stop without reaching
     # an explicit end node before any live agent or tool is invoked.
@@ -258,6 +262,8 @@ def run_workflow(
                 tool_result = tool_executor(
                     step["tool_name"], step["arguments"], step["allowed_tools"]
                 )
+                if not isinstance(tool_result, dict):
+                    raise ValueError("MCP adapter returned an invalid tool result")
             except Exception:
                 event["status"] = "failed"
                 passed = False
