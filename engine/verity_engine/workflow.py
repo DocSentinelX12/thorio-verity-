@@ -282,7 +282,17 @@ def run_workflow(
         kind = step["type"]
         event: dict[str, Any] = {"step_id": current, "type": kind, "status": "passed"}
         if kind == "agent":
-            prompt = _render_input(step["input"], outputs)
+            try:
+                prompt = _render_input(step["input"], outputs)
+            except Exception:
+                event["status"] = "failed"
+                passed = False
+                evidence_checks.append({
+                    "index": len(evidence_checks), "type": "workflow_step",
+                    "expected": f"{current} input prepared", "passed": False,
+                })
+                events.append(event)
+                break
             response = ""
             attempts = step.get("max_attempts", 1)
             error = False
@@ -354,7 +364,27 @@ def run_workflow(
                 })
                 events.append(event)
                 break
-            output = json.dumps(tool_result, ensure_ascii=False, sort_keys=True)
+            try:
+                output = json.dumps(tool_result, ensure_ascii=False, sort_keys=True)
+                output_size = len(output.encode("utf-8"))
+            except (TypeError, ValueError, UnicodeEncodeError):
+                event["status"] = "failed"
+                passed = False
+                evidence_checks.append({
+                    "index": len(evidence_checks), "type": "workflow_tool",
+                    "expected": f"{current} tool result was usable", "passed": False,
+                })
+                events.append(event)
+                break
+            if output_size > 512 * 1024:
+                event["status"] = "failed"
+                passed = False
+                evidence_checks.append({
+                    "index": len(evidence_checks), "type": "workflow_tool",
+                    "expected": f"{current} tool result was within size limits", "passed": False,
+                })
+                events.append(event)
+                break
             outputs[current] = output
             tool_checks_passed = True
             for check in step["checks"]:
