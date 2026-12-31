@@ -42,7 +42,7 @@ outside the application by the developer.
   install/launch/uninstall smoke check, Apple Silicon macOS packaging and
   install/launch smoke check, Intel macOS packaging and install/launch smoke
   check, and Linux x64 DEB packaging and install/launch/uninstall smoke check.
-  All four platform artifact uploads succeeded. The run #27 artifacts are retained for 30 days and expire January 30, 2027.
+  All four platform artifact uploads succeeded. The run #27 artifacts expire January 7, 2027 under the retention setting active when that run started. Future workflow runs will retain artifacts for 30 days.
 - The workflow's successful checks ran on GitHub-hosted machines. They do not
   replace installation and first-use verification on independent customer
   devices. The installers are unsigned and may display operating-system
