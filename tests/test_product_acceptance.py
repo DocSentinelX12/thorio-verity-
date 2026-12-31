@@ -728,6 +728,23 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertIn("Workflow timeline", workflow_report)
             self.assertIn("Tool read_status", workflow_report)
             self.assertNotIn("account state", workflow_report)
+            workflow_passport_path = root / "model-tool-workflow-passport.json"
+            workflow_passport_export = dispatch({
+                "id": "workflow-passport-export",
+                "action": "export_passport",
+                "database_path": str(database),
+                "run_id": model_tool_record["run_id"],
+                "output_path": str(workflow_passport_path),
+            })
+            self.assertTrue(workflow_passport_export["ok"], workflow_passport_export)
+            workflow_passport = json.loads(
+                workflow_passport_path.read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                workflow_passport["record"]["result"]["workflow_steps"][0]["tool_calls"],
+                [{"name": "read_status", "status": "completed"}],
+            )
+            self.assertTrue(verify_passport(workflow_passport)["valid"])
 
             # Exercise the real MCP stdio session: two authorized calls must
             # reuse one child process and close it when the session ends.
