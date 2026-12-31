@@ -49,6 +49,14 @@ Edition capabilities such as multi-client agency workspaces, team roles,
 client portals, PostgreSQL service deployment, and customer-hosted Docker
 deployment are not included in this desktop build.
 
+## Windows runtime requirement
+
+Windows installers use the Microsoft Edge WebView2 Runtime supplied by supported
+Windows 10 and Windows 11 releases. The installer does not download or install
+a separate WebView2 runtime. A machine where that operating-system runtime has
+been removed or disabled must have WebView2 restored by its administrator
+before Thorio Verity can launch.
+
 ## Build from source
 
 Builds must be performed natively on each target operating system. The engine
