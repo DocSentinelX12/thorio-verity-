@@ -14,7 +14,7 @@ on:
         type: boolean
         default: false
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: desktop-package-${{ github.ref }}
@@ -67,6 +67,8 @@ jobs:
     if: ${{ inputs.publish_release }}
     name: Prepare permanent GitHub release
     needs: acceptance
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository for GitHub CLI release commands
@@ -102,6 +104,8 @@ jobs:
   build:
     name: Build desktop package on ${{ matrix.os }}
     needs: [acceptance, prepare-release]
+    permissions:
+      contents: write
     if: ${{ always() && needs.acceptance.result == 'success' && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -316,6 +320,8 @@ jobs:
     if: ${{ inputs.publish_release && needs.build.result == 'success' }}
     name: Publish permanent customer release
     needs: build
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository for GitHub CLI release commands
