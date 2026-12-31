@@ -62,7 +62,7 @@ def validate_workflow(
             checks = step.get("checks", [])
             if not isinstance(checks, list) or not 1 <= len(checks) <= 20:
                 raise ValueError(f"agent step {step_id}.checks must contain 1 to 20 assertions")
-             for check in checks:
+            for check in checks:
                 _validate_check(check, step_id)
             attempts = step.get("max_attempts", 1)
             if type(attempts) is not int or not 1 <= attempts <= 3:
@@ -110,7 +110,7 @@ def validate_workflow(
             checks = step.get("checks")
             if not isinstance(checks, list) or not 1 <= len(checks) <= 20:
                 raise ValueError(f"MCP step {step_id}.checks must contain 1 to 20 assertions")
-             for check in checks:
+            for check in checks:
                 _validate_check(check, step_id)
         elif kind == "branch":
             allowed = {"id", "type", "source", "check", "on_pass", "on_fail"}
