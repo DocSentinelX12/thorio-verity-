@@ -454,7 +454,7 @@ def dispatch(request: Any) -> dict[str, Any]:
                         base_url=request.get("base_url"),
                         model=request.get("model"),
                         api_key=key_holder[0],
-                        timeout_seconds=request.get("timeout_seconds", 45.0),
+                        timeout_seconds=agent_timeout,
                     )
                     return adapter.run(prompt)
 
