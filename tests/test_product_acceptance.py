@@ -623,6 +623,23 @@ class ProductAcceptanceTest(unittest.TestCase):
                 [{"name": "submit_update", "status": "unknown"}],
             )
             self.assertNotIn("uncertain-tool-secret", json.dumps(uncertain_tool_record))
+            uncertain_passport_path = root / "uncertain-tool-passport.json"
+            uncertain_passport_result = dispatch({
+                "id": "uncertain-tool-passport",
+                "action": "export_passport",
+                "database_path": str(database),
+                "run_id": uncertain_tool_record["run_id"],
+                "output_path": str(uncertain_passport_path),
+            })
+            self.assertTrue(uncertain_passport_result["ok"], uncertain_passport_result)
+            uncertain_passport = json.loads(
+                uncertain_passport_path.read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                uncertain_passport["record"]["result"]["workflow_steps"][1]["tool_calls"],
+                [{"name": "submit_update", "status": "unknown"}],
+            )
+            self.assertTrue(verify_passport(uncertain_passport)["valid"])
 
             # The OpenAI-compatible adapter must complete a real tool-call
             # conversation by feeding the authorized tool result back to the model.
