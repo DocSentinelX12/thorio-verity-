@@ -140,16 +140,16 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
         return Err("Engine request requires an id and action.".to_string());
     }
 
-    let serialized = serde_json::to_vec(&request);
+    let mut payload = Zeroizing::new(
+        serde_json::to_vec(&request)
+            .map_err(|_| "Engine request could not be serialized.".to_string())?,
+    );
     if let Some(Value::String(secret)) = request
         .as_object_mut()
         .and_then(|object| object.get_mut("api_key"))
     {
         secret.zeroize();
     }
-    let mut payload = Zeroizing::new(
-        serialized.map_err(|_| "Engine request could not be serialized.".to_string())?,
-    );
     if payload.len() > MAX_REQUEST_BYTES {
         return Err("Engine request exceeds the 1 MiB size limit.".to_string());
     }
