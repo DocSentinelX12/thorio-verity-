@@ -15,6 +15,8 @@ from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from typing import Any
 
+from . import __version__
+
 _MAX_PROMPT_BYTES = 256 * 1024
 _MAX_REQUEST_BYTES = 1024 * 1024
 _DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -297,7 +299,7 @@ class OpenAICompatibleAdapter:
         headers = {
             "Accept": "application/json",
             "Content-Type": "application/json",
-            "User-Agent": "Thorio-Verity/0.2.0",
+            "User-Agent": f"Thorio-Verity/{__version__}",
         }
         if self._api_key:
             headers["Authorization"] = "Bearer " + self._api_key.decode("ascii")
