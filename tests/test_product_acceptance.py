@@ -260,13 +260,21 @@ class ProductAcceptanceTest(unittest.TestCase):
                         "type": "branch",
                         "source": "initial",
                         "check": {"type": "contains", "value": "approved"},
-                        "on_pass": "review",
+                        "on_pass": "lookup",
                         "on_fail": "fallback",
+                    },
+                    {
+                        "id": "lookup",
+                        "type": "mcp_tool",
+                        "tool_name": "lookup_refund",
+                        "arguments": {"refund_id": "synthetic-123"},
+                        "allowed_tools": ["lookup_refund"],
+                        "next": "review",
                     },
                     {
                         "id": "review",
                         "type": "agent",
-                        "input": "Review this result: {{initial}}",
+                        "input": "Review this result: {{initial}} and tool observation {{lookup}}",
                         "checks": [{"type": "contains", "value": "confirmed"}],
                         "next": "finish",
                     },
@@ -278,6 +286,7 @@ class ProductAcceptanceTest(unittest.TestCase):
                     },
                     {"id": "finish", "type": "end"},
                 ],
+                "mcp": {"command": ["/fixture/mcp-server"], "env": {}},
             }
             workflow_responses = iter([
                 "Refund approved.",
@@ -291,6 +300,24 @@ class ProductAcceptanceTest(unittest.TestCase):
                 def run(self, prompt):
                     return next(workflow_responses)
 
+            class WorkflowFixtureMCPClient:
+                def __init__(self, **kwargs):
+                    self.settings = kwargs
+
+                def call_tool(self, tool_name, arguments, *, allowlisted_tools, user_confirmed):
+                    self_call = {
+                        "tool_name": tool_name,
+                        "arguments": arguments,
+                        "allowlisted_tools": allowlisted_tools,
+                        "user_confirmed": user_confirmed,
+                    }
+                    workflow_tool_calls.append(self_call)
+                    return {
+                        "is_error": False,
+                        "content": [{"type": "text", "text": "Synthetic refund record found."}],
+                    }
+
+            workflow_tool_calls = []
             workflow_request = {
                 "id": "workflow-acceptance",
                 "action": "run_agent_workflow",
@@ -304,7 +331,9 @@ class ProductAcceptanceTest(unittest.TestCase):
                 "evidence_database_path": str(database),
                 "user_confirmed": True,
             }
-            with patch("verity_engine.bridge.OpenAICompatibleAdapter", WorkflowFixtureAdapter):
+            with patch("verity_engine.bridge.OpenAICompatibleAdapter", WorkflowFixtureAdapter), patch(
+                "verity_engine.bridge.StdioMCPClient", WorkflowFixtureMCPClient
+            ):
                 workflow_response = dispatch(workflow_request)
             self.assertTrue(workflow_response["ok"], workflow_response)
             workflow_result = workflow_response["result"]
@@ -312,9 +341,13 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertTrue(workflow_result["passed"])
             self.assertEqual(
                 [step["step_id"] for step in workflow_result["steps"]],
-                ["initial", "decision", "review", "finish"],
+                ["initial", "decision", "lookup", "review", "finish"],
             )
-            self.assertEqual(workflow_result["steps"][1]["selected_path"], "review")
+            self.assertEqual(workflow_result["steps"][1]["selected_path"], "lookup")
+            self.assertEqual(len(workflow_tool_calls), 1)
+            self.assertEqual(workflow_tool_calls[0]["tool_name"], "lookup_refund")
+            self.assertEqual(workflow_tool_calls[0]["allowlisted_tools"], ["lookup_refund"])
+            self.assertTrue(workflow_tool_calls[0]["user_confirmed"])
             self.assertIsNone(workflow_request["api_key"])
             workflow_records = EvidenceStore(database).list_runs()
             workflow_record = next(
