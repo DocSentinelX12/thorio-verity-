@@ -236,7 +236,7 @@ class OpenAICompatibleAdapter:
                     try:
                         result = tool_executor(name, arguments)
                     except Exception:
-                        audit.append({"name": name, "status": "failed"})
+                        audit.append({"name": name, "status": "unknown"})
                         raise ToolConversationError(
                             "an authorized MCP tool call failed; inspect its real-world state before retrying",
                             audit,
