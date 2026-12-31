@@ -39,9 +39,11 @@ adapter type, model, and optional user-reported agent name/version labels.
   install/launch smoke checks for Windows, both Mac architectures, and Linux.
   Those new checks have not run yet and must pass before installation can be
   described as verified.
-- The installers are unsigned. Windows WebView2 availability and Linux Secret
-  Service availability remain platform prerequisites that need explicit
-  first-install documentation and testing.
+- The Windows installer configuration now bundles the WebView2 offline
+  installer so a missing runtime does not force customers to download it during
+  setup. This adds roughly 127 MB to the Windows installer. The next native
+  smoke run must verify the installer still succeeds. Linux Secret Service
+  availability remains a prerequisite for saved credentials.
 
 These limitations are explicit. The repository is not yet a commercial
 release.
