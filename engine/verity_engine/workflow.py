@@ -18,8 +18,16 @@ _CHECK_TYPES = {"equals", "contains", "not_contains", "starts_with", "ends_with"
 _TEMPLATE = re.compile(r"\{\{([A-Za-z0-9_-]{1,80})\}\}")
 
 
-def validate_workflow(workflow: Any) -> dict[str, Any]:
+def validate_workflow(
+    workflow: Any, *, agent_timeout_seconds: float = 45.0
+) -> dict[str, Any]:
     """Validate the complete bounded workflow before any adapter is invoked."""
+    if (
+        isinstance(agent_timeout_seconds, bool)
+        or not isinstance(agent_timeout_seconds, (int, float))
+        or not 0.05 <= agent_timeout_seconds <= 60
+    ):
+        raise ValueError("agent timeout must be between 0.05 and 60 seconds")
     if not isinstance(workflow, dict) or set(workflow) - {"id", "steps", "mcp"}:
         raise ValueError("workflow must contain only id, steps, and optional mcp settings")
     workflow_id = workflow.get("id")
@@ -171,6 +179,27 @@ def validate_workflow(workflow: Any) -> dict[str, Any]:
             raise ValueError(f"workflow step {step_id} has no reachable predecessor")
         common = set.intersection(*(dominators[parent] for parent in incoming))
         dominators[step_id] = common | {step_id}
+    longest_runtime: dict[str, float] = {}
+    for step in reversed(steps):
+        kind = step["type"]
+        if kind == "agent":
+            own_runtime = agent_timeout_seconds * step.get("max_attempts", 1)
+            targets = [step["next"]]
+        elif kind == "mcp_tool":
+            own_runtime = mcp.get("timeout_seconds", 10.0) if isinstance(mcp, dict) else 10.0
+            targets = [step["next"]]
+        elif kind == "branch":
+            own_runtime = 0.0
+            targets = [step["on_pass"], step["on_fail"]]
+        else:
+            own_runtime = 0.0
+            targets = []
+        longest_runtime[step["id"]] = own_runtime + (
+            max(longest_runtime[target] for target in targets) if targets else 0.0
+        )
+    if longest_runtime[steps[0]["id"]] > 540:
+        raise ValueError("workflow worst-case runtime exceeds the 9-minute desktop execution limit")
+
     for step in steps:
         step_id = step["id"]
         if step["type"] == "branch":
@@ -265,9 +294,10 @@ def run_workflow(
     evidence_store: EvidenceStore,
     agent_metadata: dict[str, str],
     tool_executor: Callable[[str, dict[str, Any], list[str]], dict[str, Any]] | None = None,
+    agent_timeout_seconds: float = 45.0,
 ) -> dict[str, Any]:
     """Execute one workflow and append one sanitized record to the shared store."""
-    validate_workflow(workflow)
+    validate_workflow(workflow, agent_timeout_seconds=agent_timeout_seconds)
     by_id = {step["id"]: step for step in workflow["steps"]}
     current = workflow["steps"][0]["id"]
     outputs: dict[str, str] = {}
