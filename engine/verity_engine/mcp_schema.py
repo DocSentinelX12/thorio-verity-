@@ -70,7 +70,6 @@ def validate_tool_arguments(
     unsupported: set[str] = set()
     nodes = [0]
     schema_complete = [True]
-    schema_complete = [True]
 
     def add_error(path: str, keyword: str, message: str) -> None:
         if keyword in {"schema", "complexity"}:
