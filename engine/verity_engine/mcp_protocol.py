@@ -17,7 +17,7 @@ from .policy import evaluate_tool_allowlist, validate_tool_name
 
 MCP_PROTOCOL_VERSION = "2026-07-28"
 CLIENT_NAME = "Thorio Verity"
-CLIENT_VERSION = "0.1.0"
+CLIENT_VERSION = "0.2.0"
 _VERSION_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _MAX_VERSIONS = 32
 _MAX_CAPABILITIES_BYTES = 64 * 1024
