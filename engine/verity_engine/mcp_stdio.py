@@ -18,6 +18,7 @@ import threading
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from .mcp_schema import validate_tool_arguments
 from .mcp_protocol import (
     MCP_PROTOCOL_VERSION,
     build_discover_request,
@@ -358,6 +359,9 @@ class StdioMCPClient:
             schema = tool.get("input_schema")
             if not isinstance(schema, dict):
                 raise ValueError("MCP tool has no usable input schema")
+            schema_validation = validate_tool_arguments(schema, {})
+            if schema_validation["complete"] is not True:
+                raise ValueError("MCP tool schema contains constraints that cannot be fully enforced")
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
                 raise ValueError("MCP tool name is not supported by OpenAI function calling")
             description = tool.get("description") or ""
