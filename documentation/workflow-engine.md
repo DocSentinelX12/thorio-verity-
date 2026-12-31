@@ -83,7 +83,7 @@ The local engine validates the complete workflow before invoking an agent or too
 - MCP tools must be discovered and individually named in the step's allowlist. For model-selected tools, add `"tools": ["exact_tool_name"]` to the agent step. The same names are the only functions exposed to that model request. The MCP server schema is validated again when each requested tool is executed.
 - The operator must approve the complete live workflow before execution.
 - Agent request timeouts are bounded, MCP timeouts are bounded, and the calculated worst-case workflow duration must fit within the desktop execution limit.
-- Tool-enabled agent conversations are limited to 5 model tool rounds and 10 total tool calls per agent step. Tool calls execute sequentially, with no automatic tool retry.
+- Tool-enabled agent conversations are limited to 5 model tool rounds and 10 total tool calls per agent step. Tool calls execute sequentially, with no automatic tool retry. Workflow MCP session discovery is limited to 5 tool-list pages.
 - Raw prompts, agent responses, tool arguments, and tool outputs are not included in the evidence record by default. The workflow timeline records only each invoked tool name and its completion status.
 
 ## Evidence
