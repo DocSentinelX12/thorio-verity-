@@ -498,7 +498,7 @@
       return;
     }
     try {
-      const outputPath = await nativeDialog("pick_save_file", "database");
+      const outputPath = await nativeDialog("pick_save_file", "backup");
       if (!outputPath) return;
       const result = await engineRequest("backup_evidence_store", {
         database_path:databasePath,
