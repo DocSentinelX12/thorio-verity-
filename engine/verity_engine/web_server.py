@@ -295,8 +295,8 @@ def serve(*, host: str = "127.0.0.1", port: int = 8765, data_directory: Path | N
         address = ipaddress.ip_address(host)
     except ValueError as exc:
         raise ValueError("host must be a loopback IP address such as 127.0.0.1 or ::1") from exc
-    if not address.is_loopback:
-        raise ValueError("Thorio Verity browser mode is loopback-only. Network binding is disabled.")
+    if not address.is_loopback or host != "127.0.0.1":
+        raise ValueError("Thorio Verity browser mode binds only to 127.0.0.1. Network binding is disabled.")
     if not 1 <= port <= 65535:
         raise ValueError("port must be between 1 and 65535")
 
@@ -311,11 +311,11 @@ def serve(*, host: str = "127.0.0.1", port: int = 8765, data_directory: Path | N
     except OSError:
         pass
     database_path = storage / "evidence.sqlite3"
-    EvidenceStore(database_path)
-    try:
-        os.chmod(database_path, 0o600)
-    except OSError:
-        pass
+    if database_path.exists():
+        try:
+            os.chmod(database_path, 0o600)
+        except OSError:
+            pass
 
     token = secrets.token_urlsafe(32)
     server = ThreadingHTTPServer(
