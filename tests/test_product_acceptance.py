@@ -243,5 +243,89 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertFalse(same_file_attempt["ok"])
 
 
+            # The connected workflow engine must execute multiple agent steps,
+            # branch on observed output, and append one sanitized workflow record.
+            workflow = {
+                "id": "refund-workflow",
+                "steps": [
+                    {
+                        "id": "initial",
+                        "type": "agent",
+                        "input": "Check the refund policy.",
+                        "checks": [{"type": "contains", "value": "approved"}],
+                        "next": "decision",
+                    },
+                    {
+                        "id": "decision",
+                        "type": "branch",
+                        "source": "initial",
+                        "check": {"type": "contains", "value": "approved"},
+                        "on_pass": "review",
+                        "on_fail": "fallback",
+                    },
+                    {
+                        "id": "review",
+                        "type": "agent",
+                        "input": "Review this result: {{initial}}",
+                        "checks": [{"type": "contains", "value": "confirmed"}],
+                        "next": "finish",
+                    },
+                    {
+                        "id": "fallback",
+                        "type": "agent",
+                        "input": "Escalate the refund request.",
+                        "next": "finish",
+                    },
+                    {"id": "finish", "type": "end"},
+                ],
+            }
+            workflow_responses = iter([
+                "Refund approved.",
+                "Final review confirmed.",
+            ])
+
+            class WorkflowFixtureAdapter:
+                def __init__(self, **kwargs):
+                    pass
+
+                def run(self, prompt):
+                    return next(workflow_responses)
+
+            workflow_request = {
+                "id": "workflow-acceptance",
+                "action": "run_agent_workflow",
+                "workflow": workflow,
+                "agent_id": "acceptance-agent",
+                "agent_name": "Acceptance Agent",
+                "agent_version": "2.1.0",
+                "base_url": "https://provider.example/v1",
+                "model": "fixture-model",
+                "api_key": "workflow-secret",
+                "evidence_database_path": str(database),
+                "user_confirmed": True,
+            }
+            with patch("verity_engine.bridge.OpenAICompatibleAdapter", WorkflowFixtureAdapter):
+                workflow_response = dispatch(workflow_request)
+            self.assertTrue(workflow_response["ok"], workflow_response)
+            workflow_result = workflow_response["result"]
+            self.assertTrue(workflow_result["workflow_complete"])
+            self.assertTrue(workflow_result["passed"])
+            self.assertEqual(
+                [step["step_id"] for step in workflow_result["steps"]],
+                ["initial", "decision", "review", "finish"],
+            )
+            self.assertEqual(workflow_result["steps"][1]["selected_path"], "review")
+            self.assertIsNone(workflow_request["api_key"])
+            workflow_records = EvidenceStore(database).list_runs()
+            workflow_record = next(
+                record for record in workflow_records
+                if record["scenario_id"] == "refund-workflow"
+            )
+            self.assertTrue(workflow_record["passed"])
+            self.assertNotIn("Refund approved.", json.dumps(workflow_records))
+            self.assertNotIn("Final review confirmed.", json.dumps(workflow_records))
+            self.assertNotIn("workflow-secret", json.dumps(workflow_records))
+
+
 if __name__ == "__main__":
     unittest.main()
