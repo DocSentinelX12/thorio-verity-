@@ -34,7 +34,6 @@ _STATIC_FILES = {
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
 }
 _DOWNLOAD_ACTIONS = {
-    "export_workflow": "workflow_path",
     "backup_evidence_store": "backup_path",
     "export_passport": "path",
     "export_report": "report_path",
@@ -94,6 +93,7 @@ def _browser_request(
     request: Any,
     work_directory: Path,
     data_directory: Path,
+    default_database_path: Path,
 ) -> tuple[dict[str, Any], Path | None, str | None]:
     """Translate browser file transfers into the existing bridge path contract."""
     if not isinstance(request, dict):
@@ -104,7 +104,7 @@ def _browser_request(
     action = payload.get("action")
 
     if payload.get("database_path") == "browser-default":
-        payload["database_path"] = str(data_directory / "evidence.sqlite3")
+        payload["database_path"] = str(default_database_path)
 
     if upload is not None:
         filename, content = _decode_upload(upload)
@@ -158,6 +158,7 @@ def create_handler(
     session_token: str,
     host: str,
     port: int,
+    database_path: Path,
 ):
     class Handler(BaseHTTPRequestHandler):
         server_version = "ThorioVerityLocal/0.2"
@@ -254,14 +255,14 @@ def create_handler(
                 with tempfile.TemporaryDirectory(prefix="verity-browser-") as temporary:
                     work_directory = Path(temporary)
                     prepared, download_path, download_name = _browser_request(
-                        request, work_directory, data_directory
+                        request, work_directory, data_directory, database_path
                     )
                     response = dispatch(prepared)
                     if response.get("ok") and isinstance(prepared.get("database_path"), str):
                         response["browser_database_path"] = prepared["database_path"]
                     if response.get("ok") and prepared.get("action") == "health":
                         response["result"]["database_path"] = str(
-                            data_directory / "evidence.sqlite3"
+                            database_path
                         )
                         response["result"]["version"] = __version__
                     if response.get("ok") and download_path is not None:
@@ -295,7 +296,13 @@ def create_handler(
     return Handler
 
 
-def serve(*, host: str = "127.0.0.1", port: int = 8765, data_directory: Path | None = None) -> None:
+def serve(
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    data_directory: Path | None = None,
+    database_path: Path | None = None,
+) -> None:
     try:
         address = ipaddress.ip_address(host)
     except ValueError as exc:
@@ -316,10 +323,14 @@ def serve(*, host: str = "127.0.0.1", port: int = 8765, data_directory: Path | N
         os.chmod(storage, 0o700)
     except OSError:
         pass
-    database_path = storage / "evidence.sqlite3"
-    if database_path.exists():
+    active_database = (database_path or (storage / "evidence.sqlite3")).expanduser()
+    if not active_database.is_absolute():
+        raise ValueError("database_path must be an absolute local path")
+    active_database = active_database.resolve()
+    active_database.parent.mkdir(parents=True, exist_ok=True)
+    if active_database.exists():
         try:
-            os.chmod(database_path, 0o600)
+            os.chmod(active_database, 0o600)
         except OSError:
             pass
 
@@ -336,7 +347,7 @@ def serve(*, host: str = "127.0.0.1", port: int = 8765, data_directory: Path | N
     )
     server.daemon_threads = True
     print(f"Thorio Verity browser mode: http://{host}:{server.server_port}/")
-    print(f"Local evidence workspace: {database_path}")
+    print(f"Local evidence workspace: {active_database}")
     print("Loopback-only service. Remote and LAN access are disabled.")
     try:
         server.serve_forever()
@@ -351,8 +362,14 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1", help="Loopback address only; network binding is rejected.")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--data-directory", type=Path, default=None)
+    parser.add_argument("--database-path", type=Path, default=None)
     args = parser.parse_args()
-    serve(host=args.host, port=args.port, data_directory=args.data_directory)
+    serve(
+        host=args.host,
+        port=args.port,
+        data_directory=args.data_directory,
+        database_path=args.database_path,
+    )
 
 
 if __name__ == "__main__":
