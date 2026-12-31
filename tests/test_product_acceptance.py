@@ -120,6 +120,38 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertEqual(
                 failed_record["result"]["agent"]["agent_id"], "acceptance-agent"
             )
+
+            # Exercise the customer-facing Evidence Passport bridge actions.
+            passport_path = root / "failed-run-passport.json"
+            exported_passport = dispatch({
+                "id": "export-passport",
+                "action": "export_passport",
+                "database_path": str(database),
+                "run_id": failed_record["run_id"],
+                "output_path": str(passport_path),
+            })
+            self.assertTrue(exported_passport["ok"], exported_passport)
+            self.assertTrue(passport_path.is_file())
+            self.assertTrue(exported_passport["result"]["verification"]["valid"])
+            verified_passport = dispatch({
+                "id": "verify-passport",
+                "action": "verify_passport",
+                "path": str(passport_path),
+            })
+            self.assertTrue(verified_passport["ok"], verified_passport)
+            self.assertTrue(verified_passport["result"]["valid"])
+
+            tampered = json.loads(passport_path.read_text(encoding="utf-8"))
+            tampered["record"]["created_at"] = "tampered"
+            passport_path.write_text(json.dumps(tampered), encoding="utf-8")
+            rejected_passport = dispatch({
+                "id": "verify-tampered-passport",
+                "action": "verify_passport",
+                "path": str(passport_path),
+            })
+            self.assertTrue(rejected_passport["ok"], rejected_passport)
+            self.assertFalse(rejected_passport["result"]["valid"])
+
             passport = build_passport(records[0])
             self.assertTrue(verify_passport(passport)["valid"])
             serialized = json.dumps(records)
