@@ -18,6 +18,7 @@
       <div class="workspace-label">WORKSPACE</div>
       <nav class="main-nav" aria-label="Main navigation">
         <button class="nav-item active" data-view="dashboard"><span>◫</span> Overview</button>
+        <button class="nav-item" data-view="clients"><span>▣</span> Client workspaces</button>
         <button class="nav-item" data-view="scenarios"><span>⌘</span> Scenario lab</button>
         <button class="nav-item" data-view="connections"><span>⇄</span> Connections</button>
         <button class="nav-item" data-view="evidence"><span>▤</span> Evidence history</button>
@@ -55,6 +56,22 @@
         <div class="two-column">
           <article class="panel"><div class="panel-heading"><div><div class="eyebrow">GET STARTED</div><h3>Build your first test</h3></div><span class="panel-symbol">✳</span></div><p class="muted">Start with a scenario that describes an input and the behavior your agent must demonstrate.</p><button class="text-button" data-go="scenarios">Create a scenario <span>→</span></button></article>
           <article class="panel"><div class="panel-heading"><div><div class="eyebrow">CONNECT AN AGENT</div><h3>Discover an MCP server</h3></div><span class="panel-symbol">⇄</span></div><p class="muted">Inspect a customer-selected local MCP server. Discovery does not execute its tools.</p><button class="text-button" data-go="connections">Open connections <span>→</span></button></article>
+        </div>
+      </section>
+
+      <section class="view" id="view-clients" data-view-panel="clients">
+        <div class="page-intro"><div><div class="eyebrow">AGENCY WORKSPACE MANAGEMENT</div><h2>Client workspaces</h2><p>Keep each client's test history and evidence in its own local database.</p></div><span class="status-tag">LOCAL DATA ISOLATION</span></div>
+        <div class="panel editor-panel">
+          <div class="panel-heading"><div><div class="eyebrow">NEW CLIENT</div><h3>Create a client workspace</h3></div><span class="panel-symbol">▣</span></div>
+          <p class="muted">Each workspace gets a separate evidence database. Switching workspaces changes the active evidence history, reports and test destination. These local workspaces are for one trusted operator and do not yet provide team accounts or remote client access.</p>
+          <label class="field-label" for="workspace-name">Client or workspace name</label>
+          <input id="workspace-name" type="text" maxlength="80" placeholder="e.g. Acme Support Automation">
+          <div class="editor-footer"><span class="muted small">Stored on this customer's device.</span><button class="primary-button" id="create-client-workspace">Create workspace</button></div>
+          <div id="workspace-result" class="result-box" role="status" aria-live="polite">Create or open a client workspace to keep its evidence separate.</div>
+        </div>
+        <div class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">YOUR CLIENTS</div><h3>Available workspaces</h3></div><button class="subtle-button" id="refresh-client-workspaces">Refresh</button></div>
+          <div id="workspace-list" class="workspace-list"><p class="muted">Loading client workspaces…</p></div>
         </div>
       </section>
 
