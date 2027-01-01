@@ -132,13 +132,16 @@
     userSelect.replaceChildren();
     workspaceSelect.replaceChildren();
     resetUserSelect.replaceChildren();
+    resetUserSelect.appendChild(new Option("Choose an account to reset",""));
     userList.replaceChildren();
     usersPayload.users.forEach((user) => {
       const option = document.createElement("option");
       option.value = user.user_id;
       option.textContent = user.username + " (" + user.role + ")";
       userSelect.appendChild(option);
-      if (user.role !== "owner") {
+      const canResetTarget = !user.disabled && user.role !== "owner" &&
+        (accountRole === "owner" || user.role !== "administrator");
+      if (canResetTarget) {
         const resetOption = document.createElement("option");
         resetOption.value = user.user_id;
         resetOption.textContent = user.username + " (" + user.role + ")";
