@@ -90,6 +90,7 @@ class AccessControlStore:
                     password_hash BLOB NOT NULL,
                     role TEXT NOT NULL CHECK(role IN ('owner','administrator','tester','reviewer')),
                     disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1)),
+                    password_reset_required INTEGER NOT NULL DEFAULT 0 CHECK(password_reset_required IN (0,1)),
                     created_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS workspace_grants (
@@ -130,6 +131,12 @@ class AccessControlStore:
                     SELECT RAISE(ABORT, 'security audit records are append-only');
                 END;
             """)
+            user_columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
+            if "password_reset_required" not in user_columns:
+                db.execute(
+                    "ALTER TABLE users ADD COLUMN password_reset_required "
+                    "INTEGER NOT NULL DEFAULT 0 CHECK(password_reset_required IN (0,1))"
+                )
         try:
             os.chmod(self.path, 0o600)
         except OSError:
@@ -191,8 +198,8 @@ class AccessControlStore:
         with self._connect() as db:
             self._require_role(db, actor_id, {"owner", "administrator"})
             db.execute(
-                "INSERT INTO users(user_id,username,password_salt,password_hash,role,created_at) VALUES(?,?,?,?,?,?)",
-                (user_id, username, salt, digest, role, _stamp(_now())),
+                "INSERT INTO users(user_id,username,password_salt,password_hash,role,password_reset_required,created_at) VALUES(?,?,?,?,?,?,?)",
+                (user_id, username, salt, digest, role, 1, _stamp(_now())),
             )
             self._audit(db, actor_id, "create_user", user_id, "allowed")
         return {"user_id": user_id, "username": username, "role": role}
@@ -212,7 +219,7 @@ class AccessControlStore:
                 db.commit()
                 raise PermissionError("sign-in is temporarily unavailable; try again later")
             row = db.execute(
-                "SELECT user_id,username,password_salt,password_hash,role,disabled FROM users WHERE username=? COLLATE NOCASE",
+                "SELECT user_id,username,password_salt,password_hash,role,disabled,password_reset_required FROM users WHERE username=? COLLATE NOCASE",
                 (username,),
             ).fetchone()
             # Perform a scrypt operation for unknown usernames too, reducing account enumeration timing.
@@ -229,7 +236,8 @@ class AccessControlStore:
                 db.commit()
                 raise PermissionError("sign-in failed")
             db.execute("DELETE FROM login_attempts WHERE username_key=?", (username_key,))
-            return {"user_id": row["user_id"], "username": row["username"], "role": row["role"]}
+            return {"user_id": row["user_id"], "username": row["username"], "role": row["role"],
+                    "password_reset_required": bool(row["password_reset_required"])}
 
     def change_password(self, user_id: str, current_password: str, new_password: str) -> None:
         """Change one customer's own password and invalidate every existing session."""
@@ -250,11 +258,40 @@ class AccessControlStore:
             if not hmac.compare_digest(supplied, row["password_hash"]):
                 raise PermissionError("current password is incorrect")
             db.execute(
-                "UPDATE users SET password_salt=?,password_hash=? WHERE user_id=?",
+                "UPDATE users SET password_salt=?,password_hash=?,password_reset_required=0 WHERE user_id=?",
                 (new_salt, new_digest, user_id),
             )
             db.execute("UPDATE sessions SET revoked=1 WHERE user_id=?", (user_id,))
             self._audit(db, user_id, "change_password", None, "allowed")
+
+    def reset_user_password(self, actor_id: str, user_id: str, new_password: str) -> None:
+        """Reset a non-owner account and require a new password at next sign-in."""
+        new_salt, new_digest = self._password(new_password)
+        with self._connect() as db:
+            actor = db.execute(
+                "SELECT role,disabled FROM users WHERE user_id=?", (actor_id,)
+            ).fetchone()
+            if actor is None or actor["disabled"] or actor["role"] not in {"owner", "administrator"}:
+                raise PermissionError("administrator permission required")
+            if actor_id == user_id:
+                raise PermissionError("use the self-service password change for your own account")
+            target = db.execute(
+                "SELECT role,disabled FROM users WHERE user_id=?", (user_id,)
+            ).fetchone()
+            if target is None:
+                raise FileNotFoundError("account was not found")
+            if target["disabled"]:
+                raise PermissionError("disabled accounts cannot have their password reset")
+            if target["role"] == "owner":
+                raise PermissionError("the owner account cannot be reset by this action")
+            if target["role"] == "administrator" and actor["role"] != "owner":
+                raise PermissionError("only the owner can reset an administrator account")
+            db.execute(
+                "UPDATE users SET password_salt=?,password_hash=?,password_reset_required=1 WHERE user_id=?",
+                (new_salt, new_digest, user_id),
+            )
+            db.execute("UPDATE sessions SET revoked=1 WHERE user_id=?", (user_id,))
+            self._audit(db, actor_id, "reset_user_password", user_id, "allowed")
 
     def create_session(self, user_id: str) -> tuple[str, str]:
         token = secrets.token_urlsafe(32)
