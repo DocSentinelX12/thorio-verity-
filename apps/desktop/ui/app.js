@@ -1,8 +1,8 @@
 (() => {
   "use strict";
   const $ = (selector) => document.querySelector(selector);
-  const views = ["dashboard", "scenarios", "connections", "evidence", "reports"];
-  const titles = {dashboard:"Overview",scenarios:"Scenario lab",connections:"Connections",evidence:"Evidence history",reports:"Reports"};
+  const views = ["dashboard", "clients", "scenarios", "connections", "evidence", "reports"];
+  const titles = {dashboard:"Overview",clients:"Client workspaces",scenarios:"Scenario lab",connections:"Connections",evidence:"Evidence history",reports:"Reports"};
   let requestId = 0;
   let currentDatabase = "";
   let latestSuiteSnapshot = null;
@@ -999,5 +999,85 @@
     }
   });
 
+  async function refreshClientWorkspaces() {
+    const container = $("#workspace-list");
+    if (!container) return;
+    try {
+      const result = await engineRequest("list_workspaces");
+      container.replaceChildren();
+      if (!result.workspaces.length) {
+        const empty = document.createElement("p");
+        empty.className = "muted";
+        empty.textContent = "No client workspaces yet. Create one above to start a separate evidence history.";
+        container.appendChild(empty);
+        return;
+      }
+      result.workspaces.forEach((workspace) => {
+        const item = document.createElement("article");
+        item.className = "workspace-item";
+        const details = document.createElement("div");
+        const name = document.createElement("strong");
+        name.textContent = workspace.name;
+        const metadata = document.createElement("small");
+        metadata.textContent = "Created " + workspace.created_at + (workspace.database_path === currentDatabase ? " · Currently open" : "");
+        details.append(name, metadata);
+        const open = document.createElement("button");
+        open.type = "button";
+        open.className = "subtle-button";
+        open.textContent = workspace.database_path === currentDatabase ? "Active workspace" : "Open workspace";
+        open.disabled = workspace.database_path === currentDatabase;
+        open.addEventListener("click", async () => {
+          open.disabled = true;
+          try {
+            const selected = await engineRequest("open_workspace", {workspace_id:workspace.workspace_id});
+            currentDatabase = selected.database_path;
+            ["#database-path","#report-database","#agent-evidence-database"].forEach((selector) => {
+              const field = $(selector); if (field) field.value = currentDatabase;
+            });
+            await refreshDashboard();
+            await refreshEvidenceHistory(currentDatabase);
+            showResult($("#workspace-result"), "Opened " + selected.name + ". Evidence, reports and future test runs now use this client's separate database.", "success");
+            await refreshClientWorkspaces();
+          } catch (error) {
+            showResult($("#workspace-result"), error.message, "error");
+            open.disabled = false;
+          }
+        });
+        item.append(details, open);
+        container.appendChild(item);
+      });
+    } catch (error) {
+      container.textContent = "Could not load client workspaces: " + error.message;
+    }
+  }
+
+  $("#create-client-workspace").addEventListener("click", async () => {
+    const name = $("#workspace-name").value.trim();
+    if (!name) {
+      showResult($("#workspace-result"), "Enter a client or workspace name first.", "error");
+      return;
+    }
+    const button = $("#create-client-workspace");
+    button.disabled = true;
+    try {
+      const created = await engineRequest("create_workspace", {name});
+      currentDatabase = created.database_path;
+      ["#database-path","#report-database","#agent-evidence-database"].forEach((selector) => {
+        const field = $(selector); if (field) field.value = currentDatabase;
+      });
+      $("#workspace-name").value = "";
+      await refreshDashboard();
+      await refreshEvidenceHistory(currentDatabase);
+      showResult($("#workspace-result"), "Created and opened " + created.name + ". Its evidence database is separate from every other client workspace.", "success");
+      await refreshClientWorkspaces();
+    } catch (error) {
+      showResult($("#workspace-result"), error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("#refresh-client-workspaces").addEventListener("click", refreshClientWorkspaces);
+
+  refreshClientWorkspaces();
   refreshDashboard();
 })();
