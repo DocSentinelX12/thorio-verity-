@@ -195,6 +195,7 @@ class AccessControlStore:
             ).fetchone()[0]
             if recent_attempts >= 10:
                 self._audit(db, None, "sign_in", None, "rate_limited")
+                db.commit()
                 raise PermissionError("sign-in is temporarily unavailable; try again later")
             row = db.execute(
                 "SELECT user_id,username,password_salt,password_hash,role,disabled FROM users WHERE username=? COLLATE NOCASE",
@@ -211,6 +212,7 @@ class AccessControlStore:
                     "INSERT INTO login_attempts(username_key,attempted_at) VALUES(?,?)",
                     (username_key, _stamp(_now())),
                 )
+                db.commit()
                 raise PermissionError("sign-in failed")
             db.execute("DELETE FROM login_attempts WHERE username_key=?", (username_key,))
             return {"user_id": row["user_id"], "username": row["username"], "role": row["role"]}
