@@ -306,7 +306,7 @@ def create_handler(
                 else:
                     account_token = self.headers.get("X-Thorio-Account", "")
                     principal = access_store.resolve_session(account_token)
-                    workspace_id = request.pop("workspace_id", None)
+                    workspace_id = request.get("workspace_id")
                     if workspace_id is not None and (
                         not isinstance(workspace_id, str) or len(workspace_id) != 32
                     ):
@@ -318,6 +318,8 @@ def create_handler(
                     prepared, download_path, download_name = _browser_request(
                         request, work_directory, data_directory, database_path
                     )
+                    if action != "open_workspace":
+                        prepared.pop("workspace_id", None)
                     if principal is not None:
                         if action == "list_workspaces":
                             response = dispatch(prepared, principal=principal,
