@@ -120,6 +120,25 @@
       meta.textContent = user.role + (user.disabled ? " · disabled" : " · active");
       details.append(name, meta);
       row.appendChild(details);
+      if (user.role !== "owner") {
+        const toggle = document.createElement("button");
+        toggle.className = "subtle-button";
+        toggle.type = "button";
+        toggle.textContent = user.disabled ? "Re-enable" : "Disable";
+        toggle.addEventListener("click", async () => {
+          toggle.disabled = true;
+          try {
+            await customerAuthPost("/api/auth/disable-user", {
+              user_id:user.user_id, disabled:!user.disabled
+            });
+            await refreshTeamAccess();
+          } catch (error) {
+            showResult($("#team-user-result"), error.message, "error");
+            toggle.disabled = false;
+          }
+        });
+        row.appendChild(toggle);
+      }
       userList.appendChild(row);
     });
     workspacesPayload.workspaces.forEach((workspace) => {
