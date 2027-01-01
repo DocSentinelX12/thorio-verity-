@@ -230,7 +230,13 @@ def _snapshot_installation(root: Path, stage: Path) -> tuple[dict[str, dict[str,
 
 
 def _validate_staged(stage: Path, manifest: dict[str, Any]) -> tuple[int, int]:
-    if not isinstance(manifest, dict) or manifest.get("schema") != _SCHEMA:
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("product") != "Thorio Verity"
+        or manifest.get("schema") != _SCHEMA
+        or not isinstance(manifest.get("engine_version"), str)
+        or not isinstance(manifest.get("created_at"), str)
+    ):
         raise ValueError("the installation backup manifest version is not supported")
     files = manifest.get("files")
     if not isinstance(files, dict) or not 2 <= len(files) <= _MAX_FILES:
@@ -376,13 +382,14 @@ def create_installation_backup(
             ).encode("utf-8"))
             for relative in files:
                 bundle.write(staged / relative, relative)
-        if archive.stat().st_size > _MAX_ARCHIVE_BYTES:
+        if archive.stat().st_size + len(_MAGIC) + 44 > _MAX_ARCHIVE_BYTES:
             raise ValueError("the installation backup exceeds the supported size")
         _encrypt(archive, destination, secret)
+        verified = verify_installation_backup(str(destination), secret)
         return {
             "backup_path": str(destination),
             "encrypted": True,
-            "workspace_count": workspace_count,
+            "workspace_count": verified["workspace_count"],
             "database_count": sum(1 for name in files if name.endswith((".sqlite3", ".sqlite", ".db"))),
             "bytes": destination.stat().st_size,
         }
