@@ -40,6 +40,8 @@ class WorkspaceStore:
         self.root.mkdir(parents=True, exist_ok=True)
         self.workspace_root = self.root / "workspaces"
         self.workspace_root.mkdir(mode=0o700, exist_ok=True)
+        if self.workspace_root.resolve().parent != self.root:
+            raise ValueError("workspace directory must remain inside the customer data directory")
         self.registry_path = self.root / "workspaces.sqlite3"
         try:
             os.chmod(self.root, 0o700)
