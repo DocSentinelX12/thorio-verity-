@@ -1368,6 +1368,38 @@ for line in sys.stdin:
                     browser_backup_verified = json.loads(response.read().decode("utf-8"))
                 self.assertTrue(browser_backup_verified["ok"], browser_backup_verified)
                 self.assertTrue(browser_backup_verified["result"]["valid"])
+                browser_download_request = urllib.request.Request(
+                    browser_origin + "/api/engine",
+                    data=json.dumps({
+                        "id": "browser-installation-backup-download",
+                        "action": "backup_installation",
+                        "output_path": "browser-download",
+                        "browser_download_name": "browser-installation.veritybackup",
+                        "passphrase": browser_backup_passphrase,
+                    }).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Origin": browser_origin,
+                        "X-Thorio-Session": browser_token,
+                        "X-Thorio-Account": account_token,
+                        "X-Thorio-Request": "same-origin",
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(browser_download_request, timeout=10) as response:
+                    self.assertEqual(
+                        response.headers.get("Content-Type"), "application/octet-stream"
+                    )
+                    browser_downloaded_backup = response.read()
+                self.assertGreater(len(browser_downloaded_backup), 64)
+                browser_download_path = root / "browser-downloaded-installation.veritybackup"
+                browser_download_path.write_bytes(browser_downloaded_backup)
+                self.assertTrue(dispatch({
+                    "id": "browser-download-verify",
+                    "action": "verify_installation_backup",
+                    "backup_path": str(browser_download_path),
+                    "passphrase": browser_backup_passphrase,
+                })["result"]["valid"])
                 browser_owner_id = setup_response["principal"]["user_id"]
                 browser_tester_response = browser_auth_post("/api/auth/users", {
                     "username": "browser-tester",
