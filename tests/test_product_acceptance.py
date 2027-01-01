@@ -12,6 +12,7 @@ from verity_engine.bridge import dispatch
 from verity_engine.evidence_store import EvidenceStore
 from verity_engine.passport import build_passport, verify_passport
 from verity_engine.mcp_stdio import StdioMCPClient
+from verity_engine.access_control import AccessControlStore
 
 
 class ProductAcceptanceTest(unittest.TestCase):
@@ -1331,6 +1332,72 @@ for line in sys.stdin:
                     "workspace_id": "../../outside",
                 })
                 self.assertFalse(invalid_client["ok"])
+
+                # Customer-owned identity, role grants, workspace isolation,
+                # session validation, revocation, and security audit are part
+                # of this same end-to-end product acceptance flow.
+                identity_status = dispatch({
+                    "id": "identity-status-before-setup",
+                    "action": "identity_status",
+                })
+                self.assertTrue(identity_status["ok"], identity_status)
+                self.assertTrue(identity_status["result"]["setup_required"])
+                first_owner = dispatch({
+                    "id": "identity-create-owner",
+                    "action": "create_first_owner",
+                    "username": "agency-owner",
+                    "password": "owner-password-strong-1",
+                })
+                self.assertTrue(first_owner["ok"], first_owner)
+                self.assertEqual(first_owner["result"]["role"], "owner")
+                duplicate_owner = dispatch({
+                    "id": "identity-create-second-owner",
+                    "action": "create_first_owner",
+                    "username": "second-owner",
+                    "password": "another-password-strong-1",
+                })
+                self.assertFalse(duplicate_owner["ok"])
+                self.assertEqual(duplicate_owner["error"]["code"], "permission_denied")
+
+                identity = AccessControlStore(workspace_root)
+                owner = identity.authenticate("agency-owner", "owner-password-strong-1")
+                tester = identity.create_user(
+                    owner["user_id"], "client-tester", "tester-password-strong-1", "tester"
+                )
+                reviewer = identity.create_user(
+                    owner["user_id"], "client-reviewer", "reviewer-password-strong-1", "reviewer"
+                )
+                tester_token, _ = identity.create_session(tester["user_id"])
+                reviewer_token, _ = identity.create_session(reviewer["user_id"])
+                tester_principal = identity.resolve_session(tester_token)
+                reviewer_principal = identity.resolve_session(reviewer_token)
+                client_one_id = client_one["result"]["workspace_id"]
+                client_two_id = client_two["result"]["workspace_id"]
+                with self.assertRaises(PermissionError):
+                    identity.authorize(tester_principal, "list_evidence", client_one_id)
+                identity.set_workspace_access(
+                    owner["user_id"], tester["user_id"], client_one_id, True
+                )
+                identity.authorize(tester_principal, "list_evidence", client_one_id)
+                identity.authorize(tester_principal, "run_agent_scenario", client_one_id)
+                with self.assertRaises(PermissionError):
+                    identity.authorize(tester_principal, "list_evidence", client_two_id)
+                with self.assertRaises(PermissionError):
+                    identity.authorize(tester_principal, "create_workspace", None)
+                identity.set_workspace_access(
+                    owner["user_id"], reviewer["user_id"], client_one_id, True
+                )
+                identity.authorize(reviewer_principal, "list_evidence", client_one_id)
+                with self.assertRaises(PermissionError):
+                    identity.authorize(reviewer_principal, "run_agent_scenario", client_one_id)
+                identity.revoke_session(tester_token)
+                with self.assertRaises(PermissionError):
+                    identity.resolve_session(tester_token)
+                with sqlite3.connect(identity.path) as audit_db:
+                    audit_count = audit_db.execute(
+                        "SELECT COUNT(*) FROM security_audit"
+                    ).fetchone()[0]
+                self.assertGreaterEqual(audit_count, 8)
 
             with self.assertRaises(ValueError):
                 serve(host="0.0.0.0", port=8765, data_directory=browser_data)
