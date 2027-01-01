@@ -29,7 +29,8 @@ from .workspace_store import WorkspaceStore
 
 _MAX_REQUEST_BYTES = 8 * 1024 * 1024
 _MAX_UPLOAD_BYTES = 5 * 1024 * 1024
-_MAX_DOWNLOAD_BYTES = 256 * 1024 * 1024
+_MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024
+_MAX_INSTALLATION_BACKUP_DOWNLOAD_BYTES = 256 * 1024 * 1024
 _MAX_BACKUP_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024
 _STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -468,7 +469,7 @@ def create_handler(
                         if not download_path.is_file():
                             raise RuntimeError("The engine did not create the requested installation backup.")
                         size = download_path.stat().st_size
-                        if size > _MAX_DOWNLOAD_BYTES:
+                        if size > _MAX_INSTALLATION_BACKUP_DOWNLOAD_BYTES:
                             raise ValueError("The browser installation backup download exceeds 256 MiB. Use the installed desktop app for this larger backup.")
                         self.send_response(200)
                         self.send_header("Content-Type", "application/octet-stream")
