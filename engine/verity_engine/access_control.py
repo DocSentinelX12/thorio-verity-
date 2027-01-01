@@ -300,6 +300,18 @@ class AccessControlStore:
                 ).fetchall()
             ]
 
+    def list_workspace_access(self, actor_id: str, user_id: str) -> list[str]:
+        with self._connect() as db:
+            self._require_role(db, actor_id, {"owner", "administrator"})
+            if db.execute("SELECT 1 FROM users WHERE user_id=?", (user_id,)).fetchone() is None:
+                raise FileNotFoundError("account was not found")
+            rows = db.execute(
+                "SELECT workspace_id FROM workspace_grants WHERE user_id=? ORDER BY workspace_id",
+                (user_id,),
+            ).fetchall()
+            self._audit(db, actor_id, "list_workspace_access", user_id, "allowed")
+        return [row["workspace_id"] for row in rows]
+
     def disable_user(self, actor_id: str, user_id: str, disabled: bool = True) -> None:
         if type(disabled) is not bool:
             raise ValueError("disabled must be a boolean")
