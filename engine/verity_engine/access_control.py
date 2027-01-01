@@ -152,6 +152,7 @@ class AccessControlStore:
         salt, digest = self._password(password)
         user_id = secrets.token_hex(16)
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
                 raise PermissionError("initial owner setup is already complete")
             db.execute(
@@ -163,7 +164,7 @@ class AccessControlStore:
 
     def create_user(self, actor_id: str, username: str, password: str, role: str) -> dict[str, str]:
         username = self._username(username)
-        if role not in _ROLES - {"owner"}:
+        if not isinstance(role, str) or role not in _ROLES - {"owner"}:
             raise ValueError("new accounts must use administrator, tester, or reviewer role")
         salt, digest = self._password(password)
         user_id = secrets.token_hex(16)
