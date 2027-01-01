@@ -1591,6 +1591,15 @@ for line in sys.stdin:
                 restore_owner = restore_identity.create_first_owner(
                     "temporary-restore-owner", "temporary-restore-password-1"
                 )
+                rejected_restore = dispatch({
+                    "id": "installation-backup-restore-wrong-passphrase",
+                    "action": "restore_installation",
+                    "backup_path": str(installation_backup),
+                    "passphrase": "incorrect-backup-passphrase-1",
+                }, principal=restore_owner, access_store=restore_identity, data_directory=restore_root)
+                self.assertFalse(rejected_restore["ok"])
+                self.assertTrue((restore_root / "keep-until-restore-commits.txt").is_file())
+
                 restored = dispatch({
                     "id": "installation-backup-restore",
                     "action": "restore_installation",
