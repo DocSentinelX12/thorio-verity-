@@ -10,6 +10,10 @@ Thorio Verity is a customer-controlled platform for testing AI agents before dep
 
 New users: follow the [Getting Started guide](GETTING_STARTED.md) to download the desktop build, create a local workspace, run a first test, and export a report.
 
+## Permanent product requirements
+
+The binding requirements for all future product work are recorded in [PRODUCT_REQUIREMENTS_LOCK.md](PRODUCT_REQUIREMENTS_LOCK.md). These requirements are permanent and apply to every feature, deployment mode, release, and security control.
+
 ## Product principles
 
 - **Customer-controlled by design:** test execution, customer data, credentials, and reports remain on infrastructure controlled by the customer.
