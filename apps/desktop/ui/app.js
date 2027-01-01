@@ -114,15 +114,23 @@
     const workspacesPayload = await engineRequest("list_workspaces");
     const userSelect = $("#team-access-user");
     const workspaceSelect = $("#team-access-workspace");
+    const resetUserSelect = $("#team-reset-user");
     const userList = $("#team-user-list");
     userSelect.replaceChildren();
     workspaceSelect.replaceChildren();
+    resetUserSelect.replaceChildren();
     userList.replaceChildren();
     usersPayload.users.forEach((user) => {
       const option = document.createElement("option");
       option.value = user.user_id;
       option.textContent = user.username + " (" + user.role + ")";
       userSelect.appendChild(option);
+      if (user.role !== "owner") {
+        const resetOption = document.createElement("option");
+        resetOption.value = user.user_id;
+        resetOption.textContent = user.username + " (" + user.role + ")";
+        resetUserSelect.appendChild(resetOption);
+      }
       const row = document.createElement("div");
       row.className = "workspace-item";
       const details = document.createElement("div");
@@ -160,6 +168,7 @@
       workspaceSelect.appendChild(option);
     });
     if (!usersPayload.users.length) userList.textContent = "No team accounts have been created.";
+    if (!resetUserSelect.options.length) resetUserSelect.appendChild(new Option("No resettable team accounts",""));
     if (!workspacesPayload.workspaces.length) workspaceSelect.appendChild(new Option("Create a client workspace first",""));
     await refreshSelectedWorkspaceGrant();
   }
@@ -274,6 +283,35 @@
       await refreshTeamAccess();
     } catch (error) {
       showResult($("#team-user-result"), error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("#team-reset-password-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector("button[type=submit]");
+    const userId = $("#team-reset-user").value;
+    const password = $("#team-reset-password").value;
+    if (!userId) {
+      showResult($("#team-reset-password-result"), "Choose a team member account.", "error");
+      return;
+    }
+    if (password !== $("#team-reset-password-confirm").value) {
+      showResult($("#team-reset-password-result"), "The temporary passwords do not match.", "error");
+      return;
+    }
+    button.disabled = true;
+    try {
+      await customerAuthPost("/api/auth/reset-password", {
+        user_id:userId, new_password:password
+      });
+      form.reset();
+      showResult($("#team-reset-password-result"), "Team member password reset. Share the temporary password securely and ask them to change it after signing in.", "success");
+      await refreshSecurityAudit();
+    } catch (error) {
+      showResult($("#team-reset-password-result"), error.message, "error");
     } finally {
       button.disabled = false;
     }
