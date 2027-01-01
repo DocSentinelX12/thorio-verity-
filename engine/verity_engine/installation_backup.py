@@ -192,6 +192,14 @@ def _snapshot_installation(root: Path, stage: Path) -> tuple[dict[str, dict[str,
         sources.append(("evidence.sqlite3", default_evidence, True))
 
     workspaces = workspace_store.list_workspaces()
+    registered_ids = {workspace["workspace_id"] for workspace in workspaces}
+    actual_ids: set[str] = set()
+    for entry in workspace_store.workspace_root.iterdir():
+        if entry.is_symlink() or not entry.is_dir():
+            raise ValueError("the client workspace directory contains an unsupported item")
+        actual_ids.add(entry.name)
+    if actual_ids != registered_ids:
+        raise ValueError("the client workspace registry and stored workspace directories do not match")
     for workspace in workspaces:
         relative = f"workspaces/{workspace['workspace_id']}/evidence.sqlite3"
         sources.append((relative, Path(workspace["database_path"]), True))
@@ -285,6 +293,8 @@ def _validate_staged(stage: Path, manifest: dict[str, Any]) -> tuple[int, int]:
             raise ValueError("the installation backup contains active sessions")
         user_ids = {row[0] for row in db.execute("SELECT user_id FROM users")}
         grants = db.execute("SELECT user_id, workspace_id FROM workspace_grants").fetchall()
+        if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise ValueError("the customer account database has invalid account references")
     with sqlite3.connect(f"file:{registry_path}?mode=ro", uri=True) as db:
         check = db.execute("PRAGMA integrity_check").fetchone()
         if not check or check[0] != "ok":
