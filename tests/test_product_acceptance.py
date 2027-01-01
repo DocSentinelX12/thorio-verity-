@@ -1437,6 +1437,9 @@ for line in sys.stdin:
                 })
                 self.assertTrue(browser_reset_login["principal"]["password_reset_required"])
                 account_token = browser_reset_login["account_session"]
+                with self.assertRaises(urllib.error.HTTPError) as blocked_until_password_change:
+                    browser_post({"id": "browser-reset-gate", "action": "health"})
+                self.assertEqual(blocked_until_password_change.exception.code, 403)
                 browser_password_change = browser_auth_post("/api/auth/change-password", {
                     "current_password": "browser-temporary-password-1",
                     "new_password": "browser-final-password-strong-1",
@@ -1632,6 +1635,10 @@ for line in sys.stdin:
                     "password-change-user", "admin-temporary-password-1"
                 )
                 self.assertTrue(reset_principal["password_reset_required"])
+                temporary_session, _ = identity.create_session(password_user["user_id"])
+                temporary_principal = identity.resolve_session(temporary_session)
+                with self.assertRaises(PermissionError):
+                    identity.authorize(temporary_principal, "health")
                 identity.change_password(
                     password_user["user_id"], "admin-temporary-password-1",
                     "post-reset-password-strong-1",
