@@ -247,12 +247,12 @@ class ProductAcceptanceTest(unittest.TestCase):
 
             # A backup must refuse a source whose evidence hash chain is damaged.
             tampered_source = root / "tampered-source.sqlite3"
-            with sqlite3.connect(backup_path) as tamper_db:
+            with sqlite3.connect(backup_path) as clean_db, sqlite3.connect(tampered_source) as tamper_db:
+                clean_db.backup(tamper_db)
                 tamper_db.execute(
                     "UPDATE evidence_runs SET record_hash=? WHERE sequence=1",
                     ("f" * 64,),
                 )
-            backup_path.replace(tampered_source)
             rejected_backup_path = root / "must-not-exist.sqlite3"
             rejected_backup = dispatch({
                 "id": "backup-tampered-source",
