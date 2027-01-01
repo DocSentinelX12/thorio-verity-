@@ -9,6 +9,23 @@
   <script src="app.js" defer></script>
 </head>
 <body>
+  <section id="account-gate" class="auth-gate" hidden aria-labelledby="account-title">
+    <div class="auth-card">
+      <div class="brand-mark">V</div>
+      <div class="eyebrow">CUSTOMER-CONTROLLED ACCESS</div>
+      <h1 id="account-title">Set up your administrator account</h1>
+      <p id="account-description">Your account and access controls are stored on this customer-owned installation.</p>
+      <form id="account-form">
+        <label for="account-username">Username</label>
+        <input id="account-username" name="username" autocomplete="username" minlength="3" maxlength="80" required>
+        <label for="account-password">Password</label>
+        <input id="account-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
+        <button id="account-submit" class="primary-button" type="submit">Create administrator</button>
+        <p id="account-error" class="auth-error" role="alert"></p>
+      </form>
+      <p class="muted small">Passwords must be at least 12 characters. Thorio does not receive or store your account details.</p>
+    </div>
+  </section>
   <div class="app-shell">
     <aside class="sidebar">
       <a class="brand" href="#" aria-label="Thorio Verity home">
