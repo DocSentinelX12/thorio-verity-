@@ -77,6 +77,8 @@
           gate.hidden = true;
           const teamPanel = $("#team-access-panel");
           if (teamPanel) teamPanel.hidden = !["owner","administrator"].includes(accountRole);
+          const createWorkspacePanel = $("#create-workspace-panel");
+          if (createWorkspacePanel) createWorkspacePanel.hidden = !["owner","administrator"].includes(accountRole);
           $("#account-sign-out").hidden = false;
           await refreshClientWorkspaces();
           await refreshDashboard();
