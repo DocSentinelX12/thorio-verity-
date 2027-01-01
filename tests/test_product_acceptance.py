@@ -1547,6 +1547,11 @@ for line in sys.stdin:
                 with self.assertRaises(PermissionError):
                     identity.list_security_audit(tester["user_id"])
 
+                with self.assertRaises(PermissionError):
+                    identity.authorize(tester_principal, "backup_installation", None)
+                with self.assertRaises(PermissionError):
+                    identity.authorize(tester_principal, "restore_installation", None)
+
                 # Full customer installation backup must preserve accounts, grants,
                 # workspace registry, and every client evidence database together.
                 installation_backup = root / "complete-installation.veritybackup"
