@@ -321,6 +321,7 @@ def create_handler(
                     if action != "open_workspace":
                         prepared.pop("workspace_id", None)
                     if principal is not None:
+                        selected_database = database_path
                         if action == "list_workspaces":
                             response = dispatch(prepared, principal=principal,
                                                 access_store=access_store)
@@ -337,7 +338,12 @@ def create_handler(
                             else:
                                 if principal["role"] not in {"owner", "administrator"}:
                                     raise PermissionError("access denied")
-                                selected_database = database_path
+                                uploaded = request.get("browser_upload")
+                                imported = prepared.get("database_path") or prepared.get("evidence_database_path")
+                                if isinstance(uploaded, dict) and isinstance(imported, str) and str(data_directory / "imports") in imported:
+                                    selected_database = Path(imported).resolve()
+                                else:
+                                    selected_database = database_path
                             for field in ("database_path", "evidence_database_path"):
                                 if field in prepared and action in _DATABASE_ACTIONS:
                                     prepared[field] = str(selected_database)
@@ -347,7 +353,7 @@ def create_handler(
                             )
                     else:
                         response = dispatch(prepared)
-                    if response.get("ok") and action in _DATABASE_ACTIONS:
+                    if response.get("ok") and (action in _DATABASE_ACTIONS or "database_path" in prepared or "evidence_database_path" in prepared):
                         response["browser_database_path"] = str(
                             selected_database if principal is not None else database_path
                         )
