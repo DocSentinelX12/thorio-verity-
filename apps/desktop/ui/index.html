@@ -80,7 +80,7 @@
         <div class="page-intro"><div><div class="eyebrow">AGENCY WORKSPACE MANAGEMENT</div><h2>Client workspaces</h2><p>Keep each client's test history and evidence in its own local database.</p></div><span class="status-tag">LOCAL DATA ISOLATION</span></div>
         <div class="panel editor-panel">
           <div class="panel-heading"><div><div class="eyebrow">NEW CLIENT</div><h3>Create a client workspace</h3></div><span class="panel-symbol">▣</span></div>
-          <p class="muted">Each workspace gets a separate evidence database. Switching workspaces changes the active evidence history, reports and test destination. These local workspaces are for one trusted operator and do not yet provide team accounts or remote client access.</p>
+          <p class="muted">Each workspace gets a separate evidence database. Switching workspaces changes the active evidence history, reports and test destination. Access to each workspace is controlled by customer-managed accounts and permissions. Browser access remains on this customer's device; network hosting is not enabled.</p>
           <label class="field-label" for="workspace-name">Client or workspace name</label>
           <input id="workspace-name" type="text" maxlength="80" placeholder="e.g. Acme Support Automation">
           <div class="editor-footer"><span class="muted small">Stored on this customer's device.</span><button class="primary-button" id="create-client-workspace">Create workspace</button></div>
@@ -89,6 +89,31 @@
         <div class="panel">
           <div class="panel-heading"><div><div class="eyebrow">YOUR CLIENTS</div><h3>Available workspaces</h3></div><button class="subtle-button" id="refresh-client-workspaces">Refresh</button></div>
           <div id="workspace-list" class="workspace-list"><p class="muted">Loading client workspaces…</p></div>
+        </div>
+        <div id="team-access-panel" class="panel" hidden>
+          <div class="panel-heading"><div><div class="eyebrow">CUSTOMER ADMINISTRATION</div><h3>Team accounts and client access</h3></div><span class="panel-symbol">♙</span></div>
+          <p class="muted">Create customer-local accounts, then assign each person only the client workspaces they are allowed to access.</p>
+          <form id="team-user-form" class="team-form">
+            <label class="field-label" for="team-username">New username</label>
+            <input id="team-username" minlength="3" maxlength="80" required>
+            <label class="field-label" for="team-password">Temporary password</label>
+            <input id="team-password" type="password" minlength="12" maxlength="1024" required>
+            <label class="field-label" for="team-role">Role</label>
+            <select id="team-role"><option value="tester">Tester</option><option value="reviewer">Read-only reviewer</option><option value="administrator">Administrator</option></select>
+            <button class="primary-button" type="submit">Create team account</button>
+          </form>
+          <div id="team-user-result" class="result-box" role="status" aria-live="polite">No account changes yet.</div>
+          <div class="team-form">
+            <label class="field-label" for="team-access-user">Team member</label>
+            <select id="team-access-user"></select>
+            <label class="field-label" for="team-access-workspace">Client workspace</label>
+            <select id="team-access-workspace"></select>
+            <label class="check-row"><input id="team-access-allowed" type="checkbox" checked> Allow access to this client workspace</label>
+            <button class="subtle-button" id="save-team-access" type="button">Save client access</button>
+          </div>
+          <div id="team-access-result" class="result-box" role="status" aria-live="polite">Choose a team member and client workspace.</div>
+          <div class="eyebrow">CUSTOMER TEAM</div>
+          <div id="team-user-list" class="workspace-list"><p class="muted">Loading team accounts…</p></div>
         </div>
       </section>
 
