@@ -119,6 +119,16 @@ class AccessControlStore:
                     outcome TEXT NOT NULL,
                     occurred_at TEXT NOT NULL
                 );
+                CREATE TRIGGER IF NOT EXISTS security_audit_no_update
+                BEFORE UPDATE ON security_audit
+                BEGIN
+                    SELECT RAISE(ABORT, 'security audit records are append-only');
+                END;
+                CREATE TRIGGER IF NOT EXISTS security_audit_no_delete
+                BEFORE DELETE ON security_audit
+                BEGIN
+                    SELECT RAISE(ABORT, 'security audit records are append-only');
+                END;
             """)
         try:
             os.chmod(self.path, 0o600)
