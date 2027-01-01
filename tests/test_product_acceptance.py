@@ -1417,6 +1417,26 @@ for line in sys.stdin:
                     "password": "browser-tester-password-1",
                 })
                 account_token = browser_tester_login["account_session"]
+                with self.assertRaises(urllib.error.HTTPError) as tester_reset_denied:
+                    browser_auth_post("/api/auth/reset-password", {
+                        "user_id": browser_tester["user_id"],
+                        "new_password": "browser-tester-reset-password-2",
+                    })
+                self.assertEqual(tester_reset_denied.exception.code, 403)
+                account_token = setup_response["account_session"]
+                browser_auth_post("/api/auth/reset-password", {
+                    "user_id": browser_tester["user_id"],
+                    "new_password": "browser-tester-reset-password-2",
+                })
+                account_token = browser_tester_login["account_session"]
+                with self.assertRaises(urllib.error.HTTPError) as reset_session_denied:
+                    browser_post({"id": "browser-reset-session-denied", "action": "health"})
+                self.assertEqual(reset_session_denied.exception.code, 403)
+                browser_tester_login = browser_auth_post("/api/auth/login", {
+                    "username": "browser-tester",
+                    "password": "browser-tester-reset-password-2",
+                })
+                account_token = browser_tester_login["account_session"]
                 denied_browser_restore = urllib.request.Request(
                     browser_origin + "/api/backup/restore",
                     data=browser_backup_path.read_bytes(),
