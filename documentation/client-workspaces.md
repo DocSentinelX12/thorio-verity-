@@ -13,7 +13,7 @@ Thorio Verity now provides a local agency workspace foundation through the share
 
 ## Customer account passwords
 
-Browser-mode customer accounts can change their own password from the Account security panel after signing in. The current password is required, the replacement must meet the account password length policy, and a successful change revokes all existing sessions for that account. The current browser session is then replaced with a newly issued session. Password changes are recorded in the customer security audit history without recording password values.
+New team accounts receive a temporary password and must replace it at first sign-in. Browser-mode customer accounts can change their own password from the Account security panel after signing in. The current password is required, the replacement must meet the account password length policy, and a successful change revokes all existing sessions for that account. The current browser session is then replaced with a newly issued session. Password changes are recorded in the customer security audit history without recording password values.
 
 An owner or administrator can reset a non-owner account from the Customer administration panel. Only the owner can reset an administrator account. A reset assigns a temporary password, revokes every active session for that account, and requires the user to choose a new password before accessing the product again. Password values are never written to the security audit. The owner account itself cannot be reset through this panel; protect the owner credentials and encrypted installation backups accordingly.
 
