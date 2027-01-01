@@ -379,6 +379,7 @@
       const defaults = {
         workflow:"thorio-workflow.json", snapshot:"thorio-suite-snapshot.json",
         database:"thorio-evidence.sqlite3", backup:"thorio-evidence-backup.sqlite3",
+        "installation-backup":"thorio-verity-installation.veritybackup",
         passport:"thorio-evidence-passport.json", report:"thorio-evidence-report.html"
       };
       if (kind === "database") return "browser-default";
