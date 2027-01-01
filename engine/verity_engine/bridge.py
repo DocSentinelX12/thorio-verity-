@@ -16,6 +16,7 @@ from typing import Any, BinaryIO
 from . import __version__
 from .evidence_store import EvidenceStore
 from .workspace_store import WorkspaceStore
+from .access_control import AccessControlStore
 from .agent_profiles import AgentProfile, compare_agent_versions
 from .suite import run_agent_suite
 from .execution import execute_and_record
@@ -35,6 +36,10 @@ _ENGINE_VERSION = __version__
 
 _ACTION_FIELDS = {
     "health": {"id", "action"},
+    "identity_status": {"id", "action"},
+    "create_first_owner": {"id", "action", "username", "password"},
+    "sign_in": {"id", "action", "username", "password"},
+    "sign_out": {"id", "action", "session_token"},
     "list_workspaces": {"id", "action"},
     "create_workspace": {"id", "action", "name"},
     "open_workspace": {"id", "action", "workspace_id"},
@@ -128,7 +133,22 @@ def dispatch(request: Any) -> dict[str, Any]:
         return _error(request_id, "unknown_field", "request contains unsupported fields")
 
     try:
-        if action == "health":
+        if action == "identity_status":
+            identity = AccessControlStore(WorkspaceStore().root)
+            result = {"setup_required": not identity.has_owner(), "authentication": "customer-local"}
+        elif action == "create_first_owner":
+            identity = AccessControlStore(WorkspaceStore().root)
+            result = identity.create_first_owner(request.get("username"), request.get("password"))
+        elif action == "sign_in":
+            identity = AccessControlStore(WorkspaceStore().root)
+            principal = identity.authenticate(request.get("username"), request.get("password"))
+            token, expires_at = identity.create_session(principal["user_id"])
+            result = {"principal": principal, "session_token": token, "expires_at": expires_at}
+        elif action == "sign_out":
+            identity = AccessControlStore(WorkspaceStore().root)
+            identity.revoke_session(request.get("session_token", ""))
+            result = {"signed_out": True}
+        elif action == "health":
             result = {
                 "engine": "Thorio Verity",
                 "version": _ENGINE_VERSION,
