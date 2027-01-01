@@ -40,7 +40,7 @@ These are connected capabilities of one product. They must use the same applicat
 - **Browser mode:** the same product frontend and assurance engine served locally from the customer's own computer. It includes customer-local accounts, roles, and client workspace grants, and remains loopback-only.
 - **Customer-hosted remote mode:** not enabled. Remote network deployment requires customer-configured TLS and a further verified security milestone before it can be supported.
 
-These are deployment modes of one product, not separate products or disconnected codebases. The local browser service is being integrated with the desktop installer on the development branch; it is not included in the published v0.2.0 release. Remote multi-user customer hosting remains unfinished.
+These are deployment modes of one product, not separate products or disconnected codebases. The current main branch includes the packaged local browser service; it is not included in the published v0.2.0 release. Remote multi-user customer hosting remains unfinished.
 
 ## Initial capabilities
 
