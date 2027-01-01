@@ -1,6 +1,7 @@
 """One end-to-end acceptance test for the customer-facing assurance workflow."""
 
 import json
+import sqlite3
 import sys
 import tempfile
 import unittest
