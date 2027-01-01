@@ -7,6 +7,7 @@ import re
 import sqlite3
 import sys
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -61,10 +62,18 @@ class WorkspaceStore:
                 "ON workspaces(created_at, workspace_id)"
             )
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self):
         connection = sqlite3.connect(self.registry_path, timeout=10)
         connection.row_factory = sqlite3.Row
-        return connection
+        try:
+            yield connection
+            connection.commit()
+        except BaseException:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
 
     @staticmethod
     def _validate_name(name: Any) -> str:
@@ -147,7 +156,7 @@ class WorkspaceStore:
         if not database_path.is_file():
             raise FileNotFoundError("the selected client workspace evidence database is missing")
         try:
-            with sqlite3.connect(f"file:{database_path}?mode=ro", uri=True) as database:
+            with sqlite3.connect(database_path.as_uri() + "?mode=ro", uri=True) as database:
                 check = database.execute("PRAGMA quick_check").fetchone()
                 if not check or check[0] != "ok":
                     raise ValueError("the selected client workspace evidence database failed its integrity check")
