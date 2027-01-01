@@ -213,6 +213,10 @@ jobs:
           if (-not $app) { throw "Installed desktop executable was not found under $installDir." }
           $engine = Get-ChildItem $installDir -Recurse -Filter "verity-engine.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $engine) { throw "Installed Python engine sidecar was not found under $installDir." }
+          $browser = Get-ChildItem $installDir -Recurse -Filter "verity-browser.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $browser) { throw "Installed local browser service was not found under $installDir." }
+          & $browser.FullName --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Installed local browser service did not start its command-line interface." }
           $launched = Start-Process -FilePath $app.FullName -PassThru
           Start-Sleep -Seconds 10
           if ($launched.HasExited) { throw "Thorio Verity exited during the Windows launch smoke check." }
@@ -250,6 +254,8 @@ jobs:
           test -d "$mount_point/Thorio Verity.app"
           ditto "$mount_point/Thorio Verity.app" "$install_path"
           test -x "$install_path/Contents/Resources/verity-engine"
+          test -x "$install_path/Contents/Resources/verity-browser"
+          "$install_path/Contents/Resources/verity-browser" --help >/dev/null
           open -n "$install_path"
           sleep 10
           pgrep -x thorio-verity-desktop >/dev/null
@@ -274,6 +280,8 @@ jobs:
           sudo apt-get install -y "$deb"
           test -x /usr/bin/thorio-verity-desktop
           test -x "/usr/lib/Thorio Verity/verity-engine"
+          test -x "/usr/lib/Thorio Verity/verity-browser"
+          "/usr/lib/Thorio Verity/verity-browser" --help >/dev/null
           dbus-run-session -- xvfb-run -a bash -c '
             /usr/bin/thorio-verity-desktop &
             app_pid=$!

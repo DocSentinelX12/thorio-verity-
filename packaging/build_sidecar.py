@@ -37,38 +37,52 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="thorio-verity-build-") as temporary:
         build_root = Path(temporary)
         (build_root / "spec").mkdir(parents=True, exist_ok=True)
-        command = [
-            sys.executable,
-            "-m",
-            "PyInstaller",
-            "--clean",
-            "--noconfirm",
-            "--onefile",
-            "--console",
-            "--name",
-            "verity-engine",
-            "--paths",
-            str(ROOT / "engine"),
-            "--distpath",
-            str(build_root / "dist"),
-            "--workpath",
-            str(build_root / "work"),
-            "--specpath",
-            str(build_root / "spec"),
-            str(ENTRYPOINT),
-        ]
-        subprocess.run(command, cwd=ROOT, check=True)
         suffix = ".exe" if os.name == "nt" else ""
-        built = build_root / "dist" / f"verity-engine{suffix}"
-        if not built.is_file():
-            raise SystemExit("PyInstaller completed without producing the expected executable.")
-
         RESOURCE_DIR.mkdir(parents=True, exist_ok=True)
-        target = RESOURCE_DIR / f"verity-engine{suffix}"
-        shutil.copy2(built, target)
-        if os.name != "nt":
-            target.chmod(target.stat().st_mode | 0o111)
-        print(f"Built native Thorio Verity engine: {target}")
+
+        entrypoints = [
+            ("verity-engine", ENTRYPOINT),
+            ("verity-browser", ROOT / "packaging" / "browser_entry.py"),
+        ]
+        for executable_name, entrypoint in entrypoints:
+            if not entrypoint.is_file():
+                raise SystemExit(f"Required Python entrypoint is missing: {entrypoint}")
+            command = [
+                sys.executable,
+                "-m",
+                "PyInstaller",
+                "--clean",
+                "--noconfirm",
+                "--onefile",
+                "--console",
+                "--name",
+                executable_name,
+                "--paths",
+                str(ROOT / "engine"),
+                "--distpath",
+                str(build_root / "dist"),
+                "--workpath",
+                str(build_root / "work" / executable_name),
+                "--specpath",
+                str(build_root / "spec"),
+                str(entrypoint),
+            ]
+            if executable_name == "verity-browser":
+                command.extend([
+                    "--add-data",
+                    f"{ROOT / 'apps' / 'desktop' / 'ui'}{os.pathsep}apps/desktop/ui",
+                ])
+            subprocess.run(command, cwd=ROOT, check=True)
+            built = build_root / "dist" / f"{executable_name}{suffix}"
+            if not built.is_file():
+                raise SystemExit(
+                    f"PyInstaller completed without producing {executable_name}{suffix}."
+                )
+            target = RESOURCE_DIR / f"{executable_name}{suffix}"
+            shutil.copy2(built, target)
+            if os.name != "nt":
+                target.chmod(target.stat().st_mode | 0o111)
+            print(f"Built native Thorio Verity component: {target}")
     return 0
 
 

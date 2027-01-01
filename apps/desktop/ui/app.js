@@ -19,23 +19,149 @@
   document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
   document.querySelectorAll("[data-go]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.go)));
 
-  async function nativeDialog(command, kind) {
-    if (!window.__TAURI__?.core?.invoke) {
-      throw new Error("Native file selection is available in the installed desktop application.");
+  const browserMode = !window.__TAURI__?.core?.invoke;
+  const browserSession = document.querySelector('meta[name="thorio-local-session"]')?.content || "";
+  let pendingBrowserUpload = null;
+  let browserDownloadSequence = 0;
+
+  const browserToggle = $("#browser-mode-toggle");
+  let browserServiceRunning = false;
+  if (browserToggle) {
+    if (browserMode) {
+      browserToggle.disabled = true;
+      browserToggle.textContent = "Browser workspace active";
+      $("#browser-mode-status").textContent = "You are using the browser edition of the same local product.";
+      $("#browser-mode-result").textContent = "This browser connects to the customer-controlled local engine and evidence database.";
+    } else {
+      browserToggle.addEventListener("click", async () => {
+        browserToggle.disabled = true;
+        try {
+          if (browserServiceRunning) {
+            await window.__TAURI__.core.invoke("stop_browser_service");
+            browserServiceRunning = false;
+            $("#browser-mode-status").textContent = "Browser service is stopped.";
+            showResult($("#browser-mode-result"), "Browser access has stopped. Your evidence database and saved work remain on this device.", "success");
+            browserToggle.textContent = "Open browser workspace";
+          } else {
+            const activeDatabase = $("#database-path").value.trim() || currentDatabase || null;
+            const url = await window.__TAURI__.core.invoke("start_browser_service", {databasePath:activeDatabase});
+            browserServiceRunning = true;
+            $("#browser-mode-status").textContent = "Browser service is running on this device.";
+            showResult($("#browser-mode-result"), "Opened the shared browser workspace at " + url + "\nThe service is loopback-only. Select Stop browser service when finished.", "success");
+            browserToggle.textContent = "Stop browser service";
+          }
+        } catch (error) {
+          showResult($("#browser-mode-result"), error.message, "error");
+        } finally {
+          browserToggle.disabled = false;
+        }
+      });
     }
-    return await window.__TAURI__.core.invoke(command, {kind});
+  }
+
+  async function nativeDialog(command, kind) {
+    if (!browserMode) return await window.__TAURI__.core.invoke(command, {kind});
+    if (command === "pick_open_file") {
+      if (kind === "executable") {
+        throw new Error("MCP executable selection is available in desktop mode. Browser mode can use already configured local MCP connections.");
+      }
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = kind === "database" ? ".sqlite,.sqlite3,.db" :
+        kind === "passport" || kind === "workflow" || kind === "snapshot" ? ".json" : ".json";
+      const selected = await new Promise((resolve) => {
+        input.addEventListener("change", () => resolve(input.files?.[0] || null), {once:true});
+        input.click();
+      });
+      if (!selected) return null;
+      if (selected.size > 5 * 1024 * 1024) throw new Error("Choose a file smaller than 5 MiB.");
+      pendingBrowserUpload = selected;
+      return "browser-upload";
+    }
+    if (command === "pick_save_file") {
+      browserDownloadSequence += 1;
+      const defaults = {
+        workflow:"thorio-workflow.json", snapshot:"thorio-suite-snapshot.json",
+        database:"thorio-evidence.sqlite3", backup:"thorio-evidence-backup.sqlite3",
+        passport:"thorio-evidence-passport.json", report:"thorio-evidence-report.html"
+      };
+      if (kind === "database") return "browser-default";
+      return "browser-download:" + (defaults[kind] || "thorio-verity-export-" + browserDownloadSequence + ".json");
+    }
+    throw new Error("This file operation is not supported in browser mode.");
   }
 
   async function engineRequest(action, fields = {}) {
     requestId += 1;
-    const request = {id: "desktop-" + requestId, action, ...fields};
-    if (!window.__TAURI__?.core?.invoke) {
-      throw new Error("The desktop engine bridge is unavailable. Open this screen in the installed Thorio Verity desktop application.");
+    const request = {id: (browserMode ? "browser-" : "desktop-") + requestId, action, ...fields};
+    if (browserMode && request.credential_id) {
+      throw new Error("Saved operating-system credentials are available in desktop mode. In browser mode, enter a temporary API key for this run; it is not saved by Thorio Verity.");
+    }
+    if (browserMode) {
+      if (!browserSession) throw new Error("The local browser session token is missing. Restart Thorio Verity browser mode.");
+      if (pendingBrowserUpload) {
+        const file = pendingBrowserUpload;
+        pendingBrowserUpload = null;
+        const buffer = await file.arrayBuffer();
+        let binary = "";
+        new Uint8Array(buffer).forEach((byte) => { binary += String.fromCharCode(byte); });
+        request.browser_upload = {name:file.name,content_base64:btoa(binary)};
+        if (["list_evidence","verify_evidence","backup_evidence_store","export_passport","export_report"].includes(action)) {
+          request.database_path = "browser-upload";
+        } else if (["evaluate_response","run_agent_scenario","run_agent_suite","run_agent_workflow"].includes(action)) {
+          request.evidence_database_path = "browser-upload";
+        }
+      }
+      if (typeof request.database_path === "string" && request.database_path.startsWith("browser-download:")) {
+        request.browser_download_name = request.database_path.slice("browser-download:".length);
+        request.database_path = "browser-default";
+      }
+      if (typeof request.output_path === "string" && request.output_path.startsWith("browser-download:")) {
+        request.browser_download_name = request.output_path.slice("browser-download:".length);
+        request.output_path = "browser-download";
+      }
+      if (action === "create_evidence_store" && request.database_path?.startsWith("browser-download:")) {
+        request.database_path = "browser-default";
+      }
+      const response = await fetch("/api/engine", {
+        method:"POST",
+        headers:{
+          "Content-Type":"application/json",
+          "X-Thorio-Session":browserSession,
+          "X-Thorio-Request":"same-origin"
+        },
+        body:JSON.stringify(request),
+        credentials:"same-origin",
+        cache:"no-store",
+        redirect:"error"
+      });
+      if (!response.ok) throw new Error("The local browser service rejected the request (" + response.status + ").");
+      const payload = await response.json();
+      if (payload.browser_database_path) {
+        currentDatabase = payload.browser_database_path;
+        ["#database-path","#report-database","#agent-evidence-database"].forEach((selector) => {
+          const element = $(selector); if (element) element.value = currentDatabase;
+        });
+      }
+      if (payload.download?.content_base64) {
+        const binary = atob(payload.download.content_base64);
+        const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+        const blob = new Blob([bytes], {type:"application/octet-stream"});
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = payload.download.filename || "thorio-verity-export";
+        document.body.appendChild(anchor); anchor.click(); anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      if (!payload || payload.id !== request.id || payload.ok !== true) {
+        throw new Error(payload?.error?.message || "The local engine returned an invalid response.");
+      }
+      return payload.result;
     }
     const response = await window.__TAURI__.core.invoke("engine_request", {request});
     if (!response || response.id !== request.id || response.ok !== true) {
-      const message = response?.error?.message || "The local engine returned an invalid response.";
-      throw new Error(message);
+      throw new Error(response?.error?.message || "The local engine returned an invalid response.");
     }
     return response.result;
   }
@@ -55,8 +181,14 @@
     try {
       const health = await engineRequest("health");
       $("#engine-status").textContent = "Connected";
-      $("#engine-detail").textContent = "Engine " + health.version + " · local process";
+      $("#engine-detail").textContent = "Engine " + health.version + (browserMode ? " · customer browser service" : " · local process");
       $("#snapshot-label").textContent = "Local engine is ready";
+      if (browserMode && health.database_path) {
+        currentDatabase = health.database_path;
+        ["#database-path","#report-database","#agent-evidence-database"].forEach((selector) => {
+          const element = $(selector); if (element) element.value = currentDatabase;
+        });
+      }
     } catch (error) {
       $("#engine-status").textContent = "Unavailable";
       $("#engine-detail").textContent = error.message;
@@ -118,6 +250,7 @@
       return;
     }
     try {
+      if (browserMode) throw new Error("Browser mode does not save API keys. Enter a temporary key for a single run; Thorio Verity will not store it.");
       await window.__TAURI__.core.invoke("save_agent_credential", {id, secret});
       $("#agent-api-key").value = "";
       $("#agent-use-saved-key").checked = true;
@@ -133,6 +266,7 @@
       return;
     }
     try {
+      if (browserMode) throw new Error("Saved operating-system credentials are managed from the installed desktop application.");
       await window.__TAURI__.core.invoke("delete_agent_credential", {id});
       $("#agent-use-saved-key").checked = false;
       showResult($("#agent-run-result"), "Saved credential deleted from the operating-system secure store.", "success");
@@ -165,7 +299,7 @@
         agent_version:$("#agent-version").value.trim() || null,
         model:$("#agent-model").value.trim() || null
       });
-      currentDatabase = databasePath;
+      currentDatabase = browserMode ? (currentDatabase || databasePath) : databasePath;
       const run = result.result;
       const checks = run.checks.map((check) => (check.passed ? "PASS" : "FAIL") + " · " + check.type + " · " + check.expected).join("\n");
       showResult($("#captured-response-result"),
@@ -213,9 +347,9 @@
         requestFields.api_key = $("#agent-api-key").value || null;
       }
       const result = await engineRequest("run_agent_scenario", requestFields);
-      currentDatabase = databasePath;
-      $("#agent-evidence-database").value = databasePath;
-      $("#report-database").value = databasePath;
+      currentDatabase = browserMode ? (currentDatabase || databasePath) : databasePath;
+      $("#agent-evidence-database").value = currentDatabase;
+      $("#report-database").value = currentDatabase;
       $("#evidence-count").textContent = "Updated";
       const run = result.result;
       const checks = run.checks.map((check) => (check.passed ? "PASS" : "FAIL") + " · " + check.type + " · " + check.expected).join("\n");
@@ -285,11 +419,11 @@
       if (useSavedCredential) fields.credential_id = $("#agent-credential-id").value.trim();
       else fields.api_key = $("#agent-api-key").value || null;
       const result = await engineRequest("run_agent_suite", fields);
-      currentDatabase = databasePath;
+      currentDatabase = browserMode ? (currentDatabase || databasePath) : databasePath;
       latestSuiteSnapshot = result;
-      $("#agent-evidence-database").value = databasePath;
-      $("#report-database").value = databasePath;
-      $("#database-path").value = databasePath;
+      $("#agent-evidence-database").value = currentDatabase;
+      $("#report-database").value = currentDatabase;
+      $("#database-path").value = currentDatabase;
       const rows = result.results.map((item) =>
         (item.passed ? "PASS" : "FAIL") + " · " + item.scenario_id + " · " + item.run_id + " · " + item.record_hash
       ).join("\n");
@@ -396,10 +530,10 @@
       if (useSavedCredential) fields.credential_id = $("#agent-credential-id").value.trim();
       else fields.api_key = $("#agent-api-key").value || null;
       const result = await engineRequest("run_agent_workflow", fields);
-      currentDatabase = databasePath;
-      $("#agent-evidence-database").value = databasePath;
-      $("#report-database").value = databasePath;
-      $("#database-path").value = databasePath;
+      currentDatabase = browserMode ? (currentDatabase || databasePath) : databasePath;
+      $("#agent-evidence-database").value = currentDatabase;
+      $("#report-database").value = currentDatabase;
+      $("#database-path").value = currentDatabase;
       const run = result;
       const steps = run.steps.map((step) => {
         const details = [
@@ -708,9 +842,9 @@
     if (!path) { showResult($("#evidence-result"), "Enter the absolute path to your local evidence database.", "error"); return; }
     try {
       const result = await engineRequest("list_evidence", {database_path:path,limit:1000});
-      currentDatabase = path;
-      $("#report-database").value = path;
-      $("#agent-evidence-database").value = path;
+      currentDatabase = browserMode ? (currentDatabase || path) : path;
+      $("#report-database").value = currentDatabase;
+      $("#agent-evidence-database").value = currentDatabase;
       $("#evidence-count").textContent = String(result.records.length);
       renderEvidence(result.records);
       showResult($("#evidence-result"), "Loaded " + result.records.length + " evidence records.", "success");
@@ -802,10 +936,10 @@
     if (!path) return;
     try {
       const result = await engineRequest("list_evidence", {database_path:path,limit:1000});
-      currentDatabase = path;
-      $("#database-path").value = path;
-      $("#report-database").value = path;
-      $("#agent-evidence-database").value = path;
+      currentDatabase = browserMode ? (currentDatabase || path) : path;
+      $("#database-path").value = currentDatabase;
+      $("#report-database").value = currentDatabase;
+      $("#agent-evidence-database").value = currentDatabase;
       $("#evidence-count").textContent = String(result.records.length);
       renderEvidence(result.records);
     } catch (_) {

@@ -1,0 +1,391 @@
+"""Customer-controlled local browser host for the shared Thorio Verity engine.
+
+This server is intentionally loopback-only. It is not a remote multi-user
+service and must not be exposed to a LAN or the public internet.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import binascii
+import hashlib
+import ipaddress
+import json
+import os
+import secrets
+import sqlite3
+import tempfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from . import __version__
+from .bridge import dispatch
+
+_MAX_REQUEST_BYTES = 8 * 1024 * 1024
+_MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+_MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024
+_STATIC_FILES = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+}
+_DOWNLOAD_ACTIONS = {
+    "backup_evidence_store": "backup_path",
+    "export_passport": "path",
+    "export_report": "report_path",
+    "export_suite_snapshot": "snapshot_path",
+    "export_workflow": "workflow_path",
+}
+_DATABASE_ACTIONS = {
+    "list_evidence",
+    "verify_evidence",
+    "backup_evidence_store",
+    "export_passport",
+    "export_report",
+    "evaluate_response",
+    "run_agent_scenario",
+    "run_agent_suite",
+    "run_agent_workflow",
+}
+
+
+def default_data_directory() -> Path:
+    """Return a stable per-user data directory without a hosted dependency."""
+    if os.name == "nt":
+        root = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
+    elif sys_platform() == "darwin":
+        root = Path.home() / "Library" / "Application Support"
+    else:
+        root = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    return root / "Thorio Verity"
+
+
+def sys_platform() -> str:
+    import sys
+    return sys.platform
+
+
+def _safe_filename(value: Any, fallback: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        return fallback
+    name = Path(value.replace("\\", "/")).name
+    allowed = "".join(char for char in name if char.isalnum() or char in "._- ")
+    return allowed[:120] or fallback
+
+
+def _decode_upload(value: Any) -> tuple[str, bytes]:
+    if not isinstance(value, dict):
+        raise ValueError("Browser file upload is missing.")
+    filename = _safe_filename(value.get("name"), "upload.json")
+    encoded = value.get("content_base64")
+    if not isinstance(encoded, str) or len(encoded) > ((_MAX_UPLOAD_BYTES + 2) // 3) * 4 + 8:
+        raise ValueError("Browser file upload exceeds the 5 MiB limit.")
+    try:
+        content = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("Browser file upload is not valid base64 data.") from exc
+    if not content or len(content) > _MAX_UPLOAD_BYTES:
+        raise ValueError("Browser file upload must be between 1 byte and 5 MiB.")
+    return filename, content
+
+
+def _browser_request(
+    request: Any,
+    work_directory: Path,
+    data_directory: Path,
+    default_database_path: Path,
+) -> tuple[dict[str, Any], Path | None, str | None]:
+    """Translate browser file transfers into the existing bridge path contract."""
+    if not isinstance(request, dict):
+        raise ValueError("request must be a JSON object")
+    payload = dict(request)
+    upload = payload.pop("browser_upload", None)
+    download_name = payload.pop("browser_download_name", None)
+    action = payload.get("action")
+
+    for database_field in ("database_path", "evidence_database_path"):
+        if payload.get(database_field) == "browser-default":
+            payload[database_field] = str(default_database_path)
+
+    if upload is not None:
+        filename, content = _decode_upload(upload)
+        suffix = Path(filename).suffix.lower()
+        if suffix not in {".json", ".sqlite", ".sqlite3", ".db"}:
+            raise ValueError("Choose a JSON or SQLite file supported by this action.")
+        database_field = (
+            "database_path" if "database_path" in payload
+            else "evidence_database_path" if "evidence_database_path" in payload
+            else None
+        )
+        if action in _DATABASE_ACTIONS and database_field is None:
+            raise ValueError("The evidence database upload is not attached to a database action.")
+        if database_field is not None and payload[database_field] == "browser-upload":
+            imports = data_directory / "imports"
+            imports.mkdir(parents=True, exist_ok=True)
+            digest = hashlib.sha256(content).hexdigest()
+            database_path = imports / f"imported-{digest[:24]}.sqlite3"
+            if not database_path.exists():
+                temporary = database_path.with_suffix(".tmp")
+                temporary.write_bytes(content)
+                os.replace(temporary, database_path)
+                try:
+                    with sqlite3.connect(f"file:{database_path}?mode=ro", uri=True) as database:
+                        check = database.execute("PRAGMA quick_check").fetchone()
+                        if not check or check[0] != "ok":
+                            raise ValueError("The selected SQLite evidence file failed its integrity check.")
+                except ValueError:
+                    database_path.unlink(missing_ok=True)
+                    raise
+                except sqlite3.Error as exc:
+                    database_path.unlink(missing_ok=True)
+                    raise ValueError("The selected file is not a readable SQLite database.") from exc
+            payload[database_field] = str(database_path)
+        else:
+            uploaded_path = work_directory / f"upload{suffix}"
+            uploaded_path.write_bytes(content)
+            path_field = "path" if "path" in payload else "database_path"
+            payload[path_field] = str(uploaded_path)
+
+    download_path: Path | None = None
+    if download_name is not None:
+        if action not in _DOWNLOAD_ACTIONS:
+            raise ValueError("This action does not support a browser file download.")
+        safe_name = _safe_filename(download_name, "thorio-verity-export.json")
+        download_path = work_directory / safe_name
+        payload["output_path"] = str(download_path)
+
+    return payload, download_path, (safe_name if download_path else None)
+
+
+def create_handler(
+    *,
+    ui_directory: Path,
+    data_directory: Path,
+    session_token: str,
+    host: str,
+    port: int,
+    database_path: Path,
+):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "ThorioVerityLocal/0.2"
+        sys_version = ""
+
+        def log_message(self, _format: str, *_args: Any) -> None:
+            # Request bodies and local paths must never enter ordinary logs.
+            return
+
+        def _security_headers(self) -> None:
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self'; style-src 'self'; "
+                "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "
+                "base-uri 'self'; form-action 'self'",
+            )
+
+        def _send(self, status: int, body: bytes, content_type: str) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self._security_headers()
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _host_allowed(self) -> bool:
+            actual_port = self.server.server_port
+            allowed_hosts = {f"{host}:{actual_port}", f"localhost:{actual_port}"}
+            return self.headers.get("Host", "") in allowed_hosts
+
+        def _origin_allowed(self) -> bool:
+            actual_port = self.server.server_port
+            allowed_origins = {f"http://{host}:{actual_port}", f"http://localhost:{actual_port}"}
+            return self.headers.get("Origin", "") in allowed_origins
+
+        def do_GET(self) -> None:
+            if not self._host_allowed():
+                self._send(403, b"Forbidden", "text/plain; charset=utf-8")
+                return
+            target = urlsplit(self.path).path
+            entry = _STATIC_FILES.get(target)
+            if entry is None:
+                self._send(404, b"Not found", "text/plain; charset=utf-8")
+                return
+            filename, content_type = entry
+            try:
+                content = (ui_directory / filename).read_bytes()
+            except OSError:
+                self._send(503, b"Thorio Verity interface files are unavailable.", "text/plain; charset=utf-8")
+                return
+            if filename == "index.html":
+                marker = b"</head>"
+                injected = (
+                    b'<meta name="thorio-local-session" content="'
+                    + session_token.encode("ascii")
+                    + b'"></head>'
+                )
+                if marker not in content:
+                    self._send(500, b"Browser session initialization failed.", "text/plain; charset=utf-8")
+                    return
+                content = content.replace(marker, injected, 1)
+            self._send(200, content, content_type)
+
+        def do_POST(self) -> None:
+            if urlsplit(self.path).path != "/api/engine":
+                self._send(404, b"Not found", "text/plain; charset=utf-8")
+                return
+            if not self._host_allowed():
+                self._send(403, b"Forbidden", "text/plain; charset=utf-8")
+                return
+            if (
+                not self._origin_allowed()
+                or self.headers.get("X-Thorio-Session", "") != session_token
+                or self.headers.get("X-Thorio-Request", "") != "same-origin"
+            ):
+                self._send(403, b"Browser session validation failed.", "text/plain; charset=utf-8")
+                return
+            if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
+                self._send(415, b"Content-Type must be application/json.", "text/plain; charset=utf-8")
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = 0
+            if length < 1 or length > _MAX_REQUEST_BYTES:
+                self._send(413, b"Request must be between 1 byte and 8 MiB.", "text/plain; charset=utf-8")
+                return
+            try:
+                raw = self.rfile.read(length)
+                request = json.loads(raw.decode("utf-8"))
+                with tempfile.TemporaryDirectory(prefix="verity-browser-") as temporary:
+                    work_directory = Path(temporary)
+                    prepared, download_path, download_name = _browser_request(
+                        request, work_directory, data_directory, database_path
+                    )
+                    response = dispatch(prepared)
+                    if response.get("ok"):
+                        selected_database = prepared.get("database_path") or prepared.get("evidence_database_path")
+                        if isinstance(selected_database, str):
+                            response["browser_database_path"] = selected_database
+                    if response.get("ok") and prepared.get("action") == "health":
+                        response["result"]["database_path"] = str(
+                            database_path
+                        )
+                        response["result"]["version"] = __version__
+                        response["result"]["transport"] = "loopback-browser-http"
+                        response["result"]["network_listener"] = True
+                    if response.get("ok") and download_path is not None:
+                        if not download_path.is_file():
+                            raise RuntimeError("The engine did not create the requested download.")
+                        data = download_path.read_bytes()
+                        if len(data) > _MAX_DOWNLOAD_BYTES:
+                            raise ValueError("The requested download exceeds the 5 MiB browser limit.")
+                        response["download"] = {
+                            "filename": download_name,
+                            "content_base64": base64.b64encode(data).decode("ascii"),
+                        }
+                        for key in ("backup_path", "path", "report_path", "snapshot_path", "workflow_path"):
+                            if key in response.get("result", {}):
+                                response["result"][key] = download_name
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                response = {"id": None, "ok": False, "error": {"code": "invalid_json", "message": "Request must be valid UTF-8 JSON."}}
+            except (ValueError, OSError, RuntimeError) as exc:
+                response = {"id": None, "ok": False, "error": {"code": "browser_request_failed", "message": str(exc)}}
+            except Exception:
+                response = {"id": None, "ok": False, "error": {"code": "internal_error", "message": "The local browser service could not complete the request."}}
+            encoded = json.dumps(response, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+            if len(encoded) > _MAX_REQUEST_BYTES:
+                encoded = json.dumps({
+                    "id": response.get("id"),
+                    "ok": False,
+                    "error": {"code": "response_too_large", "message": "The browser response exceeded the 8 MiB limit."},
+                }).encode("utf-8")
+            self._send(200, encoded, "application/json; charset=utf-8")
+
+    return Handler
+
+
+def serve(
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    data_directory: Path | None = None,
+    database_path: Path | None = None,
+) -> None:
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError as exc:
+        raise ValueError("host must be a loopback IP address such as 127.0.0.1 or ::1") from exc
+    if not address.is_loopback or host != "127.0.0.1":
+        raise ValueError("Thorio Verity browser mode binds only to 127.0.0.1. Network binding is disabled.")
+    if not 1 <= port <= 65535:
+        raise ValueError("port must be between 1 and 65535")
+
+    import sys
+    bundle_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+    ui_directory = bundle_root / "apps" / "desktop" / "ui"
+    if not (ui_directory / "index.html").is_file():
+        raise FileNotFoundError("The shared Thorio Verity browser interface was not found.")
+    storage = (data_directory or default_data_directory()).expanduser().resolve()
+    storage.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(storage, 0o700)
+    except OSError:
+        pass
+    active_database = (database_path or (storage / "evidence.sqlite3")).expanduser()
+    if not active_database.is_absolute():
+        raise ValueError("database_path must be an absolute local path")
+    active_database = active_database.resolve()
+    active_database.parent.mkdir(parents=True, exist_ok=True)
+    if active_database.exists():
+        try:
+            os.chmod(active_database, 0o600)
+        except OSError:
+            pass
+
+    token = secrets.token_urlsafe(32)
+    server = ThreadingHTTPServer(
+        (host, port),
+        create_handler(
+            ui_directory=ui_directory,
+            data_directory=storage,
+            session_token=token,
+            host=host,
+            port=port,
+            database_path=active_database,
+        ),
+    )
+    server.daemon_threads = True
+    print(f"Thorio Verity browser mode: http://{host}:{server.server_port}/")
+    print(f"Local evidence workspace: {active_database}")
+    print("Loopback-only service. Remote and LAN access are disabled.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run Thorio Verity in a customer-controlled local browser.")
+    parser.add_argument("--host", default="127.0.0.1", help="Loopback address only; network binding is rejected.")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--data-directory", type=Path, default=None)
+    parser.add_argument("--database-path", type=Path, default=None)
+    args = parser.parse_args()
+    serve(
+        host=args.host,
+        port=args.port,
+        data_directory=args.data_directory,
+        database_path=args.database_path,
+    )
+
+
+if __name__ == "__main__":
+    main()
