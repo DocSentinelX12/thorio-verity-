@@ -19,7 +19,7 @@ import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from . import __version__
 from .bridge import dispatch
@@ -235,6 +235,17 @@ def create_handler(
                     actor = access_store.resolve_session(self.headers.get("X-Thorio-Account", ""))
                     users = access_store.list_users(actor["user_id"])
                     self._send(200, json.dumps({"ok": True, "users": users}).encode("utf-8"),
+                               "application/json; charset=utf-8")
+                except PermissionError:
+                    self._send(403, b'{"ok":false,"error":{"code":"permission_denied"}}',
+                               "application/json; charset=utf-8")
+                return
+            if target == "/api/auth/workspace-access":
+                try:
+                    actor = access_store.resolve_session(self.headers.get("X-Thorio-Account", ""))
+                    user_id = parse_qs(urlsplit(self.path).query).get("user_id", [""])[0]
+                    grants = access_store.list_workspace_access(actor["user_id"], user_id)
+                    self._send(200, json.dumps({"ok": True, "workspace_ids": grants}).encode("utf-8"),
                                "application/json; charset=utf-8")
                 except PermissionError:
                     self._send(403, b'{"ok":false,"error":{"code":"permission_denied"}}',
