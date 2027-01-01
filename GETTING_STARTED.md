@@ -62,7 +62,7 @@ Return to **Evidence history** and select **Back up database**. Save the backup 
 
 ## Important product limits
 
-- The current desktop edition is local and single-workspace. It does not include multi-client agency workspaces, team roles, or client portals.
+- The local browser edition includes customer-local accounts, team roles, separate client workspaces, and per-workspace access grants. The browser service is loopback-only and is not a remote multi-user server or client portal. Desktop local mode remains governed by the operating-system user boundary.
 - The Scenario Lab adapter tests one prompt and response per scenario. The integrated workflow engine supports bounded multi-turn tool calling only with compatible OpenAI-style endpoints and explicitly allowlisted MCP tools.
 - MCP stdio is supported. Streamable HTTP and arbitrary agent-framework runtimes are not implemented.
 - Trace review imports supported OTLP JSON files. It is not a live trace collector.
