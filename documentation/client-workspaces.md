@@ -11,6 +11,12 @@ Thorio Verity now provides a local agency workspace foundation through the share
 - Workspace evidence, customer accounts, access grants, the workspace registry, and local imports are included in the encrypted complete-installation backup and recovery workflow.
 - Workspace creation and selection are available through the same engine bridge in desktop mode and the local loopback browser mode.
 
+## Customer account passwords
+
+Browser-mode customer accounts can change their own password from the Account security panel after signing in. The current password is required, the replacement must meet the account password length policy, and a successful change revokes all existing sessions for that account. The current browser session is then replaced with a newly issued session. Password changes are recorded in the customer security audit history without recording password values.
+
+If a user forgets their password, this self-service flow cannot recover it. An administrator-managed password reset is a separate administrative recovery capability and is not provided by this change.
+
 ## Security and current boundary
 
 This milestone provides separate local evidence stores for one trusted operator. It is not multi-user authentication, team role management, remote tenant isolation, or a client portal. The local browser service remains loopback-only. Do not expose it through a LAN, reverse proxy, tunnel, or public internet.
