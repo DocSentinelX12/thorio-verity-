@@ -1274,6 +1274,23 @@ for line in sys.stdin:
                 })
                 self.assertTrue(uploaded["ok"], uploaded)
                 self.assertEqual(uploaded["result"]["id"], "browser-upload-scenario")
+                blocked_file_read = browser_post({
+                    "id": "browser-blocked-file-read",
+                    "action": "import_scenario",
+                    "path": str(root / "private-file.json"),
+                })
+                self.assertEqual(
+                    blocked_file_read.get("error", {}).get("code"), "browser_request_failed"
+                )
+                blocked_file_write = browser_post({
+                    "id": "browser-blocked-file-write",
+                    "action": "export_workflow",
+                    "workflow": {"id": "safe-workflow", "steps": [{"id": "finish", "type": "end"}]},
+                    "output_path": str(root / "outside-export.json"),
+                })
+                self.assertEqual(
+                    blocked_file_write.get("error", {}).get("code"), "browser_request_failed"
+                )
 
                 imported_database = browser_post({
                     "id": "browser-database-import",
