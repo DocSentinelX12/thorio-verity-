@@ -309,7 +309,7 @@ class AccessControlStore:
             self._audit(db, user_id, "create_session", None, "allowed")
         return token, _stamp(expires)
 
-    def resolve_session(self, token: str) -> dict[str, str]:
+    def resolve_session(self, token: str) -> dict[str, Any]:
         if not isinstance(token, str) or not 32 <= len(token) <= 256:
             raise PermissionError("authentication required")
         token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
