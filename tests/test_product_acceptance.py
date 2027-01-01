@@ -1460,6 +1460,13 @@ for line in sys.stdin:
                 identity.authorize(tester_principal, "run_agent_scenario", client_one_id)
                 with self.assertRaises(PermissionError):
                     identity.authorize(tester_principal, "list_evidence", client_two_id)
+                direct_engine_denial = dispatch({
+                    "id": "identity-direct-engine-denial",
+                    "action": "list_evidence",
+                    "database_path": client_two["result"]["database_path"],
+                }, principal=tester_principal, access_store=identity, workspace_id=client_two_id)
+                self.assertFalse(direct_engine_denial["ok"])
+                self.assertEqual(direct_engine_denial["error"]["code"], "permission_denied")
                 with self.assertRaises(PermissionError):
                     identity.authorize(tester_principal, "create_workspace", None)
                 identity.set_workspace_access(
@@ -1471,6 +1478,9 @@ for line in sys.stdin:
                 identity.revoke_session(tester_token)
                 with self.assertRaises(PermissionError):
                     identity.resolve_session(tester_token)
+                identity.disable_user(owner["user_id"], reviewer["user_id"], True)
+                with self.assertRaises(PermissionError):
+                    identity.resolve_session(reviewer_token)
                 with sqlite3.connect(identity.path) as audit_db:
                     audit_count = audit_db.execute(
                         "SELECT COUNT(*) FROM security_audit"
