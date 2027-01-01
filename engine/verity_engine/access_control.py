@@ -276,7 +276,7 @@ class AccessControlStore:
             if actor_id == user_id:
                 raise PermissionError("use the self-service password change for your own account")
             target = db.execute(
-                "SELECT role,disabled FROM users WHERE user_id=?", (user_id,)
+                "SELECT role,disabled,username FROM users WHERE user_id=?", (user_id,)
             ).fetchone()
             if target is None:
                 raise FileNotFoundError("account was not found")
@@ -291,6 +291,10 @@ class AccessControlStore:
                 (new_salt, new_digest, user_id),
             )
             db.execute("UPDATE sessions SET revoked=1 WHERE user_id=?", (user_id,))
+            db.execute(
+                "DELETE FROM login_attempts WHERE username_key=?",
+                (target["username"].casefold(),),
+            )
             self._audit(db, actor_id, "reset_user_password", user_id, "allowed")
 
     def create_session(self, user_id: str) -> tuple[str, str]:
