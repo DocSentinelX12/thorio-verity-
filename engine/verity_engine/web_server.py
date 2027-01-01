@@ -249,7 +249,7 @@ def create_handler(
 
         def do_POST(self) -> None:
             target = urlsplit(self.path).path
-            if target not in {"/api/engine", "/api/auth/setup", "/api/auth/login", "/api/auth/logout"}:
+            if target not in {"/api/engine", "/api/auth/setup", "/api/auth/login", "/api/auth/logout", "/api/auth/users", "/api/auth/workspace-access", "/api/auth/disable-user"}:
                 self._send(404, b"Not found", "text/plain; charset=utf-8")
                 return
             if not self._host_allowed():
@@ -288,6 +288,27 @@ def create_handler(
                         account_token, expires_at = access_store.create_session(principal["user_id"])
                         response = {"ok": True, "principal": principal,
                                     "account_session": account_token, "expires_at": expires_at}
+                    elif target == "/api/auth/users":
+                        actor = access_store.resolve_session(self.headers.get("X-Thorio-Account", ""))
+                        user = access_store.create_user(
+                            actor["user_id"], request.get("username"),
+                            request.get("password"), request.get("role"),
+                        )
+                        response = {"ok": True, "user": user}
+                    elif target == "/api/auth/workspace-access":
+                        actor = access_store.resolve_session(self.headers.get("X-Thorio-Account", ""))
+                        access_store.set_workspace_access(
+                            actor["user_id"], request.get("user_id"),
+                            request.get("workspace_id"), request.get("allowed"),
+                        )
+                        response = {"ok": True, "updated": True}
+                    elif target == "/api/auth/disable-user":
+                        actor = access_store.resolve_session(self.headers.get("X-Thorio-Account", ""))
+                        access_store.disable_user(
+                            actor["user_id"], request.get("user_id"),
+                            request.get("disabled", True),
+                        )
+                        response = {"ok": True, "updated": True}
                     else:
                         account_token = self.headers.get("X-Thorio-Account", "")
                         if account_token:
