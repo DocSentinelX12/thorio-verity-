@@ -1235,10 +1235,8 @@
           : ""),
         "success"
       );
-      if (browserMode) {
-        accountSession = "";
-        setTimeout(() => window.location.reload(), 1500);
-      }
+      if (browserMode) accountSession = "";
+      setTimeout(() => window.location.reload(), 1500);
     } catch (error) {
       showResult($("#installation-backup-result"), error.message, "error");
     } finally {
