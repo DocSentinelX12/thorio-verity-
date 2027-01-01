@@ -410,7 +410,7 @@ class AccessControlStore:
                 db.execute("UPDATE sessions SET revoked=1 WHERE user_id=?", (user_id,))
             self._audit(db, actor_id, "disable_user" if disabled else "enable_user", user_id, "allowed")
 
-    def authorize(self, principal: dict[str, str], action: str, workspace_id: str | None = None) -> None:
+    def authorize(self, principal: dict[str, Any], action: str, workspace_id: str | None = None) -> None:
         permission = _ACTION_PERMISSIONS.get(action)
         if permission is None:
             raise PermissionError("action is not authorized")
