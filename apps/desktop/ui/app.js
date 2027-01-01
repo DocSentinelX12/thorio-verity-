@@ -1147,7 +1147,7 @@
       });
       showResult($("#evidence-result"),
         "Evidence database backup created:\n" + result.backup_path +
-        "\n\nThe original database was not changed. Keep the backup in a separate safe location. To use it later, Browse to the backup file and choose Load evidence.",
+        "\n\nThis single-database export is not encrypted. Use Complete installation backup below for encrypted recovery of accounts, permissions, and all client workspaces.",
         "success"
       );
     } catch (error) {
