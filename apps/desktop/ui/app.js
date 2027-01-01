@@ -158,6 +158,9 @@
   async function engineRequest(action, fields = {}) {
     requestId += 1;
     const request = {id: (browserMode ? "browser-" : "desktop-") + requestId, action, ...fields};
+    if (browserMode && currentWorkspaceId && !["open_workspace","create_workspace","list_workspaces","health"].includes(action)) {
+      request.workspace_id = currentWorkspaceId;
+    }
     if (browserMode && request.credential_id) {
       throw new Error("Saved operating-system credentials are available in desktop mode. In browser mode, enter a temporary API key for this run; it is not saved by Thorio Verity.");
     }
@@ -192,6 +195,7 @@
         headers:{
           "Content-Type":"application/json",
           "X-Thorio-Session":browserSession,
+          "X-Thorio-Account":accountSession,
           "X-Thorio-Request":"same-origin"
         },
         body:JSON.stringify(request),
@@ -1094,6 +1098,7 @@
           open.disabled = true;
           try {
             const selected = await engineRequest("open_workspace", {workspace_id:workspace.workspace_id});
+            currentWorkspaceId = selected.workspace_id;
             currentDatabase = selected.database_path;
             ["#database-path","#report-database","#agent-evidence-database"].forEach((selector) => {
               const field = $(selector); if (field) field.value = currentDatabase;
@@ -1125,6 +1130,7 @@
     button.disabled = true;
     try {
       const created = await engineRequest("create_workspace", {name});
+      currentWorkspaceId = created.workspace_id;
       currentDatabase = created.database_path;
       ["#database-path","#report-database","#agent-evidence-database"].forEach((selector) => {
         const field = $(selector); if (field) field.value = currentDatabase;
@@ -1142,6 +1148,10 @@
   });
   $("#refresh-client-workspaces").addEventListener("click", refreshClientWorkspaces);
 
-  refreshClientWorkspaces();
-  refreshDashboard();
+  if (browserMode) {
+    initializeBrowserAuthentication();
+  } else {
+    refreshClientWorkspaces();
+    refreshDashboard();
+  }
 })();
