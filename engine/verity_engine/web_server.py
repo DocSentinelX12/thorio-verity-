@@ -239,6 +239,8 @@ def create_handler(
             if target == "/api/auth/users":
                 try:
                     actor = access_store.resolve_session(self.headers.get("X-Thorio-Account", ""))
+                    if actor.get("password_reset_required"):
+                        raise PermissionError("password change is required")
                     users = access_store.list_users(actor["user_id"])
                     self._send(200, json.dumps({"ok": True, "users": users}).encode("utf-8"),
                                "application/json; charset=utf-8")
@@ -249,6 +251,8 @@ def create_handler(
             if target == "/api/auth/workspace-access":
                 try:
                     actor = access_store.resolve_session(self.headers.get("X-Thorio-Account", ""))
+                    if actor.get("password_reset_required"):
+                        raise PermissionError("password change is required")
                     user_id = parse_qs(urlsplit(self.path).query).get("user_id", [""])[0]
                     grants = access_store.list_workspace_access(actor["user_id"], user_id)
                     self._send(200, json.dumps({"ok": True, "workspace_ids": grants}).encode("utf-8"),
@@ -352,6 +356,15 @@ def create_handler(
                 request = json.loads(self.rfile.read(length).decode("utf-8"))
                 if not isinstance(request, dict):
                     raise ValueError("request must be a JSON object")
+                if target.startswith("/api/auth/") and target not in {
+                    "/api/auth/setup", "/api/auth/login",
+                    "/api/auth/logout", "/api/auth/change-password",
+                }:
+                    current_actor = access_store.resolve_session(
+                        self.headers.get("X-Thorio-Account", "")
+                    )
+                    if current_actor.get("password_reset_required"):
+                        raise PermissionError("password change is required before account administration")
                 if target.startswith("/api/auth/"):
                     if target == "/api/auth/setup":
                         owner = access_store.create_first_owner(request.get("username"), request.get("password"))
