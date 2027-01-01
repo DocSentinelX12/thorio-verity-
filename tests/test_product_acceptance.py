@@ -1142,15 +1142,17 @@ for line in sys.stdin:
             browser_thread.start()
             browser_origin = f"http://127.0.0.1:{browser_http.server_port}"
 
-            def browser_post(payload, *, token=browser_token, origin=browser_origin):
+            account_token = ""
+
+            def browser_auth_post(route, payload):
                 request_body = json.dumps(payload).encode("utf-8")
                 request = urllib.request.Request(
-                    browser_origin + "/api/engine",
+                    browser_origin + route,
                     data=request_body,
                     headers={
                         "Content-Type": "application/json",
-                        "Origin": origin,
-                        "X-Thorio-Session": token,
+                        "Origin": browser_origin,
+                        "X-Thorio-Session": browser_token,
                         "X-Thorio-Request": "same-origin",
                     },
                     method="POST",
@@ -1158,7 +1160,36 @@ for line in sys.stdin:
                 with urllib.request.urlopen(request, timeout=5) as response:
                     return json.loads(response.read().decode("utf-8"))
 
+            def browser_post(payload, *, token=browser_token, origin=browser_origin):
+                request_body = json.dumps(payload).encode("utf-8")
+                request_headers = {
+                    "Content-Type": "application/json",
+                    "Origin": origin,
+                    "X-Thorio-Session": token,
+                    "X-Thorio-Request": "same-origin",
+                    "X-Thorio-Account": account_token,
+                }
+                request = urllib.request.Request(
+                    browser_origin + "/api/engine",
+                    data=request_body,
+                    headers=request_headers,
+                    method="POST",
+                )
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    return json.loads(response.read().decode("utf-8"))
+
             try:
+                status_request = urllib.request.Request(browser_origin + "/api/auth/status")
+                with urllib.request.urlopen(status_request, timeout=5) as status_response:
+                    browser_auth_status = json.loads(status_response.read().decode("utf-8"))
+                self.assertTrue(browser_auth_status["setup_required"])
+                setup_response = browser_auth_post("/api/auth/setup", {
+                    "username": "browser-owner",
+                    "password": "browser-owner-password-1",
+                })
+                self.assertTrue(setup_response["ok"], setup_response)
+                account_token = setup_response["account_session"]
+                self.assertEqual(setup_response["principal"]["role"], "owner")
                 browser_health = browser_post({"id": "browser-health", "action": "health"})
                 self.assertTrue(browser_health["ok"], browser_health)
                 self.assertEqual(browser_health["result"]["version"], __version__)
