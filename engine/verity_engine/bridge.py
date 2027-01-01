@@ -117,6 +117,7 @@ def dispatch(
     request: Any, *, principal: dict[str, str] | None = None,
     access_store: AccessControlStore | None = None,
     workspace_id: str | None = None,
+    data_directory: str | Path | None = None,
 ) -> dict[str, Any]:
     """Dispatch an engine request, enforcing trusted customer authorization when present."""
     if not isinstance(request, dict):
@@ -142,7 +143,7 @@ def dispatch(
                 raise PermissionError("customer authorization context is unavailable")
             access_store.authorize(principal, action, workspace_id)
         if action == "identity_status":
-            identity = AccessControlStore(WorkspaceStore().root)
+            identity = AccessControlStore(WorkspaceStore(data_directory).root)
             result = {"setup_required": not identity.has_owner(), "authentication": "customer-local"}
         elif action == "create_first_owner":
             identity = AccessControlStore(WorkspaceStore().root)
@@ -165,11 +166,11 @@ def dispatch(
                 "actions": sorted(_ACTION_FIELDS),
             }
         elif action == "list_workspaces":
-            result = {"workspaces": WorkspaceStore().list_workspaces()}
+            result = {"workspaces": WorkspaceStore(data_directory).list_workspaces()}
         elif action == "create_workspace":
-            result = WorkspaceStore().create_workspace(request.get("name"))
+            result = WorkspaceStore(data_directory).create_workspace(request.get("name"))
         elif action == "open_workspace":
-            result = WorkspaceStore().open_workspace(request.get("workspace_id"))
+            result = WorkspaceStore(data_directory).open_workspace(request.get("workspace_id"))
         elif action == "validate_scenario":
             scenario = request.get("scenario")
             result = validate_scenario(scenario)
