@@ -1,0 +1,284 @@
+"""Customer-owned identities, sessions, workspace grants, and audit records.
+
+This module has no network dependency and stores all security state in the
+customer's local data directory. Callers must use authorize() before protected
+engine operations; browser clients never supply trusted user or workspace data.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import re
+import secrets
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+_USERNAME = re.compile(r"^[A-Za-z0-9_.@+-]{3,80}$")
+_ROLES = {"owner", "administrator", "tester", "reviewer"}
+_ACTION_PERMISSIONS = {
+    "health": "view",
+    "list_workspaces": "view",
+    "create_workspace": "manage_workspaces",
+    "open_workspace": "view",
+    "validate_scenario": "view",
+    "import_scenario": "configure",
+    "import_workflow": "configure",
+    "export_workflow": "export",
+    "import_trace": "view",
+    "audit_tool_usage": "view",
+    "create_evidence_store": "manage_workspaces",
+    "backup_evidence_store": "backup",
+    "list_evidence": "view",
+    "verify_evidence": "view",
+    "export_passport": "export",
+    "verify_passport": "view",
+    "export_report": "export",
+    "discover_mcp": "configure",
+    "export_suite_snapshot": "export",
+    "load_suite_snapshot": "view",
+    "compare_agent_versions": "view",
+    "evaluate_response": "execute",
+    "run_agent_workflow": "execute",
+    "run_agent_suite": "execute",
+    "run_agent_scenario": "execute",
+    "call_mcp_tool": "execute",
+}
+_ROLE_PERMISSIONS = {
+    "owner": {"*"},
+    "administrator": {"*"},
+    "tester": {"view", "configure", "execute", "export"},
+    "reviewer": {"view", "export"},
+}
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _stamp(value: datetime) -> str:
+    return value.isoformat()
+
+
+class AccessControlStore:
+    """Local account and authorization authority for one customer installation."""
+
+    def __init__(self, data_directory: str | Path, *, session_hours: int = 12):
+        if type(session_hours) is not int or not 1 <= session_hours <= 168:
+            raise ValueError("session_hours must be between 1 and 168")
+        self.root = Path(data_directory).expanduser().resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.path = self.root / "access-control.sqlite3"
+        self.session_hours = session_hours
+        try:
+            os.chmod(self.root, 0o700)
+        except OSError:
+            pass
+        with self._connect() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS users (
+                    user_id TEXT PRIMARY KEY,
+                    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                    password_salt BLOB NOT NULL,
+                    password_hash BLOB NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('owner','administrator','tester','reviewer')),
+                    disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1)),
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS workspace_grants (
+                    user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                    workspace_id TEXT NOT NULL,
+                    PRIMARY KEY(user_id, workspace_id)
+                );
+                CREATE TABLE IF NOT EXISTS sessions (
+                    token_hash TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1))
+                );
+                CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+                CREATE TABLE IF NOT EXISTS security_audit (
+                    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id TEXT,
+                    action TEXT NOT NULL,
+                    resource_id TEXT,
+                    outcome TEXT NOT NULL,
+                    occurred_at TEXT NOT NULL
+                );
+            """)
+        try:
+            os.chmod(self.path, 0o600)
+        except OSError:
+            pass
+
+    @contextmanager
+    def _connect(self):
+        db = sqlite3.connect(self.path, timeout=10)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
+        try:
+            yield db
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    @staticmethod
+    def _password(password: Any) -> tuple[bytes, bytes]:
+        if not isinstance(password, str) or len(password) < 12 or len(password) > 1024:
+            raise ValueError("password must contain between 12 and 1024 characters")
+        salt = secrets.token_bytes(16)
+        digest = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2**14, r=8, p=1, dklen=32)
+        return salt, digest
+
+    @staticmethod
+    def _username(username: Any) -> str:
+        if not isinstance(username, str) or not _USERNAME.fullmatch(username):
+            raise ValueError("username must be 3 to 80 characters using letters, numbers, or . _ @ + -")
+        return username
+
+    def has_owner(self) -> bool:
+        with self._connect() as db:
+            return db.execute("SELECT 1 FROM users WHERE role='owner' LIMIT 1").fetchone() is not None
+
+    def create_first_owner(self, username: str, password: str) -> dict[str, str]:
+        username = self._username(username)
+        salt, digest = self._password(password)
+        user_id = secrets.token_hex(16)
+        with self._connect() as db:
+            if db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+                raise PermissionError("initial owner setup is already complete")
+            db.execute(
+                "INSERT INTO users(user_id,username,password_salt,password_hash,role,created_at) VALUES(?,?,?,?,?,?)",
+                (user_id, username, salt, digest, "owner", _stamp(_now())),
+            )
+            self._audit(db, user_id, "create_first_owner", None, "allowed")
+        return {"user_id": user_id, "username": username, "role": "owner"}
+
+    def create_user(self, actor_id: str, username: str, password: str, role: str) -> dict[str, str]:
+        username = self._username(username)
+        if role not in _ROLES - {"owner"}:
+            raise ValueError("new accounts must use administrator, tester, or reviewer role")
+        salt, digest = self._password(password)
+        user_id = secrets.token_hex(16)
+        with self._connect() as db:
+            self._require_role(db, actor_id, {"owner", "administrator"})
+            db.execute(
+                "INSERT INTO users(user_id,username,password_salt,password_hash,role,created_at) VALUES(?,?,?,?,?,?)",
+                (user_id, username, salt, digest, role, _stamp(_now())),
+            )
+            self._audit(db, actor_id, "create_user", user_id, "allowed")
+        return {"user_id": user_id, "username": username, "role": role}
+
+    def authenticate(self, username: str, password: str) -> dict[str, str]:
+        username = self._username(username)
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT user_id,username,password_salt,password_hash,role,disabled FROM users WHERE username=? COLLATE NOCASE",
+                (username,),
+            ).fetchone()
+            # Perform a scrypt operation for unknown usernames too, reducing account enumeration timing.
+            salt = row["password_salt"] if row else b"\0" * 16
+            expected = row["password_hash"] if row else b"\0" * 32
+            supplied = hashlib.scrypt(str(password).encode("utf-8")[:1024], salt=salt, n=2**14, r=8, p=1, dklen=32)
+            valid = hmac.compare_digest(supplied, expected) and row is not None and not row["disabled"]
+            self._audit(db, row["user_id"] if row else None, "sign_in", None, "allowed" if valid else "denied")
+            if not valid:
+                raise PermissionError("sign-in failed")
+            return {"user_id": row["user_id"], "username": row["username"], "role": row["role"]}
+
+    def create_session(self, user_id: str) -> tuple[str, str]:
+        token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
+        now = _now()
+        expires = now + timedelta(hours=self.session_hours)
+        with self._connect() as db:
+            row = db.execute("SELECT disabled FROM users WHERE user_id=?", (user_id,)).fetchone()
+            if row is None or row["disabled"]:
+                raise PermissionError("account is unavailable")
+            db.execute(
+                "INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES(?,?,?,?)",
+                (token_hash, user_id, _stamp(now), _stamp(expires)),
+            )
+            self._audit(db, user_id, "create_session", None, "allowed")
+        return token, _stamp(expires)
+
+    def resolve_session(self, token: str) -> dict[str, str]:
+        if not isinstance(token, str) or not 32 <= len(token) <= 256:
+            raise PermissionError("authentication required")
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT u.user_id,u.username,u.role,s.expires_at,s.revoked,u.disabled
+                   FROM sessions s JOIN users u ON u.user_id=s.user_id WHERE s.token_hash=?""",
+                (token_hash,),
+            ).fetchone()
+            if row is None or row["revoked"] or row["disabled"] or _now() >= datetime.fromisoformat(row["expires_at"]):
+                raise PermissionError("session is invalid or expired")
+            return {"user_id": row["user_id"], "username": row["username"], "role": row["role"]}
+
+    def revoke_session(self, token: str) -> None:
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        with self._connect() as db:
+            row = db.execute("SELECT user_id FROM sessions WHERE token_hash=?", (token_hash,)).fetchone()
+            if row:
+                db.execute("UPDATE sessions SET revoked=1 WHERE token_hash=?", (token_hash,))
+                self._audit(db, row["user_id"], "revoke_session", None, "allowed")
+
+    def set_workspace_access(self, actor_id: str, user_id: str, workspace_id: str, allowed: bool) -> None:
+        if not isinstance(workspace_id, str) or not re.fullmatch(r"[0-9a-f]{32}", workspace_id):
+            raise ValueError("workspace identifier is invalid")
+        if type(allowed) is not bool:
+            raise ValueError("allowed must be a boolean")
+        with self._connect() as db:
+            self._require_role(db, actor_id, {"owner", "administrator"})
+            if db.execute("SELECT 1 FROM users WHERE user_id=? AND disabled=0", (user_id,)).fetchone() is None:
+                raise FileNotFoundError("account was not found")
+            if allowed:
+                db.execute("INSERT OR IGNORE INTO workspace_grants(user_id,workspace_id) VALUES(?,?)", (user_id, workspace_id))
+            else:
+                db.execute("DELETE FROM workspace_grants WHERE user_id=? AND workspace_id=?", (user_id, workspace_id))
+            self._audit(db, actor_id, "change_workspace_access", workspace_id, "allowed")
+
+    def authorize(self, principal: dict[str, str], action: str, workspace_id: str | None = None) -> None:
+        permission = _ACTION_PERMISSIONS.get(action)
+        if permission is None:
+            raise PermissionError("action is not authorized")
+        user_id = principal.get("user_id")
+        with self._connect() as db:
+            row = db.execute("SELECT role,disabled FROM users WHERE user_id=?", (user_id,)).fetchone()
+            if row is None or row["disabled"]:
+                raise PermissionError("access denied")
+            role = row["role"]
+            role_ok = "*" in _ROLE_PERMISSIONS[role] or permission in _ROLE_PERMISSIONS[role]
+            workspace_ok = role in {"owner", "administrator"}
+            if workspace_id is not None:
+                workspace_ok = workspace_ok or db.execute(
+                    "SELECT 1 FROM workspace_grants WHERE user_id=? AND workspace_id=?",
+                    (user_id, workspace_id),
+                ).fetchone() is not None
+            elif role not in {"owner", "administrator"} and action not in {"health"}:
+                workspace_ok = False
+            allowed = role_ok and workspace_ok
+            self._audit(db, user_id, action, workspace_id, "allowed" if allowed else "denied")
+            if not allowed:
+                raise PermissionError("access denied")
+
+    @staticmethod
+    def _require_role(db: sqlite3.Connection, user_id: str, roles: set[str]) -> None:
+        row = db.execute("SELECT role,disabled FROM users WHERE user_id=?", (user_id,)).fetchone()
+        if row is None or row["disabled"] or row["role"] not in roles:
+            raise PermissionError("administrator permission required")
+
+    @staticmethod
+    def _audit(db: sqlite3.Connection, user_id: str | None, action: str, resource_id: str | None, outcome: str) -> None:
+        db.execute(
+            "INSERT INTO security_audit(user_id,action,resource_id,outcome,occurred_at) VALUES(?,?,?,?,?)",
+            (user_id, action, resource_id, outcome, _stamp(_now())),
+        )
