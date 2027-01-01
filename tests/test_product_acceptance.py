@@ -1591,6 +1591,43 @@ for line in sys.stdin:
                 )
                 with self.assertRaises(PermissionError):
                     identity.authenticate("password-change-user", "initial-password-strong-1")
+
+                reset_user = identity.create_user(
+                    owner["user_id"], "resettable-member", "member-old-password-strong-1", "tester"
+                )
+                reset_session, _ = identity.create_session(reset_user["user_id"])
+                account_admin = identity.create_user(
+                    owner["user_id"], "account-admin", "account-admin-password-strong-1", "administrator"
+                )
+                with self.assertRaises(PermissionError):
+                    identity.reset_password(
+                        tester["user_id"], reset_user["user_id"],
+                        "member-new-password-strong-1",
+                    )
+                with self.assertRaises(PermissionError):
+                    identity.reset_password(
+                        account_admin["user_id"], owner["user_id"],
+                        "owner-new-password-strong-1",
+                    )
+                identity.reset_password(
+                    owner["user_id"], reset_user["user_id"],
+                    "member-new-password-strong-1",
+                )
+                with self.assertRaises(PermissionError):
+                    identity.resolve_session(reset_session)
+                self.assertEqual(
+                    identity.authenticate(
+                        "resettable-member", "member-new-password-strong-1"
+                    )["user_id"],
+                    reset_user["user_id"],
+                )
+                with self.assertRaises(PermissionError):
+                    identity.authenticate(
+                        "resettable-member", "member-old-password-strong-1"
+                    )
+                audit_text = json.dumps(identity.list_security_audit(owner["user_id"]))
+                self.assertIn("reset_team_password", audit_text)
+                self.assertNotIn("member-new-password-strong-1", audit_text)
                 tester_token, _ = identity.create_session(tester["user_id"])
                 reviewer_token, _ = identity.create_session(reviewer["user_id"])
                 tester_principal = identity.resolve_session(tester_token)
