@@ -1293,6 +1293,52 @@ for line in sys.stdin:
                     )
                 )
 
+                # A tester assigned to one client cannot read another client,
+                # even when the request supplies the other client's database path.
+                from verity_engine.workspace_store import WorkspaceStore
+                browser_identity = AccessControlStore(browser_data)
+                browser_workspace_store = WorkspaceStore(browser_data)
+                browser_client_one = browser_workspace_store.create_workspace("Browser Client One")
+                browser_client_two = browser_workspace_store.create_workspace("Browser Client Two")
+                browser_owner_id = setup_response["principal"]["user_id"]
+                browser_tester = browser_identity.create_user(
+                    browser_owner_id, "browser-tester", "browser-tester-password-1", "tester"
+                )
+                browser_identity.set_workspace_access(
+                    browser_owner_id, browser_tester["user_id"],
+                    browser_client_one["workspace_id"], True,
+                )
+                browser_tester_token, _ = browser_identity.create_session(browser_tester["user_id"])
+                account_token = browser_tester_token
+                visible_workspaces = browser_post({
+                    "id": "browser-tester-workspaces", "action": "list_workspaces"
+                })
+                self.assertTrue(visible_workspaces["ok"], visible_workspaces)
+                self.assertEqual(
+                    [item["workspace_id"] for item in visible_workspaces["result"]["workspaces"]],
+                    [browser_client_one["workspace_id"]],
+                )
+                scoped_read = browser_post({
+                    "id": "browser-scoped-read", "action": "list_evidence",
+                    "workspace_id": browser_client_one["workspace_id"],
+                    "database_path": browser_client_two["database_path"],
+                    "limit": 100,
+                })
+                self.assertTrue(scoped_read["ok"], scoped_read)
+                self.assertEqual(
+                    scoped_read["browser_database_path"], browser_client_one["database_path"]
+                )
+                denied_cross_client = browser_post({
+                    "id": "browser-denied-cross-client", "action": "list_evidence",
+                    "workspace_id": browser_client_two["workspace_id"],
+                    "database_path": browser_client_two["database_path"],
+                    "limit": 100,
+                })
+                self.assertEqual(
+                    denied_cross_client.get("error", {}).get("code"), "permission_denied"
+                )
+                account_token = setup_response["account_session"]
+
                 with self.assertRaises(urllib.error.HTTPError) as rejected_session:
                     browser_post(
                         {"id": "browser-rejected", "action": "health"},
