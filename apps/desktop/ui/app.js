@@ -29,6 +29,8 @@
 
   async function initializeBrowserAuthentication() {
     if (!browserMode) return;
+    const recoveryPanel = $("#installation-backup-panel");
+    if (recoveryPanel) recoveryPanel.hidden = true;
     const gate = $("#account-gate");
     const form = $("#account-form");
     const title = $("#account-title");
