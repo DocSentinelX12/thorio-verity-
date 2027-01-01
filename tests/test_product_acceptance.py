@@ -1154,6 +1154,7 @@ for line in sys.stdin:
                         "Content-Type": "application/json",
                         "Origin": browser_origin,
                         "X-Thorio-Session": browser_token,
+                        "X-Thorio-Account": account_token,
                         "X-Thorio-Request": "same-origin",
                     },
                     method="POST",
@@ -1318,15 +1319,22 @@ for line in sys.stdin:
                 browser_client_one = browser_workspace_store.create_workspace("Browser Client One")
                 browser_client_two = browser_workspace_store.create_workspace("Browser Client Two")
                 browser_owner_id = setup_response["principal"]["user_id"]
-                browser_tester = browser_identity.create_user(
-                    browser_owner_id, "browser-tester", "browser-tester-password-1", "tester"
-                )
-                browser_identity.set_workspace_access(
-                    browser_owner_id, browser_tester["user_id"],
-                    browser_client_one["workspace_id"], True,
-                )
-                browser_tester_token, _ = browser_identity.create_session(browser_tester["user_id"])
-                account_token = browser_tester_token
+                browser_tester_response = browser_auth_post("/api/auth/users", {
+                    "username": "browser-tester",
+                    "password": "browser-tester-password-1",
+                    "role": "tester",
+                })
+                browser_tester = browser_tester_response["user"]
+                browser_auth_post("/api/auth/workspace-access", {
+                    "user_id": browser_tester["user_id"],
+                    "workspace_id": browser_client_one["workspace_id"],
+                    "allowed": True,
+                })
+                browser_tester_login = browser_auth_post("/api/auth/login", {
+                    "username": "browser-tester",
+                    "password": "browser-tester-password-1",
+                })
+                account_token = browser_tester_login["account_session"]
                 visible_workspaces = browser_post({
                     "id": "browser-tester-workspaces", "action": "list_workspaces"
                 })
@@ -1472,6 +1480,10 @@ for line in sys.stdin:
                     identity.authorize(tester_principal, "list_evidence", client_one_id)
                 identity.set_workspace_access(
                     owner["user_id"], tester["user_id"], client_one_id, True
+                )
+                self.assertEqual(
+                    identity.list_workspace_access(owner["user_id"], tester["user_id"]),
+                    [client_one_id],
                 )
                 identity.authorize(tester_principal, "list_evidence", client_one_id)
                 identity.authorize(tester_principal, "run_agent_scenario", client_one_id)
