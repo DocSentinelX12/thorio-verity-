@@ -1,6 +1,6 @@
 # Customer-Controlled Identity and End-to-End Authorization Design
 
-Status: proposed implementation design for the existing Thorio Verity product
+Status: binding implementation specification under the permanent requirements lock. The owner has already approved the product requirements; do not request further technical approval for implementation.
 Scope: one integrated security foundation shared by desktop and customer-hosted browser deployment
 Product boundary: Thorio Verity is independent. Thorio is only the brand name. No Thorio company systems, accounts, infrastructure, services, or operations are connected.
 
