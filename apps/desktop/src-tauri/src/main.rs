@@ -153,6 +153,10 @@ fn pick_open_file(kind: String) -> Result<Option<String>, String> {
         }
         "trace" => rfd::FileDialog::new().add_filter("OpenTelemetry JSON", &["json"]),
         "database" => rfd::FileDialog::new().add_filter("SQLite database", &["sqlite3", "db"]),
+        "installation-backup" => rfd::FileDialog::new().add_filter(
+            "Encrypted Thorio Verity installation backup",
+            &["veritybackup"],
+        ),
         "executable" => rfd::FileDialog::new(),
         _ => return Err("Unsupported file selection type.".to_string()),
     };
@@ -170,6 +174,12 @@ fn pick_save_file(kind: String) -> Result<Option<String>, String> {
         "backup" => rfd::FileDialog::new()
             .set_file_name("verity-evidence-backup.sqlite3")
             .add_filter("SQLite database backup", &["sqlite3"]),
+        "installation-backup" => rfd::FileDialog::new()
+            .set_file_name("thorio-verity-installation.veritybackup")
+            .add_filter(
+                "Encrypted Thorio Verity installation backup",
+                &["veritybackup"],
+            ),
         "report" => rfd::FileDialog::new()
             .set_file_name("verity-evidence-report.html")
             .add_filter("HTML report", &["html"]),

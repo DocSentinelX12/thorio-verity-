@@ -16,6 +16,7 @@ import os
 import secrets
 import sqlite3
 import tempfile
+import shutil
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,8 @@ from .workspace_store import WorkspaceStore
 _MAX_REQUEST_BYTES = 8 * 1024 * 1024
 _MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 _MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024
+_MAX_INSTALLATION_BACKUP_DOWNLOAD_BYTES = 256 * 1024 * 1024
+_MAX_BACKUP_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024
 _STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
@@ -37,6 +40,7 @@ _STATIC_FILES = {
 }
 _DOWNLOAD_ACTIONS = {
     "backup_evidence_store": "backup_path",
+    "backup_installation": "backup_path",
     "export_passport": "path",
     "export_report": "report_path",
     "export_suite_snapshot": "snapshot_path",
@@ -110,6 +114,8 @@ def _browser_request(
     action = payload.get("action")
     if "path" in payload and upload is None:
         raise ValueError("Browser file reads must use the supported file upload control.")
+    if "backup_path" in payload and upload is None:
+        raise ValueError("Browser installation backups must use the supported backup upload control.")
     if "output_path" in payload and download_name is None:
         raise ValueError("Browser file exports must use the supported download control.")
     if action == "create_evidence_store":
@@ -276,7 +282,7 @@ def create_handler(
 
         def do_POST(self) -> None:
             target = urlsplit(self.path).path
-            if target not in {"/api/engine", "/api/auth/setup", "/api/auth/login", "/api/auth/logout", "/api/auth/users", "/api/auth/workspace-access", "/api/auth/disable-user"}:
+            if target not in {"/api/engine", "/api/auth/setup", "/api/auth/login", "/api/auth/logout", "/api/auth/users", "/api/auth/workspace-access", "/api/auth/disable-user", "/api/backup/restore", "/api/backup/verify"}:
                 self._send(404, b"Not found", "text/plain; charset=utf-8")
                 return
             if not self._host_allowed():
@@ -288,6 +294,49 @@ def create_handler(
                 or self.headers.get("X-Thorio-Request", "") != "same-origin"
             ):
                 self._send(403, b"Browser session validation failed.", "text/plain; charset=utf-8")
+                return
+            if target in {"/api/backup/restore", "/api/backup/verify"}:
+                if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/octet-stream":
+                    self._send(415, b"Installation backup transfer must use application/octet-stream.", "text/plain; charset=utf-8")
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if length < 1 or length > _MAX_BACKUP_UPLOAD_BYTES:
+                        raise ValueError("Installation backup upload is outside the supported size range.")
+                    encoded_passphrase = self.headers.get("X-Thorio-Backup-Passphrase", "")
+                    if not encoded_passphrase or len(encoded_passphrase) > 8192:
+                        raise ValueError("Backup passphrase is missing or too long.")
+                    raw_passphrase = base64.urlsafe_b64decode(
+                        encoded_passphrase + "=" * (-len(encoded_passphrase) % 4)
+                    )
+                    passphrase = raw_passphrase.decode("utf-8")
+                    action = "restore_installation" if target.endswith("/restore") else "verify_installation_backup"
+                    principal = access_store.resolve_session(self.headers.get("X-Thorio-Account", ""))
+                    access_store.authorize(principal, action, None)
+                    with tempfile.TemporaryDirectory(prefix="verity-backup-upload-") as temporary:
+                        backup_path = Path(temporary) / "customer-installation.veritybackup"
+                        remaining = length
+                        with backup_path.open("xb") as output:
+                            while remaining:
+                                chunk = self.rfile.read(min(1024 * 1024, remaining))
+                                if not chunk:
+                                    raise ValueError("Installation backup upload ended before the file was complete.")
+                                output.write(chunk)
+                                remaining -= len(chunk)
+                        result = dispatch({
+                            "id": "browser-installation-" + action,
+                            "action": action,
+                            "backup_path": str(backup_path),
+                            "passphrase": passphrase,
+                        }, principal=principal, access_store=access_store, data_directory=data_directory)
+                    encoded = json.dumps(result, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+                    self._send(200, encoded, "application/json; charset=utf-8")
+                except PermissionError:
+                    self._send(403, b"Customer administrator authorization is required.", "text/plain; charset=utf-8")
+                except (ValueError, OSError, UnicodeDecodeError, binascii.Error) as exc:
+                    self._send(400, str(exc).encode("utf-8", errors="replace"), "text/plain; charset=utf-8")
+                except Exception:
+                    self._send(500, b"The local installation backup operation could not be completed.", "text/plain; charset=utf-8")
                 return
             if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
                 self._send(415, b"Content-Type must be application/json.", "text/plain; charset=utf-8")
@@ -418,6 +467,23 @@ def create_handler(
                         response["result"]["version"] = __version__
                         response["result"]["transport"] = "loopback-browser-http"
                         response["result"]["network_listener"] = True
+                    if response.get("ok") and download_path is not None and action == "backup_installation":
+                        if not download_path.is_file():
+                            raise RuntimeError("The engine did not create the requested installation backup.")
+                        size = download_path.stat().st_size
+                        if size > _MAX_INSTALLATION_BACKUP_DOWNLOAD_BYTES:
+                            raise ValueError("The browser installation backup download exceeds 256 MiB. Use the installed desktop app for this larger backup.")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/octet-stream")
+                        self.send_header("Content-Disposition", 'attachment; filename="' + download_name.replace('"', "") + '"')
+                        self.send_header("Content-Length", str(size))
+                        self.send_header("X-Verity-Workspace-Count", str(response["result"].get("workspace_count", 0)))
+                        self.send_header("X-Verity-Database-Count", str(response["result"].get("database_count", 0)))
+                        self.send_header("Cache-Control", "no-store")
+                        self.end_headers()
+                        with download_path.open("rb") as backup_file:
+                            shutil.copyfileobj(backup_file, self.wfile, 1024 * 1024)
+                        return
                     if response.get("ok") and download_path is not None:
                         if not download_path.is_file():
                             raise RuntimeError("The engine did not create the requested download.")

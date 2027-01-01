@@ -1338,6 +1338,68 @@ for line in sys.stdin:
                 browser_workspace_store = WorkspaceStore(browser_data)
                 browser_client_one = browser_workspace_store.create_workspace("Browser Client One")
                 browser_client_two = browser_workspace_store.create_workspace("Browser Client Two")
+                browser_backup_path = root / "browser-installation.veritybackup"
+                browser_backup_passphrase = "browser-backup-passphrase-strong-1"
+                browser_backup_created = dispatch({
+                    "id": "browser-installation-backup-create",
+                    "action": "backup_installation",
+                    "output_path": str(browser_backup_path),
+                    "passphrase": browser_backup_passphrase,
+                }, principal=setup_response["principal"], access_store=browser_identity,
+                   data_directory=browser_data)
+                self.assertTrue(browser_backup_created["ok"], browser_backup_created)
+
+                browser_backup_request = urllib.request.Request(
+                    browser_origin + "/api/backup/verify",
+                    data=browser_backup_path.read_bytes(),
+                    headers={
+                        "Content-Type": "application/octet-stream",
+                        "Origin": browser_origin,
+                        "X-Thorio-Session": browser_token,
+                        "X-Thorio-Account": account_token,
+                        "X-Thorio-Request": "same-origin",
+                        "X-Thorio-Backup-Passphrase": base64.urlsafe_b64encode(
+                            browser_backup_passphrase.encode("utf-8")
+                        ).decode("ascii"),
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(browser_backup_request, timeout=10) as response:
+                    browser_backup_verified = json.loads(response.read().decode("utf-8"))
+                self.assertTrue(browser_backup_verified["ok"], browser_backup_verified)
+                self.assertTrue(browser_backup_verified["result"]["valid"])
+                browser_download_request = urllib.request.Request(
+                    browser_origin + "/api/engine",
+                    data=json.dumps({
+                        "id": "browser-installation-backup-download",
+                        "action": "backup_installation",
+                        "output_path": "browser-download",
+                        "browser_download_name": "browser-installation.veritybackup",
+                        "passphrase": browser_backup_passphrase,
+                    }).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Origin": browser_origin,
+                        "X-Thorio-Session": browser_token,
+                        "X-Thorio-Account": account_token,
+                        "X-Thorio-Request": "same-origin",
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(browser_download_request, timeout=10) as response:
+                    self.assertEqual(
+                        response.headers.get("Content-Type"), "application/octet-stream"
+                    )
+                    browser_downloaded_backup = response.read()
+                self.assertGreater(len(browser_downloaded_backup), 64)
+                browser_download_path = root / "browser-downloaded-installation.veritybackup"
+                browser_download_path.write_bytes(browser_downloaded_backup)
+                self.assertTrue(dispatch({
+                    "id": "browser-download-verify",
+                    "action": "verify_installation_backup",
+                    "backup_path": str(browser_download_path),
+                    "passphrase": browser_backup_passphrase,
+                })["result"]["valid"])
                 browser_owner_id = setup_response["principal"]["user_id"]
                 browser_tester_response = browser_auth_post("/api/auth/users", {
                     "username": "browser-tester",
@@ -1355,6 +1417,24 @@ for line in sys.stdin:
                     "password": "browser-tester-password-1",
                 })
                 account_token = browser_tester_login["account_session"]
+                denied_browser_restore = urllib.request.Request(
+                    browser_origin + "/api/backup/restore",
+                    data=browser_backup_path.read_bytes(),
+                    headers={
+                        "Content-Type": "application/octet-stream",
+                        "Origin": browser_origin,
+                        "X-Thorio-Session": browser_token,
+                        "X-Thorio-Account": account_token,
+                        "X-Thorio-Request": "same-origin",
+                        "X-Thorio-Backup-Passphrase": base64.urlsafe_b64encode(
+                            browser_backup_passphrase.encode("utf-8")
+                        ).decode("ascii"),
+                    },
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as restore_denied:
+                    urllib.request.urlopen(denied_browser_restore, timeout=10)
+                self.assertEqual(restore_denied.exception.code, 403)
                 visible_workspaces = browser_post({
                     "id": "browser-tester-workspaces", "action": "list_workspaces"
                 })
@@ -1546,6 +1626,89 @@ for line in sys.stdin:
                 self.assertNotIn("password", audit_view["result"]["events"][0])
                 with self.assertRaises(PermissionError):
                     identity.list_security_audit(tester["user_id"])
+
+                with self.assertRaises(PermissionError):
+                    identity.authorize(tester_principal, "backup_installation", None)
+                with self.assertRaises(PermissionError):
+                    identity.authorize(tester_principal, "restore_installation", None)
+
+                # Full customer installation backup must preserve accounts, grants,
+                # workspace registry, and every client evidence database together.
+                installation_backup = root / "complete-installation.veritybackup"
+                backup_passphrase = "customer-backup-passphrase-strong-1"
+                installation_backup_result = dispatch({
+                    "id": "installation-backup-create",
+                    "action": "backup_installation",
+                    "output_path": str(installation_backup),
+                    "passphrase": backup_passphrase,
+                }, principal=owner, access_store=identity, data_directory=workspace_root)
+                self.assertTrue(installation_backup_result["ok"], installation_backup_result)
+                self.assertTrue(installation_backup.is_file())
+                self.assertGreater(installation_backup.stat().st_size, 64)
+                verified_installation = dispatch({
+                    "id": "installation-backup-verify",
+                    "action": "verify_installation_backup",
+                    "backup_path": str(installation_backup),
+                    "passphrase": backup_passphrase,
+                }, principal=owner, access_store=identity, data_directory=workspace_root)
+                self.assertTrue(verified_installation["ok"], verified_installation)
+                self.assertTrue(verified_installation["result"]["valid"])
+                self.assertEqual(verified_installation["result"]["workspace_count"], 2)
+                self.assertFalse(dispatch({
+                    "id": "installation-backup-wrong-passphrase",
+                    "action": "verify_installation_backup",
+                    "backup_path": str(installation_backup),
+                    "passphrase": "incorrect-backup-passphrase-1",
+                }, principal=owner, access_store=identity, data_directory=workspace_root)["ok"])
+
+                # Restore is staged and validated before the target is replaced.
+                restore_root = root / "restore-target"
+                restore_root.mkdir()
+                (restore_root / "keep-until-restore-commits.txt").write_text(
+                    "previous customer installation", encoding="utf-8"
+                )
+                restore_identity = AccessControlStore(restore_root)
+                restore_owner = restore_identity.create_first_owner(
+                    "temporary-restore-owner", "temporary-restore-password-1"
+                )
+                rejected_restore = dispatch({
+                    "id": "installation-backup-restore-wrong-passphrase",
+                    "action": "restore_installation",
+                    "backup_path": str(installation_backup),
+                    "passphrase": "incorrect-backup-passphrase-1",
+                }, principal=restore_owner, access_store=restore_identity, data_directory=restore_root)
+                self.assertFalse(rejected_restore["ok"])
+                self.assertTrue((restore_root / "keep-until-restore-commits.txt").is_file())
+
+                restored = dispatch({
+                    "id": "installation-backup-restore",
+                    "action": "restore_installation",
+                    "backup_path": str(installation_backup),
+                    "passphrase": backup_passphrase,
+                }, principal=restore_owner, access_store=restore_identity, data_directory=restore_root)
+                self.assertTrue(restored["ok"], restored)
+                self.assertTrue(Path(restored["result"]["previous_installation_path"]).is_dir())
+                restored_identity = AccessControlStore(restore_root)
+                restored_owner = restored_identity.authenticate(
+                    "agency-owner", "owner-password-strong-1"
+                )
+                self.assertEqual(restored_owner["role"], "owner")
+                self.assertEqual(
+                    restored_identity.list_workspace_access(
+                        restored_owner["user_id"], tester["user_id"]
+                    ),
+                    [client_one_id],
+                )
+                restored_workspaces = WorkspaceStore(restore_root).list_workspaces()
+                self.assertEqual(len(restored_workspaces), 2)
+                restored_client_one = next(
+                    item for item in restored_workspaces if item["workspace_id"] == client_one_id
+                )
+                self.assertEqual(
+                    len(EvidenceStore(restored_client_one["database_path"]).list_runs()), 1
+                )
+                with self.assertRaises(PermissionError):
+                    restored_identity.resolve_session(tester_token)
 
             with self.assertRaises(ValueError):
                 serve(host="0.0.0.0", port=8765, data_directory=browser_data)

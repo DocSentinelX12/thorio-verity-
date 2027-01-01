@@ -8,7 +8,7 @@ Thorio Verity now provides a local agency workspace foundation through the share
 - Each workspace receives a distinct SQLite evidence database under the customer's Thorio Verity data directory.
 - Open a workspace to direct the shared scenario runner, workflow engine, evidence history, reports, and Evidence Passport exports to that workspace's database.
 - The registry stores workspace identifiers and names. Workspace database paths are generated from validated identifiers and are not accepted as arbitrary paths from the workspace API.
-- Workspace evidence remains customer-local and can be backed up using the existing evidence backup workflow.
+- Workspace evidence, customer accounts, access grants, the workspace registry, and local imports are included in the encrypted complete-installation backup and recovery workflow.
 - Workspace creation and selection are available through the same engine bridge in desktop mode and the local loopback browser mode.
 
 ## Security and current boundary
