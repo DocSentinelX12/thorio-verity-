@@ -1547,6 +1547,75 @@ for line in sys.stdin:
                 with self.assertRaises(PermissionError):
                     identity.list_security_audit(tester["user_id"])
 
+                # Full customer installation backup must preserve accounts, grants,
+                # workspace registry, and every client evidence database together.
+                installation_backup = root / "complete-installation.veritybackup"
+                backup_passphrase = "customer-backup-passphrase-strong-1"
+                installation_backup_result = dispatch({
+                    "id": "installation-backup-create",
+                    "action": "backup_installation",
+                    "output_path": str(installation_backup),
+                    "passphrase": backup_passphrase,
+                }, principal=owner, access_store=identity, data_directory=workspace_root)
+                self.assertTrue(installation_backup_result["ok"], installation_backup_result)
+                self.assertTrue(installation_backup.is_file())
+                self.assertGreater(installation_backup.stat().st_size, 64)
+                verified_installation = dispatch({
+                    "id": "installation-backup-verify",
+                    "action": "verify_installation_backup",
+                    "backup_path": str(installation_backup),
+                    "passphrase": backup_passphrase,
+                }, principal=owner, access_store=identity, data_directory=workspace_root)
+                self.assertTrue(verified_installation["ok"], verified_installation)
+                self.assertTrue(verified_installation["result"]["valid"])
+                self.assertEqual(verified_installation["result"]["workspace_count"], 2)
+                self.assertFalse(dispatch({
+                    "id": "installation-backup-wrong-passphrase",
+                    "action": "verify_installation_backup",
+                    "backup_path": str(installation_backup),
+                    "passphrase": "incorrect-backup-passphrase-1",
+                }, principal=owner, access_store=identity, data_directory=workspace_root)["ok"])
+
+                # Restore is staged and validated before the target is replaced.
+                restore_root = root / "restore-target"
+                restore_root.mkdir()
+                (restore_root / "keep-until-restore-commits.txt").write_text(
+                    "previous customer installation", encoding="utf-8"
+                )
+                restore_identity = AccessControlStore(restore_root)
+                restore_owner = restore_identity.create_first_owner(
+                    "temporary-restore-owner", "temporary-restore-password-1"
+                )
+                restored = dispatch({
+                    "id": "installation-backup-restore",
+                    "action": "restore_installation",
+                    "backup_path": str(installation_backup),
+                    "passphrase": backup_passphrase,
+                }, principal=restore_owner, access_store=restore_identity, data_directory=restore_root)
+                self.assertTrue(restored["ok"], restored)
+                self.assertTrue(Path(restored["result"]["previous_installation_path"]).is_dir())
+                restored_identity = AccessControlStore(restore_root)
+                restored_owner = restored_identity.authenticate(
+                    "agency-owner", "owner-password-strong-1"
+                )
+                self.assertEqual(restored_owner["role"], "owner")
+                self.assertEqual(
+                    restored_identity.list_workspace_access(
+                        restored_owner["user_id"], tester["user_id"]
+                    ),
+                    [client_one_id],
+                )
+                restored_workspaces = WorkspaceStore(restore_root).list_workspaces()
+                self.assertEqual(len(restored_workspaces), 2)
+                restored_client_one = next(
+                    item for item in restored_workspaces if item["workspace_id"] == client_one_id
+                )
+                self.assertEqual(
+                    len(EvidenceStore(restored_client_one["database_path"]).list_runs()), 1
+                )
+                with self.assertRaises(PermissionError):
+                    restored_identity.resolve_session(tester_token)
+
             with self.assertRaises(ValueError):
                 serve(host="0.0.0.0", port=8765, data_directory=browser_data)
 
