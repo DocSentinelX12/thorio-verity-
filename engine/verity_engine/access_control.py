@@ -21,6 +21,7 @@ _USERNAME = re.compile(r"^[A-Za-z0-9_.@+-]{3,80}$")
 _ROLES = {"owner", "administrator", "tester", "reviewer"}
 _ACTION_PERMISSIONS = {
     "health": "view",
+    "list_security_audit": "view",
     "list_workspaces": "view",
     "create_workspace": "manage_workspaces",
     "open_workspace": "view",
