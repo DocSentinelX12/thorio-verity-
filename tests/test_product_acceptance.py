@@ -239,9 +239,29 @@ class ProductAcceptanceTest(unittest.TestCase):
             })
             self.assertTrue(backed_up["ok"], backed_up)
             self.assertTrue(backup_path.is_file())
+            self.assertEqual(backed_up["result"]["integrity"], "verified")
+            self.assertEqual(backed_up["result"]["records_checked"], len(records))
             backup_store = EvidenceStore(backup_path)
             self.assertTrue(backup_store.verify_chain()["valid"])
             self.assertEqual(len(backup_store.list_runs()), len(records))
+
+            # A backup must refuse a source whose evidence hash chain is damaged.
+            tampered_source = root / "tampered-source.sqlite3"
+            with sqlite3.connect(backup_path) as clean_db, sqlite3.connect(tampered_source) as tamper_db:
+                clean_db.backup(tamper_db)
+                tamper_db.execute(
+                    "UPDATE evidence_runs SET record_hash=? WHERE sequence=1",
+                    ("f" * 64,),
+                )
+            rejected_backup_path = root / "must-not-exist.sqlite3"
+            rejected_backup = dispatch({
+                "id": "backup-tampered-source",
+                "action": "backup_evidence_store",
+                "database_path": str(tampered_source),
+                "output_path": str(rejected_backup_path),
+            })
+            self.assertFalse(rejected_backup["ok"])
+            self.assertFalse(rejected_backup_path.exists())
 
             # Backups must never overwrite an existing file or the active database.
             overwrite_attempt = dispatch({
