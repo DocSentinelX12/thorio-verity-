@@ -150,7 +150,26 @@
     });
     if (!usersPayload.users.length) userList.textContent = "No team accounts have been created.";
     if (!workspacesPayload.workspaces.length) workspaceSelect.appendChild(new Option("Create a client workspace first",""));
+    await refreshSelectedWorkspaceGrant();
   }
+
+  async function refreshSelectedWorkspaceGrant() {
+    if (!accountSession || !$("#team-access-user").value || !$("#team-access-workspace").value) {
+      $("#team-access-allowed").checked = false;
+      return;
+    }
+    const url = "/api/auth/workspace-access?user_id=" + encodeURIComponent($("#team-access-user").value);
+    const response = await fetch(url, {
+      headers:{"X-Thorio-Account":accountSession},
+      credentials:"same-origin",cache:"no-store"
+    });
+    if (!response.ok) throw new Error("Could not read the selected team member's client permissions.");
+    const payload = await response.json();
+    $("#team-access-allowed").checked = payload.workspace_ids.includes($("#team-access-workspace").value);
+  }
+
+  $("#team-access-user").addEventListener("change", refreshSelectedWorkspaceGrant);
+  $("#team-access-workspace").addEventListener("change", refreshSelectedWorkspaceGrant);
 
   async function customerAuthPost(route, body) {
     const response = await fetch(route, {
