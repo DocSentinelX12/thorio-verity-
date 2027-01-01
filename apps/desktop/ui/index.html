@@ -289,6 +289,22 @@
           <div id="evidence-result" class="result-box" role="status" aria-live="polite">Choose a local evidence database to begin.</div>
           <div id="evidence-table" class="table-wrap"></div>
         </div>
+        <div id="installation-backup-panel" class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">CUSTOMER-OWNED RECOVERY</div><h3>Complete installation backup</h3></div><span class="panel-symbol">⬡</span></div>
+          <p class="muted">Protect the customer accounts, team permissions, workspace registry, and all client evidence databases together in one encrypted backup. The backup stays under your control and does not use a Thorio service.</p>
+          <label class="field-label" for="installation-backup-passphrase">Backup passphrase</label>
+          <input id="installation-backup-passphrase" type="password" minlength="12" maxlength="1024" autocomplete="new-password" placeholder="Use a strong passphrase of at least 12 characters">
+          <div class="editor-footer">
+            <span class="muted small">You must keep this passphrase. It cannot be recovered.</span>
+            <div class="button-group">
+              <button class="primary-button" id="create-installation-backup" type="button">Create encrypted backup</button>
+              <button class="subtle-button" id="verify-installation-backup" type="button">Verify backup</button>
+              <button class="subtle-button" id="restore-installation-backup" type="button">Restore installation</button>
+            </div>
+          </div>
+          <div id="installation-backup-result" class="result-box" role="status" aria-live="polite">Create a complete encrypted backup before moving or recovering this installation.</div>
+          <p class="muted small">Restore validates the entire backup before replacing anything. The previous installation is retained beside the restored data as a rollback copy. Browser downloads are limited to 256 MiB; larger backups should be created in the installed desktop app. Saved operating-system credentials are not included and must be saved again after moving to another computer.</p>
+        </div>
       </section>
 
       <section class="view" id="view-reports" data-view-panel="reports">
