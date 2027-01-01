@@ -1338,6 +1338,36 @@ for line in sys.stdin:
                 browser_workspace_store = WorkspaceStore(browser_data)
                 browser_client_one = browser_workspace_store.create_workspace("Browser Client One")
                 browser_client_two = browser_workspace_store.create_workspace("Browser Client Two")
+                browser_backup_path = root / "browser-installation.veritybackup"
+                browser_backup_passphrase = "browser-backup-passphrase-strong-1"
+                browser_backup_created = dispatch({
+                    "id": "browser-installation-backup-create",
+                    "action": "backup_installation",
+                    "output_path": str(browser_backup_path),
+                    "passphrase": browser_backup_passphrase,
+                }, principal=setup_response["principal"], access_store=browser_identity,
+                   data_directory=browser_data)
+                self.assertTrue(browser_backup_created["ok"], browser_backup_created)
+
+                browser_backup_request = urllib.request.Request(
+                    browser_origin + "/api/backup/verify",
+                    data=browser_backup_path.read_bytes(),
+                    headers={
+                        "Content-Type": "application/octet-stream",
+                        "Origin": browser_origin,
+                        "X-Thorio-Session": browser_token,
+                        "X-Thorio-Account": account_token,
+                        "X-Thorio-Request": "same-origin",
+                        "X-Thorio-Backup-Passphrase": base64.urlsafe_b64encode(
+                            browser_backup_passphrase.encode("utf-8")
+                        ).decode("ascii"),
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(browser_backup_request, timeout=10) as response:
+                    browser_backup_verified = json.loads(response.read().decode("utf-8"))
+                self.assertTrue(browser_backup_verified["ok"], browser_backup_verified)
+                self.assertTrue(browser_backup_verified["result"]["valid"])
                 browser_owner_id = setup_response["principal"]["user_id"]
                 browser_tester_response = browser_auth_post("/api/auth/users", {
                     "username": "browser-tester",
@@ -1355,6 +1385,24 @@ for line in sys.stdin:
                     "password": "browser-tester-password-1",
                 })
                 account_token = browser_tester_login["account_session"]
+                denied_browser_restore = urllib.request.Request(
+                    browser_origin + "/api/backup/restore",
+                    data=browser_backup_path.read_bytes(),
+                    headers={
+                        "Content-Type": "application/octet-stream",
+                        "Origin": browser_origin,
+                        "X-Thorio-Session": browser_token,
+                        "X-Thorio-Account": account_token,
+                        "X-Thorio-Request": "same-origin",
+                        "X-Thorio-Backup-Passphrase": base64.urlsafe_b64encode(
+                            browser_backup_passphrase.encode("utf-8")
+                        ).decode("ascii"),
+                    },
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as restore_denied:
+                    urllib.request.urlopen(denied_browser_restore, timeout=10)
+                self.assertEqual(restore_denied.exception.code, 403)
                 visible_workspaces = browser_post({
                     "id": "browser-tester-workspaces", "action": "list_workspaces"
                 })
