@@ -1677,6 +1677,14 @@ for line in sys.stdin:
                         owner["user_id"], owner["user_id"],
                         "owner-reset-password-1",
                     )
+                identity.change_password(
+                    tester["user_id"], "tester-password-strong-1",
+                    "tester-password-final-1",
+                )
+                identity.change_password(
+                    reviewer["user_id"], "reviewer-password-strong-1",
+                    "reviewer-password-final-1",
+                )
                 tester_token, _ = identity.create_session(tester["user_id"])
                 reviewer_token, _ = identity.create_session(reviewer["user_id"])
                 tester_principal = identity.resolve_session(tester_token)
