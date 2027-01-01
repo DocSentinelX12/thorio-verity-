@@ -114,6 +114,8 @@ def _browser_request(
     action = payload.get("action")
     if "path" in payload and upload is None:
         raise ValueError("Browser file reads must use the supported file upload control.")
+    if "backup_path" in payload and upload is None:
+        raise ValueError("Browser installation backups must use the supported backup upload control.")
     if "output_path" in payload and download_name is None:
         raise ValueError("Browser file exports must use the supported download control.")
     if action == "create_evidence_store":
