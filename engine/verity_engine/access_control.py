@@ -258,12 +258,8 @@ class AccessControlStore:
 
     def reset_password(self, actor_id: str, user_id: str, new_password: str) -> None:
         """Let an authenticated customer administrator reset a team member password."""
-        new_salt, new_digest = self._password(new_password)
         with self._connect() as db:
             self._require_role(db, actor_id, {"owner", "administrator"})
-            actor = db.execute(
-                "SELECT role FROM users WHERE user_id=? AND disabled=0", (actor_id,)
-            ).fetchone()
             target = db.execute(
                 "SELECT role FROM users WHERE user_id=?", (user_id,)
             ).fetchone()
@@ -273,6 +269,7 @@ class AccessControlStore:
                 raise PermissionError("use the self-service password change for your own account")
             if target["role"] == "owner":
                 raise PermissionError("the owner account cannot be reset by a team administrator")
+            new_salt, new_digest = self._password(new_password)
             db.execute(
                 "UPDATE users SET password_salt=?,password_hash=? WHERE user_id=?",
                 (new_salt, new_digest, user_id),
