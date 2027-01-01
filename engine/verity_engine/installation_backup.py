@@ -156,6 +156,25 @@ def _hash_file(path: Path) -> str:
             digest.update(chunk)
     return digest.hexdigest()
 
+def _verify_evidence_database(path: Path) -> bool:
+    try:
+        with sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True) as database:
+            columns = {
+                row[1] for row in database.execute("PRAGMA table_info(evidence_runs)")
+            }
+            required = {
+                "sequence", "run_id", "created_at", "scenario_id", "passed",
+                "result_json", "previous_hash", "record_hash",
+            }
+            indexes = {
+                row[1] for row in database.execute("PRAGMA index_list(evidence_runs)")
+            }
+            if not required.issubset(columns) or "idx_evidence_runs_created_at" not in indexes:
+                return False
+        return bool(EvidenceStore(path).verify_chain().get("valid"))
+    except (OSError, sqlite3.Error, ValueError):
+        return False
+
 
 def _snapshot_installation(root: Path, stage: Path) -> tuple[dict[str, dict[str, Any]], int]:
     stage.mkdir(mode=0o700)
@@ -204,7 +223,7 @@ def _snapshot_installation(root: Path, stage: Path) -> tuple[dict[str, dict[str,
         is_sqlite = relative.endswith((".sqlite3", ".sqlite", ".db"))
         if is_sqlite:
             _sqlite_snapshot(source, destination)
-            if is_evidence and not EvidenceStore(destination).verify_chain().get("valid"):
+            if is_evidence and not _verify_evidence_database(destination):
                 raise ValueError("a customer evidence database has an invalid evidence hash chain")
         else:
             if source.is_symlink() or not source.is_file():
@@ -291,7 +310,7 @@ def _validate_staged(stage: Path, manifest: dict[str, Any]) -> tuple[int, int]:
                 if not check or check[0] != "ok":
                     raise ValueError("a database in the installation backup failed its integrity check")
             if relative == "evidence.sqlite3" or _WORKSPACE_FILE.fullmatch(relative):
-                if not EvidenceStore(path).verify_chain().get("valid"):
+                if not _verify_evidence_database(path):
                     raise ValueError("an evidence database in the installation backup failed hash-chain verification")
                 evidence_count += 1
     return len(workspace_ids), evidence_count
