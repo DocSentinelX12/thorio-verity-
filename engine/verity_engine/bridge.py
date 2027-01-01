@@ -248,6 +248,9 @@ def dispatch(
             }
         elif action == "backup_evidence_store":
             database = _existing_database(request.get("database_path"))
+            source_integrity = EvidenceStore(database).verify_chain()
+            if not source_integrity.get("valid"):
+                raise ValueError("the source evidence chain is invalid; no backup was created")
             output_value = request.get("output_path")
             if not isinstance(output_value, str) or not output_value:
                 raise ValueError("output_path must be a non-empty path string")
@@ -268,10 +271,18 @@ def dispatch(
                     source.execute("PRAGMA query_only = ON")
                     with sqlite3.connect(str(destination)) as backup:
                         source.backup(backup)
+                        integrity = backup.execute("PRAGMA integrity_check").fetchone()
+                        if integrity is None or integrity[0] != "ok":
+                            raise ValueError("the copied SQLite backup failed its integrity check")
+                backup_integrity = EvidenceStore(destination).verify_chain()
+                if not backup_integrity.get("valid"):
+                    raise ValueError("the copied evidence backup failed its hash-chain verification")
                 result = {
                     "backup_path": str(destination),
                     "created": True,
-                    "integrity": "copied; verify the backup after restoring or opening it",
+                    "integrity": "verified",
+                    "records_checked": backup_integrity["records_checked"],
+                    "last_hash": backup_integrity["last_hash"],
                 }
             except BaseException:
                 destination.unlink(missing_ok=True)
