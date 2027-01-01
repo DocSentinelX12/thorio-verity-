@@ -85,6 +85,8 @@
           if (["owner","administrator"].includes(accountRole)) await refreshTeamAccess();
           const auditPanel = $("#security-audit-panel");
           if (auditPanel) auditPanel.hidden = !["owner","administrator"].includes(accountRole);
+          const recoveryPanel = $("#installation-backup-panel");
+          if (recoveryPanel) recoveryPanel.hidden = !["owner","administrator"].includes(accountRole);
           if (["owner","administrator"].includes(accountRole)) await refreshSecurityAudit();
         } catch (authError) {
           error.textContent = authError.message || "Sign-in failed.";
@@ -314,6 +316,45 @@
     }
   }
 
+  async function selectInstallationBackup() {
+    if (!browserMode) return await nativeDialog("pick_open_file", "installation-backup");
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".veritybackup";
+    return await new Promise((resolve) => {
+      input.addEventListener("change", () => resolve(input.files?.[0] || null), {once:true});
+      input.click();
+    });
+  }
+
+  async function browserInstallationBackup(action, file, passphrase) {
+    const encodedPassphrase = btoa(Array.from(new TextEncoder().encode(passphrase), byte =>
+      String.fromCharCode(byte)).join(""));
+    const response = await fetch("/api/backup/" + action, {
+      method:"POST",
+      headers:{
+        "Content-Type":"application/octet-stream",
+        "X-Thorio-Session":browserSession,
+        "X-Thorio-Account":accountSession,
+        "X-Thorio-Request":"same-origin",
+        "X-Thorio-Backup-Passphrase":encodedPassphrase
+      },
+      body:file,
+      credentials:"same-origin",
+      cache:"no-store",
+      redirect:"error"
+    });
+    if (!response.ok) {
+      const message = await response.text();
+      throw new Error(message || "The local backup operation was rejected.");
+    }
+    const payload = await response.json();
+    if (!payload || payload.ok !== true) {
+      throw new Error(payload?.error?.message || "The local backup operation failed.");
+    }
+    return payload.result;
+  }
+
   async function nativeDialog(command, kind) {
     if (!browserMode) return await window.__TAURI__.core.invoke(command, {kind});
     if (command === "pick_open_file") {
@@ -395,6 +436,21 @@
         redirect:"error"
       });
       if (!response.ok) throw new Error("The local browser service rejected the request (" + response.status + ").");
+      if (action === "backup_installation" && response.headers.get("Content-Type")?.includes("application/octet-stream")) {
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = request.browser_download_name || "thorio-verity-installation.veritybackup";
+        document.body.appendChild(anchor); anchor.click(); anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return {
+          backup_path:anchor.download,
+          encrypted:true,
+          workspace_count:Number(response.headers.get("X-Verity-Workspace-Count") || 0),
+          database_count:Number(response.headers.get("X-Verity-Database-Count") || 0)
+        };
+      }
       const payload = await response.json();
       if (payload.browser_database_path) {
         currentDatabase = payload.browser_database_path;
@@ -1093,6 +1149,97 @@
       );
     } catch (error) {
       showResult($("#evidence-result"), error.message, "error");
+    }
+  });
+
+  $("#create-installation-backup").addEventListener("click", async () => {
+    const passphrase = $("#installation-backup-passphrase").value;
+    if (passphrase.length < 12) {
+      showResult($("#installation-backup-result"), "Use a backup passphrase of at least 12 characters.", "error");
+      return;
+    }
+    try {
+      const outputPath = await nativeDialog("pick_save_file", "installation-backup");
+      if (!outputPath) return;
+      const result = await engineRequest("backup_installation", {
+        output_path:outputPath,
+        passphrase
+      });
+      showResult($("#installation-backup-result"),
+        "Complete encrypted installation backup created.\n" + result.backup_path +
+        "\n\nIncluded " + result.workspace_count + " client workspaces and " +
+        result.database_count + " customer databases. Active browser sessions were revoked in the backup.",
+        "success"
+      );
+    } catch (error) {
+      showResult($("#installation-backup-result"), error.message, "error");
+    } finally {
+      $("#installation-backup-passphrase").value = "";
+    }
+  });
+
+  $("#verify-installation-backup").addEventListener("click", async () => {
+    const passphrase = $("#installation-backup-passphrase").value;
+    if (passphrase.length < 12) {
+      showResult($("#installation-backup-result"), "Enter the backup passphrase of at least 12 characters.", "error");
+      return;
+    }
+    try {
+      const selected = await selectInstallationBackup();
+      if (!selected) return;
+      const result = browserMode
+        ? await browserInstallationBackup("verify", selected, passphrase)
+        : await engineRequest("verify_installation_backup", {
+            backup_path:selected,
+            passphrase
+          });
+      showResult($("#installation-backup-result"),
+        "Backup verified.\nCreated: " + result.created_at +
+        "\nClient workspaces: " + result.workspace_count +
+        "\nEvidence databases: " + result.evidence_database_count +
+        "\nFiles checked: " + result.file_count,
+        "success"
+      );
+    } catch (error) {
+      showResult($("#installation-backup-result"), error.message, "error");
+    } finally {
+      $("#installation-backup-passphrase").value = "";
+    }
+  });
+
+  $("#restore-installation-backup").addEventListener("click", async () => {
+    const passphrase = $("#installation-backup-passphrase").value;
+    if (passphrase.length < 12) {
+      showResult($("#installation-backup-result"), "Enter the backup passphrase of at least 12 characters.", "error");
+      return;
+    }
+    if (!window.confirm("Restore this complete customer installation? The current installation will be preserved as a separate rollback copy.")) return;
+    try {
+      const selected = await selectInstallationBackup();
+      if (!selected) return;
+      const result = browserMode
+        ? await browserInstallationBackup("restore", selected, passphrase)
+        : await engineRequest("restore_installation", {
+            backup_path:selected,
+            passphrase
+          });
+      showResult($("#installation-backup-result"),
+        "Installation restored. " + result.workspace_count +
+        " client workspaces and " + result.evidence_database_count +
+        " evidence databases were recovered." +
+        (result.previous_installation_path
+          ? "\nPrevious installation preserved at: " + result.previous_installation_path
+          : ""),
+        "success"
+      );
+      if (browserMode) {
+        accountSession = "";
+        setTimeout(() => window.location.reload(), 1500);
+      }
+    } catch (error) {
+      showResult($("#installation-backup-result"), error.message, "error");
+    } finally {
+      $("#installation-backup-passphrase").value = "";
     }
   });
 
