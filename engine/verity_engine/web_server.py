@@ -23,6 +23,8 @@ from urllib.parse import urlsplit
 
 from . import __version__
 from .bridge import dispatch
+from .access_control import AccessControlStore
+from .workspace_store import WorkspaceStore
 
 _MAX_REQUEST_BYTES = 8 * 1024 * 1024
 _MAX_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -170,6 +172,8 @@ def create_handler(
     port: int,
     database_path: Path,
 ):
+    access_store = AccessControlStore(data_directory)
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "ThorioVerityLocal/0.2"
         sys_version = ""
@@ -212,6 +216,14 @@ def create_handler(
                 self._send(403, b"Forbidden", "text/plain; charset=utf-8")
                 return
             target = urlsplit(self.path).path
+            if target == "/api/auth/status":
+                status = {
+                    "setup_required": not access_store.has_owner(),
+                    "authentication": "customer-local",
+                    "remote_access": False,
+                }
+                self._send(200, json.dumps(status).encode("utf-8"), "application/json; charset=utf-8")
+                return
             entry = _STATIC_FILES.get(target)
             if entry is None:
                 self._send(404, b"Not found", "text/plain; charset=utf-8")
@@ -236,7 +248,8 @@ def create_handler(
             self._send(200, content, content_type)
 
         def do_POST(self) -> None:
-            if urlsplit(self.path).path != "/api/engine":
+            target = urlsplit(self.path).path
+            if target not in {"/api/engine", "/api/auth/setup", "/api/auth/login", "/api/auth/logout"}:
                 self._send(404, b"Not found", "text/plain; charset=utf-8")
                 return
             if not self._host_allowed():
@@ -260,22 +273,84 @@ def create_handler(
                 self._send(413, b"Request must be between 1 byte and 8 MiB.", "text/plain; charset=utf-8")
                 return
             try:
-                raw = self.rfile.read(length)
-                request = json.loads(raw.decode("utf-8"))
+                request = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(request, dict):
+                    raise ValueError("request must be a JSON object")
+                if target.startswith("/api/auth/"):
+                    if target == "/api/auth/setup":
+                        owner = access_store.create_first_owner(request.get("username"), request.get("password"))
+                        principal = access_store.authenticate(request.get("username"), request.get("password"))
+                        account_token, expires_at = access_store.create_session(principal["user_id"])
+                        response = {"ok": True, "owner": owner, "principal": principal,
+                                    "account_session": account_token, "expires_at": expires_at}
+                    elif target == "/api/auth/login":
+                        principal = access_store.authenticate(request.get("username"), request.get("password"))
+                        account_token, expires_at = access_store.create_session(principal["user_id"])
+                        response = {"ok": True, "principal": principal,
+                                    "account_session": account_token, "expires_at": expires_at}
+                    else:
+                        account_token = self.headers.get("X-Thorio-Account", "")
+                        if account_token:
+                            access_store.revoke_session(account_token)
+                        response = {"ok": True, "signed_out": True}
+                    self._send(200, json.dumps(response, ensure_ascii=False).encode("utf-8"),
+                               "application/json; charset=utf-8")
+                    return
+
+                action = request.get("action")
+                if not access_store.has_owner():
+                    if action != "health":
+                        raise PermissionError("Set up the customer administrator account before using the browser engine.")
+                    principal = None
+                    workspace_id = None
+                else:
+                    account_token = self.headers.get("X-Thorio-Account", "")
+                    principal = access_store.resolve_session(account_token)
+                    workspace_id = request.pop("workspace_id", None)
+                    if workspace_id is not None and (
+                        not isinstance(workspace_id, str) or len(workspace_id) != 32
+                    ):
+                        raise PermissionError("access denied")
+                    access_store.authorize(principal, action, workspace_id)
+
                 with tempfile.TemporaryDirectory(prefix="verity-browser-") as temporary:
                     work_directory = Path(temporary)
                     prepared, download_path, download_name = _browser_request(
                         request, work_directory, data_directory, database_path
                     )
-                    response = dispatch(prepared)
-                    if response.get("ok"):
-                        selected_database = prepared.get("database_path") or prepared.get("evidence_database_path")
-                        if isinstance(selected_database, str):
-                            response["browser_database_path"] = selected_database
-                    if response.get("ok") and prepared.get("action") == "health":
-                        response["result"]["database_path"] = str(
-                            database_path
+                    if principal is not None:
+                        if action == "list_workspaces":
+                            response = dispatch(prepared, principal=principal,
+                                                access_store=access_store)
+                            if response.get("ok") and principal["role"] not in {"owner", "administrator"}:
+                                allowed_ids = set(access_store.list_accessible_workspaces(principal["user_id"]))
+                                response["result"]["workspaces"] = [
+                                    item for item in response["result"]["workspaces"]
+                                    if item["workspace_id"] in allowed_ids
+                                ]
+                        else:
+                            if workspace_id is not None:
+                                selected = WorkspaceStore(data_directory).open_workspace(workspace_id)
+                                selected_database = Path(selected["database_path"])
+                            else:
+                                if principal["role"] not in {"owner", "administrator"}:
+                                    raise PermissionError("access denied")
+                                selected_database = database_path
+                            for field in ("database_path", "evidence_database_path"):
+                                if field in prepared and action in _DATABASE_ACTIONS:
+                                    prepared[field] = str(selected_database)
+                            response = dispatch(
+                                prepared, principal=principal,
+                                access_store=access_store, workspace_id=workspace_id,
+                            )
+                    else:
+                        response = dispatch(prepared)
+                    if response.get("ok") and action in _DATABASE_ACTIONS:
+                        response["browser_database_path"] = str(
+                            selected_database if principal is not None else database_path
                         )
+                    if response.get("ok") and action == "health":
+                        response["result"]["database_path"] = str(database_path)
                         response["result"]["version"] = __version__
                         response["result"]["transport"] = "loopback-browser-http"
                         response["result"]["network_listener"] = True
@@ -294,6 +369,8 @@ def create_handler(
                                 response["result"][key] = download_name
             except (UnicodeDecodeError, json.JSONDecodeError):
                 response = {"id": None, "ok": False, "error": {"code": "invalid_json", "message": "Request must be valid UTF-8 JSON."}}
+            except PermissionError:
+                response = {"id": None, "ok": False, "error": {"code": "permission_denied", "message": "Authentication or workspace permission denied."}}
             except (ValueError, OSError, RuntimeError) as exc:
                 response = {"id": None, "ok": False, "error": {"code": "browser_request_failed", "message": str(exc)}}
             except Exception:
