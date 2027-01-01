@@ -355,7 +355,7 @@ def create_handler(
                         selected_database = database_path
                         if action == "list_workspaces":
                             response = dispatch(prepared, principal=principal,
-                                                access_store=access_store)
+                                                access_store=access_store, data_directory=data_directory)
                             if response.get("ok") and principal["role"] not in {"owner", "administrator"}:
                                 allowed_ids = set(access_store.list_accessible_workspaces(principal["user_id"]))
                                 response["result"]["workspaces"] = [
@@ -381,9 +381,10 @@ def create_handler(
                             response = dispatch(
                                 prepared, principal=principal,
                                 access_store=access_store, workspace_id=workspace_id,
+                                data_directory=data_directory,
                             )
                     else:
-                        response = dispatch(prepared)
+                        response = dispatch(prepared, data_directory=data_directory)
                     if response.get("ok") and (action in _DATABASE_ACTIONS or "database_path" in prepared or "evidence_database_path" in prepared):
                         response["browser_database_path"] = str(
                             selected_database if principal is not None else database_path
