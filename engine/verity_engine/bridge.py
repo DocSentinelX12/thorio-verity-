@@ -17,6 +17,11 @@ from . import __version__
 from .evidence_store import EvidenceStore
 from .workspace_store import WorkspaceStore
 from .access_control import AccessControlStore
+from .installation_backup import (
+    create_installation_backup,
+    restore_installation_backup,
+    verify_installation_backup,
+)
 from .agent_profiles import AgentProfile, compare_agent_versions
 from .suite import run_agent_suite
 from .execution import execute_and_record
@@ -52,6 +57,9 @@ _ACTION_FIELDS = {
     "audit_tool_usage": {"id", "action", "path", "allowed_tools"},
     "create_evidence_store": {"id", "action", "database_path"},
     "backup_evidence_store": {"id", "action", "database_path", "output_path"},
+    "backup_installation": {"id", "action", "output_path", "passphrase"},
+    "verify_installation_backup": {"id", "action", "backup_path", "passphrase"},
+    "restore_installation": {"id", "action", "backup_path", "passphrase"},
     "list_evidence": {"id", "action", "database_path", "limit"},
     "verify_evidence": {"id", "action", "database_path"},
     "export_passport": {"id", "action", "database_path", "run_id", "output_path"},
@@ -246,6 +254,23 @@ def dispatch(
                 "created": True,
                 "records": 0,
             }
+        elif action in {"backup_installation", "verify_installation_backup", "restore_installation"}:
+            passphrase = request.get("passphrase")
+            try:
+                if action == "backup_installation":
+                    result = create_installation_backup(
+                        data_directory, request.get("output_path"), passphrase
+                    )
+                elif action == "verify_installation_backup":
+                    result = verify_installation_backup(
+                        request.get("backup_path"), passphrase
+                    )
+                else:
+                    result = restore_installation_backup(
+                        data_directory, request.get("backup_path"), passphrase
+                    )
+            finally:
+                request["passphrase"] = None
         elif action == "backup_evidence_store":
             database = _existing_database(request.get("database_path"))
             source_integrity = EvidenceStore(database).verify_chain()
