@@ -10,11 +10,11 @@ The latest published customer release is [Thorio Verity v0.2.0](https://github.c
 
 The installers are unsigned and may display operating-system security warnings. Windows requires the supported Microsoft Edge WebView2 Runtime. Linux saved credentials require an available Secret Service implementation.
 
-## Browser access (development branch)
+## Browser access (current main branch)
 
-The integrated browser service is being added to the desktop application. In a build that includes this feature, open **Overview** and select **Open browser workspace**. Thorio Verity starts a local service on your computer and opens the same workspace in your default browser. The desktop and browser interfaces use the same local engine and evidence database.
+The current main branch includes the integrated browser service. Open **Overview** and select **Open browser workspace**. Thorio Verity starts a local service on your computer and opens the same workspace in your default browser. The desktop and browser interfaces use the same local engine and evidence database.
 
-This first browser mode is local-only. It does not allow LAN, public internet, or multi-user access. Browser mode accepts temporary API keys for a run but does not save operating-system credentials. The published v0.2.0 installers do not yet include this development feature.
+This browser mode is loopback-only. It does not allow LAN or public internet access. It includes customer-local accounts, roles, and per-workspace access grants. Browser mode accepts temporary API keys for a run but does not save operating-system credentials. The published v0.2.0 installers predate this browser and account-security functionality.
 
 ## 2. Create your local evidence workspace
 
