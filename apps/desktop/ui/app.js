@@ -77,6 +77,7 @@
           gate.hidden = true;
           const teamPanel = $("#team-access-panel");
           if (teamPanel) teamPanel.hidden = !["owner","administrator"].includes(accountRole);
+          $("#account-sign-out").hidden = false;
           await refreshClientWorkspaces();
           await refreshDashboard();
           if (["owner","administrator"].includes(accountRole)) await refreshTeamAccess();
@@ -205,6 +206,17 @@
       showResult($("#team-access-result"), error.message, "error");
     } finally {
       button.disabled = false;
+    }
+  });
+
+  $("#account-sign-out").addEventListener("click", async () => {
+    if (!browserMode || !accountSession) return;
+    try {
+      await customerAuthPost("/api/auth/logout", {});
+    } finally {
+      accountSession = "";
+      currentWorkspaceId = "";
+      window.location.reload();
     }
   });
 
