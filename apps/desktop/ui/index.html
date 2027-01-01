@@ -26,7 +26,25 @@
       <p class="muted small">Passwords must be at least 12 characters. Thorio does not receive or store your account details.</p>
     </div>
   </section>
-  <div class="app-shell">
+  <section id="password-reset-gate" class="auth-gate" hidden aria-labelledby="password-reset-title">
+    <div class="auth-card">
+      <div class="brand-mark">V</div>
+      <div class="eyebrow">CUSTOMER ACCOUNT RECOVERY</div>
+      <h1 id="password-reset-title">Choose a new password</h1>
+      <p>Your customer administrator reset your temporary password. Choose a private password before continuing.</p>
+      <form id="required-password-change-form" class="team-form">
+        <label for="required-current-password">Temporary password</label>
+        <input id="required-current-password" type="password" autocomplete="current-password" minlength="12" maxlength="1024" required>
+        <label for="required-new-password">New password</label>
+        <input id="required-new-password" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
+        <label for="required-confirm-password">Confirm new password</label>
+        <input id="required-confirm-password" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
+        <button class="primary-button" type="submit">Save new password and continue</button>
+      </form>
+      <div id="required-password-change-result" class="result-box" role="status" aria-live="polite">A password change is required to continue.</div>
+    </div>
+  </section>
+  <div class="app-shell" id="app-shell">
     <aside class="sidebar">
       <a class="brand" href="#" aria-label="Thorio Verity home">
         <span class="brand-mark">V</span>
@@ -128,6 +146,17 @@
           <div id="team-access-result" class="result-box" role="status" aria-live="polite">Choose a team member and client workspace.</div>
           <div class="eyebrow">CUSTOMER TEAM</div>
           <div id="team-user-list" class="workspace-list"><p class="muted">Loading team accounts…</p></div>
+          <div class="divider-line"></div>
+          <div class="eyebrow">ACCOUNT RECOVERY</div>
+          <form id="team-password-reset-form" class="team-form">
+            <label class="field-label" for="team-reset-user">Team member account</label>
+            <select id="team-reset-user" required></select>
+            <label class="field-label" for="team-reset-password">Temporary replacement password</label>
+            <input id="team-reset-password" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
+            <button class="subtle-button" type="submit">Reset selected account password</button>
+          </form>
+          <p class="muted small">The reset signs out that person's active sessions. They must choose a new password before using the product again. Only the owner can reset another administrator account. The owner account itself cannot be reset here.</p>
+          <div id="team-password-reset-result" class="result-box" role="status" aria-live="polite">No account password has been reset.</div>
         </div>
         <div id="security-audit-panel" class="panel" hidden>
           <div class="panel-heading"><div><div class="eyebrow">SECURITY OVERSIGHT</div><h3>Security activity</h3></div><button class="subtle-button" id="refresh-security-audit" type="button">Refresh history</button></div>

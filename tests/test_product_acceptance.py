@@ -1416,7 +1416,40 @@ for line in sys.stdin:
                     "username": "browser-tester",
                     "password": "browser-tester-password-1",
                 })
-                account_token = browser_tester_login["account_session"]
+                old_browser_tester_session = browser_tester_login["account_session"]
+                browser_auth_post("/api/auth/reset-user-password", {
+                    "user_id": browser_tester["user_id"],
+                    "new_password": "browser-temporary-password-1",
+                })
+                revoked_session_request = urllib.request.Request(
+                    browser_origin + "/api/auth/users",
+                    headers={
+                        "X-Thorio-Account": old_browser_tester_session,
+                    },
+                    method="GET",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as revoked_session_error:
+                    urllib.request.urlopen(revoked_session_request, timeout=5)
+                self.assertEqual(revoked_session_error.exception.code, 403)
+                browser_reset_login = browser_auth_post("/api/auth/login", {
+                    "username": "browser-tester",
+                    "password": "browser-temporary-password-1",
+                })
+                self.assertTrue(browser_reset_login["principal"]["password_reset_required"])
+                account_token = browser_reset_login["account_session"]
+                with self.assertRaises(urllib.error.HTTPError) as blocked_until_password_change:
+                    browser_post({"id": "browser-reset-gate", "action": "health"})
+                self.assertEqual(blocked_until_password_change.exception.code, 403)
+                browser_password_change = browser_auth_post("/api/auth/change-password", {
+                    "current_password": "browser-temporary-password-1",
+                    "new_password": "browser-final-password-strong-1",
+                })
+                account_token = browser_password_change["account_session"]
+                self.assertFalse(
+                    browser_identity.authenticate(
+                        "browser-tester", "browser-final-password-strong-1"
+                    )["password_reset_required"]
+                )
                 denied_browser_restore = urllib.request.Request(
                     browser_origin + "/api/backup/restore",
                     data=browser_backup_path.read_bytes(),
@@ -1562,6 +1595,27 @@ for line in sys.stdin:
                 self.assertFalse(duplicate_owner["ok"])
                 self.assertEqual(duplicate_owner["error"]["code"], "permission_denied")
 
+                legacy_identity_root = root / "legacy-identity"
+                legacy_identity_root.mkdir()
+                with sqlite3.connect(legacy_identity_root / "access-control.sqlite3") as legacy_db:
+                    legacy_db.execute(
+                        """CREATE TABLE users (
+                            user_id TEXT PRIMARY KEY,
+                            username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                            password_salt BLOB NOT NULL,
+                            password_hash BLOB NOT NULL,
+                            role TEXT NOT NULL CHECK(role IN ('owner','administrator','tester','reviewer')),
+                            disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1)),
+                            created_at TEXT NOT NULL
+                        )"""
+                    )
+                AccessControlStore(legacy_identity_root)
+                with sqlite3.connect(legacy_identity_root / "access-control.sqlite3") as migrated_db:
+                    migrated_columns = {
+                        row[1] for row in migrated_db.execute("PRAGMA table_info(users)")
+                    }
+                self.assertIn("password_reset_required", migrated_columns)
+
                 identity = AccessControlStore(workspace_root)
                 owner = identity.authenticate("agency-owner", "owner-password-strong-1")
                 tester = identity.create_user(
@@ -1591,6 +1645,46 @@ for line in sys.stdin:
                 )
                 with self.assertRaises(PermissionError):
                     identity.authenticate("password-change-user", "initial-password-strong-1")
+                reset_session, _ = identity.create_session(password_user["user_id"])
+                identity.reset_user_password(
+                    owner["user_id"], password_user["user_id"],
+                    "admin-temporary-password-1",
+                )
+                with self.assertRaises(PermissionError):
+                    identity.resolve_session(reset_session)
+                reset_principal = identity.authenticate(
+                    "password-change-user", "admin-temporary-password-1"
+                )
+                self.assertTrue(reset_principal["password_reset_required"])
+                temporary_session, _ = identity.create_session(password_user["user_id"])
+                temporary_principal = identity.resolve_session(temporary_session)
+                with self.assertRaises(PermissionError):
+                    identity.authorize(temporary_principal, "health")
+                identity.change_password(
+                    password_user["user_id"], "admin-temporary-password-1",
+                    "post-reset-password-strong-1",
+                )
+                self.assertFalse(identity.authenticate(
+                    "password-change-user", "post-reset-password-strong-1"
+                )["password_reset_required"])
+                with self.assertRaises(PermissionError):
+                    identity.reset_user_password(
+                        tester["user_id"], reviewer["user_id"],
+                        "unauthorized-reset-password-1",
+                    )
+                with self.assertRaises(PermissionError):
+                    identity.reset_user_password(
+                        owner["user_id"], owner["user_id"],
+                        "owner-reset-password-1",
+                    )
+                identity.change_password(
+                    tester["user_id"], "tester-password-strong-1",
+                    "tester-password-final-1",
+                )
+                identity.change_password(
+                    reviewer["user_id"], "reviewer-password-strong-1",
+                    "reviewer-password-final-1",
+                )
                 tester_token, _ = identity.create_session(tester["user_id"])
                 reviewer_token, _ = identity.create_session(reviewer["user_id"])
                 tester_principal = identity.resolve_session(tester_token)

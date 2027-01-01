@@ -27,6 +27,25 @@
 
   let pendingBrowserUpload = null;
 
+  async function completeBrowserSignIn(principal) {
+    accountRole = principal.role;
+    const teamPanel = $("#team-access-panel");
+    if (teamPanel) teamPanel.hidden = !["owner","administrator"].includes(accountRole);
+    const createWorkspacePanel = $("#create-workspace-panel");
+    if (createWorkspacePanel) createWorkspacePanel.hidden = !["owner","administrator"].includes(accountRole);
+    $("#account-sign-out").hidden = false;
+    const accountSecurityPanel = $("#account-security-panel");
+    if (accountSecurityPanel) accountSecurityPanel.hidden = false;
+    await refreshClientWorkspaces();
+    await refreshDashboard();
+    if (["owner","administrator"].includes(accountRole)) await refreshTeamAccess();
+    const auditPanel = $("#security-audit-panel");
+    if (auditPanel) auditPanel.hidden = !["owner","administrator"].includes(accountRole);
+    const recoveryPanel = $("#installation-backup-panel");
+    if (recoveryPanel) recoveryPanel.hidden = !["owner","administrator"].includes(accountRole);
+    if (["owner","administrator"].includes(accountRole)) await refreshSecurityAudit();
+  }
+
   async function initializeBrowserAuthentication() {
     if (!browserMode) return;
     const recoveryPanel = $("#installation-backup-panel");
@@ -75,23 +94,17 @@
           if (!response.ok || payload.ok !== true) throw new Error(payload.error?.message || "Sign-in failed.");
           accountSession = payload.account_session;
           accountRole = payload.principal.role;
+          if (payload.principal.password_reset_required === true) {
+            gate.hidden = true;
+            $("#app-shell").hidden = true;
+            $("#password-reset-gate").hidden = false;
+            $("#required-current-password").value = password.value;
+            password.value = "";
+            return;
+          }
           password.value = "";
           gate.hidden = true;
-          const teamPanel = $("#team-access-panel");
-          if (teamPanel) teamPanel.hidden = !["owner","administrator"].includes(accountRole);
-          const createWorkspacePanel = $("#create-workspace-panel");
-          if (createWorkspacePanel) createWorkspacePanel.hidden = !["owner","administrator"].includes(accountRole);
-          $("#account-sign-out").hidden = false;
-          const accountSecurityPanel = $("#account-security-panel");
-          if (accountSecurityPanel) accountSecurityPanel.hidden = false;
-          await refreshClientWorkspaces();
-          await refreshDashboard();
-          if (["owner","administrator"].includes(accountRole)) await refreshTeamAccess();
-          const auditPanel = $("#security-audit-panel");
-          if (auditPanel) auditPanel.hidden = !["owner","administrator"].includes(accountRole);
-          const recoveryPanel = $("#installation-backup-panel");
-          if (recoveryPanel) recoveryPanel.hidden = !["owner","administrator"].includes(accountRole);
-          if (["owner","administrator"].includes(accountRole)) await refreshSecurityAudit();
+          await completeBrowserSignIn(payload.principal);
         } catch (authError) {
           error.textContent = authError.message || "Sign-in failed.";
         } finally {
@@ -114,15 +127,26 @@
     const workspacesPayload = await engineRequest("list_workspaces");
     const userSelect = $("#team-access-user");
     const workspaceSelect = $("#team-access-workspace");
+    const resetUserSelect = $("#team-reset-user");
     const userList = $("#team-user-list");
     userSelect.replaceChildren();
     workspaceSelect.replaceChildren();
+    resetUserSelect.replaceChildren();
+    resetUserSelect.appendChild(new Option("Choose an account to reset",""));
     userList.replaceChildren();
     usersPayload.users.forEach((user) => {
       const option = document.createElement("option");
       option.value = user.user_id;
       option.textContent = user.username + " (" + user.role + ")";
       userSelect.appendChild(option);
+      const canResetTarget = !user.disabled && user.role !== "owner" &&
+        (accountRole === "owner" || user.role !== "administrator");
+      if (canResetTarget) {
+        const resetOption = document.createElement("option");
+        resetOption.value = user.user_id;
+        resetOption.textContent = user.username + " (" + user.role + ")";
+        resetUserSelect.appendChild(resetOption);
+      }
       const row = document.createElement("div");
       row.className = "workspace-item";
       const details = document.createElement("div");
@@ -160,6 +184,7 @@
       workspaceSelect.appendChild(option);
     });
     if (!usersPayload.users.length) userList.textContent = "No team accounts have been created.";
+    if (!resetUserSelect.options.length) resetUserSelect.appendChild(new Option("No resettable accounts",""));
     if (!workspacesPayload.workspaces.length) workspaceSelect.appendChild(new Option("Create a client workspace first",""));
     await refreshSelectedWorkspaceGrant();
   }
@@ -232,6 +257,34 @@
     return payload;
   }
 
+  $("#required-password-change-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector("button[type=submit]");
+    const currentPassword = $("#required-current-password").value;
+    const newPassword = $("#required-new-password").value;
+    if (newPassword !== $("#required-confirm-password").value) {
+      showResult($("#required-password-change-result"), "The new passwords do not match.", "error");
+      return;
+    }
+    button.disabled = true;
+    try {
+      const result = await customerAuthPost("/api/auth/change-password", {
+        current_password:currentPassword,
+        new_password:newPassword
+      });
+      accountSession = result.account_session;
+      form.reset();
+      $("#password-reset-gate").hidden = true;
+      $("#app-shell").hidden = false;
+      await completeBrowserSignIn({role:accountRole});
+    } catch (error) {
+      showResult($("#required-password-change-result"), error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   $("#password-change-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -274,6 +327,36 @@
       await refreshTeamAccess();
     } catch (error) {
       showResult($("#team-user-result"), error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("#team-password-reset-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector("button[type=submit]");
+    const userId = $("#team-reset-user").value;
+    const newPassword = $("#team-reset-password").value;
+    if (!userId) {
+      showResult($("#team-password-reset-result"), "Choose a team member account to reset.", "error");
+      return;
+    }
+    button.disabled = true;
+    try {
+      await customerAuthPost("/api/auth/reset-user-password", {
+        user_id:userId,
+        new_password:newPassword
+      });
+      form.reset();
+      showResult(
+        $("#team-password-reset-result"),
+        "Temporary password set. All existing sessions were revoked. The team member must choose a new password before continuing.",
+        "success"
+      );
+      await refreshTeamAccess();
+    } catch (error) {
+      showResult($("#team-password-reset-result"), error.message, "error");
     } finally {
       button.disabled = false;
     }

@@ -10,11 +10,11 @@ The latest published customer release is [Thorio Verity v0.2.0](https://github.c
 
 The installers are unsigned and may display operating-system security warnings. Windows requires the supported Microsoft Edge WebView2 Runtime. Linux saved credentials require an available Secret Service implementation.
 
-## Browser access (development branch)
+## Browser access (current main branch)
 
-The integrated browser service is being added to the desktop application. In a build that includes this feature, open **Overview** and select **Open browser workspace**. Thorio Verity starts a local service on your computer and opens the same workspace in your default browser. The desktop and browser interfaces use the same local engine and evidence database.
+The current main branch includes the integrated browser service. Open **Overview** and select **Open browser workspace**. Thorio Verity starts a local service on your computer and opens the same workspace in your default browser. The desktop and browser interfaces use the same local engine and evidence database.
 
-This first browser mode is local-only. It does not allow LAN, public internet, or multi-user access. Browser mode accepts temporary API keys for a run but does not save operating-system credentials. The published v0.2.0 installers do not yet include this development feature.
+This browser mode is loopback-only. It does not allow LAN or public internet access. It includes customer-local accounts, roles, and per-workspace access grants. Browser mode accepts temporary API keys for a run but does not save operating-system credentials. The published v0.2.0 installers predate this browser and account-security functionality.
 
 ## 2. Create your local evidence workspace
 
@@ -62,7 +62,7 @@ Return to **Evidence history** and select **Back up database**. Save the backup 
 
 ## Important product limits
 
-- The current desktop edition is local and single-workspace. It does not include multi-client agency workspaces, team roles, or client portals.
+- The local browser edition includes customer-local accounts, team roles, separate client workspaces, and per-workspace access grants. The browser service is loopback-only and is not a remote multi-user server or client portal. Desktop local mode remains governed by the operating-system user boundary.
 - The Scenario Lab adapter tests one prompt and response per scenario. The integrated workflow engine supports bounded multi-turn tool calling only with compatible OpenAI-style endpoints and explicitly allowlisted MCP tools.
 - MCP stdio is supported. Streamable HTTP and arbitrary agent-framework runtimes are not implemented.
 - Trace review imports supported OTLP JSON files. It is not a live trace collector.

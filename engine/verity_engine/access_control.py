@@ -90,6 +90,7 @@ class AccessControlStore:
                     password_hash BLOB NOT NULL,
                     role TEXT NOT NULL CHECK(role IN ('owner','administrator','tester','reviewer')),
                     disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1)),
+                    password_reset_required INTEGER NOT NULL DEFAULT 0 CHECK(password_reset_required IN (0,1)),
                     created_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS workspace_grants (
@@ -130,6 +131,12 @@ class AccessControlStore:
                     SELECT RAISE(ABORT, 'security audit records are append-only');
                 END;
             """)
+            user_columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
+            if "password_reset_required" not in user_columns:
+                db.execute(
+                    "ALTER TABLE users ADD COLUMN password_reset_required "
+                    "INTEGER NOT NULL DEFAULT 0 CHECK(password_reset_required IN (0,1))"
+                )
         try:
             os.chmod(self.path, 0o600)
         except OSError:
@@ -191,13 +198,13 @@ class AccessControlStore:
         with self._connect() as db:
             self._require_role(db, actor_id, {"owner", "administrator"})
             db.execute(
-                "INSERT INTO users(user_id,username,password_salt,password_hash,role,created_at) VALUES(?,?,?,?,?,?)",
-                (user_id, username, salt, digest, role, _stamp(_now())),
+                "INSERT INTO users(user_id,username,password_salt,password_hash,role,password_reset_required,created_at) VALUES(?,?,?,?,?,?,?)",
+                (user_id, username, salt, digest, role, 1, _stamp(_now())),
             )
             self._audit(db, actor_id, "create_user", user_id, "allowed")
         return {"user_id": user_id, "username": username, "role": role}
 
-    def authenticate(self, username: str, password: str) -> dict[str, str]:
+    def authenticate(self, username: str, password: str) -> dict[str, Any]:
         username = self._username(username)
         with self._connect() as db:
             username_key = username.casefold()
@@ -212,7 +219,7 @@ class AccessControlStore:
                 db.commit()
                 raise PermissionError("sign-in is temporarily unavailable; try again later")
             row = db.execute(
-                "SELECT user_id,username,password_salt,password_hash,role,disabled FROM users WHERE username=? COLLATE NOCASE",
+                "SELECT user_id,username,password_salt,password_hash,role,disabled,password_reset_required FROM users WHERE username=? COLLATE NOCASE",
                 (username,),
             ).fetchone()
             # Perform a scrypt operation for unknown usernames too, reducing account enumeration timing.
@@ -229,7 +236,8 @@ class AccessControlStore:
                 db.commit()
                 raise PermissionError("sign-in failed")
             db.execute("DELETE FROM login_attempts WHERE username_key=?", (username_key,))
-            return {"user_id": row["user_id"], "username": row["username"], "role": row["role"]}
+            return {"user_id": row["user_id"], "username": row["username"], "role": row["role"],
+                    "password_reset_required": bool(row["password_reset_required"])}
 
     def change_password(self, user_id: str, current_password: str, new_password: str) -> None:
         """Change one customer's own password and invalidate every existing session."""
@@ -250,11 +258,44 @@ class AccessControlStore:
             if not hmac.compare_digest(supplied, row["password_hash"]):
                 raise PermissionError("current password is incorrect")
             db.execute(
-                "UPDATE users SET password_salt=?,password_hash=? WHERE user_id=?",
+                "UPDATE users SET password_salt=?,password_hash=?,password_reset_required=0 WHERE user_id=?",
                 (new_salt, new_digest, user_id),
             )
             db.execute("UPDATE sessions SET revoked=1 WHERE user_id=?", (user_id,))
             self._audit(db, user_id, "change_password", None, "allowed")
+
+    def reset_user_password(self, actor_id: str, user_id: str, new_password: str) -> None:
+        """Reset a non-owner account and require a new password at next sign-in."""
+        new_salt, new_digest = self._password(new_password)
+        with self._connect() as db:
+            actor = db.execute(
+                "SELECT role,disabled FROM users WHERE user_id=?", (actor_id,)
+            ).fetchone()
+            if actor is None or actor["disabled"] or actor["role"] not in {"owner", "administrator"}:
+                raise PermissionError("administrator permission required")
+            if actor_id == user_id:
+                raise PermissionError("use the self-service password change for your own account")
+            target = db.execute(
+                "SELECT role,disabled,username FROM users WHERE user_id=?", (user_id,)
+            ).fetchone()
+            if target is None:
+                raise FileNotFoundError("account was not found")
+            if target["disabled"]:
+                raise PermissionError("disabled accounts cannot have their password reset")
+            if target["role"] == "owner":
+                raise PermissionError("the owner account cannot be reset by this action")
+            if target["role"] == "administrator" and actor["role"] != "owner":
+                raise PermissionError("only the owner can reset an administrator account")
+            db.execute(
+                "UPDATE users SET password_salt=?,password_hash=?,password_reset_required=1 WHERE user_id=?",
+                (new_salt, new_digest, user_id),
+            )
+            db.execute("UPDATE sessions SET revoked=1 WHERE user_id=?", (user_id,))
+            db.execute(
+                "DELETE FROM login_attempts WHERE username_key=?",
+                (target["username"].casefold(),),
+            )
+            self._audit(db, actor_id, "reset_user_password", user_id, "allowed")
 
     def create_session(self, user_id: str) -> tuple[str, str]:
         token = secrets.token_urlsafe(32)
@@ -272,19 +313,20 @@ class AccessControlStore:
             self._audit(db, user_id, "create_session", None, "allowed")
         return token, _stamp(expires)
 
-    def resolve_session(self, token: str) -> dict[str, str]:
+    def resolve_session(self, token: str) -> dict[str, Any]:
         if not isinstance(token, str) or not 32 <= len(token) <= 256:
             raise PermissionError("authentication required")
         token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
         with self._connect() as db:
             row = db.execute(
-                """SELECT u.user_id,u.username,u.role,s.expires_at,s.revoked,u.disabled
+                """SELECT u.user_id,u.username,u.role,u.password_reset_required,s.expires_at,s.revoked,u.disabled
                    FROM sessions s JOIN users u ON u.user_id=s.user_id WHERE s.token_hash=?""",
                 (token_hash,),
             ).fetchone()
             if row is None or row["revoked"] or row["disabled"] or _now() >= datetime.fromisoformat(row["expires_at"]):
                 raise PermissionError("session is invalid or expired")
-            return {"user_id": row["user_id"], "username": row["username"], "role": row["role"]}
+            return {"user_id": row["user_id"], "username": row["username"], "role": row["role"],
+                    "password_reset_required": bool(row["password_reset_required"])}
 
     def revoke_session(self, token: str) -> None:
         token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
@@ -368,15 +410,18 @@ class AccessControlStore:
                 db.execute("UPDATE sessions SET revoked=1 WHERE user_id=?", (user_id,))
             self._audit(db, actor_id, "disable_user" if disabled else "enable_user", user_id, "allowed")
 
-    def authorize(self, principal: dict[str, str], action: str, workspace_id: str | None = None) -> None:
+    def authorize(self, principal: dict[str, Any], action: str, workspace_id: str | None = None) -> None:
         permission = _ACTION_PERMISSIONS.get(action)
         if permission is None:
             raise PermissionError("action is not authorized")
         user_id = principal.get("user_id")
         with self._connect() as db:
-            row = db.execute("SELECT role,disabled FROM users WHERE user_id=?", (user_id,)).fetchone()
+            row = db.execute("SELECT role,disabled,password_reset_required FROM users WHERE user_id=?", (user_id,)).fetchone()
             if row is None or row["disabled"]:
                 raise PermissionError("access denied")
+            if row["password_reset_required"]:
+                self._audit(db, user_id, action, workspace_id, "password_change_required")
+                raise PermissionError("password change is required before using this installation")
             role = row["role"]
             role_ok = "*" in _ROLE_PERMISSIONS[role] or permission in _ROLE_PERMISSIONS[role]
             workspace_ok = role in {"owner", "administrator"}
