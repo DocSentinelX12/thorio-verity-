@@ -101,6 +101,12 @@ class AccessControlStore:
                     revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1))
                 );
                 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+                CREATE TABLE IF NOT EXISTS login_attempts (
+                    username_key TEXT NOT NULL,
+                    attempted_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_login_attempts_time
+                    ON login_attempts(username_key, attempted_at);
                 CREATE TABLE IF NOT EXISTS security_audit (
                     event_id INTEGER PRIMARY KEY AUTOINCREMENT,
                     user_id TEXT,
@@ -180,6 +186,16 @@ class AccessControlStore:
     def authenticate(self, username: str, password: str) -> dict[str, str]:
         username = self._username(username)
         with self._connect() as db:
+            username_key = username.casefold()
+            cutoff = _stamp(_now() - timedelta(minutes=15))
+            db.execute("DELETE FROM login_attempts WHERE attempted_at < ?", (cutoff,))
+            recent_attempts = db.execute(
+                "SELECT COUNT(*) FROM login_attempts WHERE username_key=? AND attempted_at>=?",
+                (username_key, cutoff),
+            ).fetchone()[0]
+            if recent_attempts >= 10:
+                self._audit(db, None, "sign_in", None, "rate_limited")
+                raise PermissionError("sign-in is temporarily unavailable; try again later")
             row = db.execute(
                 "SELECT user_id,username,password_salt,password_hash,role,disabled FROM users WHERE username=? COLLATE NOCASE",
                 (username,),
@@ -191,7 +207,12 @@ class AccessControlStore:
             valid = hmac.compare_digest(supplied, expected) and row is not None and not row["disabled"]
             self._audit(db, row["user_id"] if row else None, "sign_in", None, "allowed" if valid else "denied")
             if not valid:
+                db.execute(
+                    "INSERT INTO login_attempts(username_key,attempted_at) VALUES(?,?)",
+                    (username_key, _stamp(_now())),
+                )
                 raise PermissionError("sign-in failed")
+            db.execute("DELETE FROM login_attempts WHERE username_key=?", (username_key,))
             return {"user_id": row["user_id"], "username": row["username"], "role": row["role"]}
 
     def create_session(self, user_id: str) -> tuple[str, str]:
