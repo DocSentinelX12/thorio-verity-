@@ -82,6 +82,8 @@
           const createWorkspacePanel = $("#create-workspace-panel");
           if (createWorkspacePanel) createWorkspacePanel.hidden = !["owner","administrator"].includes(accountRole);
           $("#account-sign-out").hidden = false;
+          const accountSecurityPanel = $("#account-security-panel");
+          if (accountSecurityPanel) accountSecurityPanel.hidden = false;
           await refreshClientWorkspaces();
           await refreshDashboard();
           if (["owner","administrator"].includes(accountRole)) await refreshTeamAccess();
@@ -229,6 +231,33 @@
     if (!response.ok || payload.ok !== true) throw new Error(payload.error?.message || "Customer access update failed.");
     return payload;
   }
+
+  $("#password-change-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector("button[type=submit]");
+    const currentPassword = $("#current-account-password").value;
+    const newPassword = $("#new-account-password").value;
+    const confirmation = $("#confirm-account-password").value;
+    if (newPassword !== confirmation) {
+      showResult($("#password-change-result"), "The new passwords do not match.", "error");
+      return;
+    }
+    button.disabled = true;
+    try {
+      const result = await customerAuthPost("/api/auth/change-password", {
+        current_password:currentPassword,
+        new_password:newPassword
+      });
+      accountSession = result.account_session;
+      form.reset();
+      showResult($("#password-change-result"), "Password updated. Other active sessions have been signed out.", "success");
+    } catch (error) {
+      showResult($("#password-change-result"), error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
 
   $("#team-user-form").addEventListener("submit", async (event) => {
     event.preventDefault();

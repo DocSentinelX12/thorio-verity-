@@ -231,6 +231,31 @@ class AccessControlStore:
             db.execute("DELETE FROM login_attempts WHERE username_key=?", (username_key,))
             return {"user_id": row["user_id"], "username": row["username"], "role": row["role"]}
 
+    def change_password(self, user_id: str, current_password: str, new_password: str) -> None:
+        """Change one customer's own password and invalidate every existing session."""
+        if not isinstance(current_password, str) or not 12 <= len(current_password) <= 1024:
+            raise PermissionError("current password is incorrect")
+        new_salt, new_digest = self._password(new_password)
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT password_salt,password_hash,disabled FROM users WHERE user_id=?",
+                (user_id,),
+            ).fetchone()
+            if row is None or row["disabled"]:
+                raise PermissionError("account is unavailable")
+            supplied = hashlib.scrypt(
+                current_password.encode("utf-8"),
+                salt=row["password_salt"], n=2**14, r=8, p=1, dklen=32,
+            )
+            if not hmac.compare_digest(supplied, row["password_hash"]):
+                raise PermissionError("current password is incorrect")
+            db.execute(
+                "UPDATE users SET password_salt=?,password_hash=? WHERE user_id=?",
+                (new_salt, new_digest, user_id),
+            )
+            db.execute("UPDATE sessions SET revoked=1 WHERE user_id=?", (user_id,))
+            self._audit(db, user_id, "change_password", None, "allowed")
+
     def create_session(self, user_id: str) -> tuple[str, str]:
         token = secrets.token_urlsafe(32)
         token_hash = hashlib.sha256(token.encode("ascii")).hexdigest()

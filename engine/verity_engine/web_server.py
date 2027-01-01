@@ -282,7 +282,7 @@ def create_handler(
 
         def do_POST(self) -> None:
             target = urlsplit(self.path).path
-            if target not in {"/api/engine", "/api/auth/setup", "/api/auth/login", "/api/auth/logout", "/api/auth/users", "/api/auth/workspace-access", "/api/auth/disable-user", "/api/backup/restore", "/api/backup/verify"}:
+            if target not in {"/api/engine", "/api/auth/setup", "/api/auth/login", "/api/auth/logout", "/api/auth/users", "/api/auth/workspace-access", "/api/auth/disable-user", "/api/auth/change-password", "/api/backup/restore", "/api/backup/verify"}:
                 self._send(404, b"Not found", "text/plain; charset=utf-8")
                 return
             if not self._host_allowed():
@@ -385,6 +385,17 @@ def create_handler(
                             request.get("disabled", True),
                         )
                         response = {"ok": True, "updated": True}
+                    elif target == "/api/auth/change-password":
+                        actor = access_store.resolve_session(self.headers.get("X-Thorio-Account", ""))
+                        access_store.change_password(
+                            actor["user_id"], request.get("current_password"),
+                            request.get("new_password"),
+                        )
+                        account_token, expires_at = access_store.create_session(actor["user_id"])
+                        response = {
+                            "ok": True, "account_session": account_token,
+                            "expires_at": expires_at,
+                        }
                     else:
                         account_token = self.headers.get("X-Thorio-Account", "")
                         if account_token:

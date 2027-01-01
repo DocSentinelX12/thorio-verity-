@@ -1570,6 +1570,27 @@ for line in sys.stdin:
                 reviewer = identity.create_user(
                     owner["user_id"], "client-reviewer", "reviewer-password-strong-1", "reviewer"
                 )
+                password_user = identity.create_user(
+                    owner["user_id"], "password-change-user", "initial-password-strong-1", "tester"
+                )
+                password_session, _ = identity.create_session(password_user["user_id"])
+                with self.assertRaises(PermissionError):
+                    identity.change_password(
+                        password_user["user_id"], "incorrect-current-password-1",
+                        "replacement-password-strong-1",
+                    )
+                identity.change_password(
+                    password_user["user_id"], "initial-password-strong-1",
+                    "replacement-password-strong-1",
+                )
+                with self.assertRaises(PermissionError):
+                    identity.resolve_session(password_session)
+                self.assertEqual(
+                    identity.authenticate("password-change-user", "replacement-password-strong-1")["user_id"],
+                    password_user["user_id"],
+                )
+                with self.assertRaises(PermissionError):
+                    identity.authenticate("password-change-user", "initial-password-strong-1")
                 tester_token, _ = identity.create_session(tester["user_id"])
                 reviewer_token, _ = identity.create_session(reviewer["user_id"])
                 tester_principal = identity.resolve_session(tester_token)
