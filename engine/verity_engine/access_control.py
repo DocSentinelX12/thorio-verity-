@@ -204,7 +204,7 @@ class AccessControlStore:
             self._audit(db, actor_id, "create_user", user_id, "allowed")
         return {"user_id": user_id, "username": username, "role": role}
 
-    def authenticate(self, username: str, password: str) -> dict[str, str]:
+    def authenticate(self, username: str, password: str) -> dict[str, Any]:
         username = self._username(username)
         with self._connect() as db:
             username_key = username.casefold()
@@ -315,13 +315,14 @@ class AccessControlStore:
         token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
         with self._connect() as db:
             row = db.execute(
-                """SELECT u.user_id,u.username,u.role,s.expires_at,s.revoked,u.disabled
+                """SELECT u.user_id,u.username,u.role,u.password_reset_required,s.expires_at,s.revoked,u.disabled
                    FROM sessions s JOIN users u ON u.user_id=s.user_id WHERE s.token_hash=?""",
                 (token_hash,),
             ).fetchone()
             if row is None or row["revoked"] or row["disabled"] or _now() >= datetime.fromisoformat(row["expires_at"]):
                 raise PermissionError("session is invalid or expired")
-            return {"user_id": row["user_id"], "username": row["username"], "role": row["role"]}
+            return {"user_id": row["user_id"], "username": row["username"], "role": row["role"],
+                    "password_reset_required": bool(row["password_reset_required"])}
 
     def revoke_session(self, token: str) -> None:
         token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
@@ -411,9 +412,12 @@ class AccessControlStore:
             raise PermissionError("action is not authorized")
         user_id = principal.get("user_id")
         with self._connect() as db:
-            row = db.execute("SELECT role,disabled FROM users WHERE user_id=?", (user_id,)).fetchone()
+            row = db.execute("SELECT role,disabled,password_reset_required FROM users WHERE user_id=?", (user_id,)).fetchone()
             if row is None or row["disabled"]:
                 raise PermissionError("access denied")
+            if row["password_reset_required"]:
+                self._audit(db, user_id, action, workspace_id, "password_change_required")
+                raise PermissionError("password change is required before using this installation")
             role = row["role"]
             role_ok = "*" in _ROLE_PERMISSIONS[role] or permission in _ROLE_PERMISSIONS[role]
             workspace_ok = role in {"owner", "administrator"}
