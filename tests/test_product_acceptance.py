@@ -1271,6 +1271,67 @@ for line in sys.stdin:
                 browser_http.server_close()
                 browser_thread.join(timeout=5)
 
+            # Agency client workspaces must use physically separate evidence databases.
+            from verity_engine.workspace_store import default_data_directory
+            workspace_root = root / "agency-workspaces"
+            with patch("verity_engine.workspace_store.default_data_directory", return_value=workspace_root):
+                listed_empty = dispatch({"id": "workspace-list-empty", "action": "list_workspaces"})
+                self.assertTrue(listed_empty["ok"], listed_empty)
+                self.assertEqual(listed_empty["result"]["workspaces"], [])
+                client_one = dispatch({
+                    "id": "workspace-create-one", "action": "create_workspace",
+                    "name": "Acme Automation",
+                })
+                client_two = dispatch({
+                    "id": "workspace-create-two", "action": "create_workspace",
+                    "name": "Northstar Support",
+                })
+                self.assertTrue(client_one["ok"], client_one)
+                self.assertTrue(client_two["ok"], client_two)
+                self.assertNotEqual(
+                    client_one["result"]["database_path"],
+                    client_two["result"]["database_path"],
+                )
+                opened_client = dispatch({
+                    "id": "workspace-open-one", "action": "open_workspace",
+                    "workspace_id": client_one["result"]["workspace_id"],
+                })
+                self.assertTrue(opened_client["ok"], opened_client)
+                self.assertEqual(
+                    opened_client["result"]["database_path"],
+                    client_one["result"]["database_path"],
+                )
+                client_run = dispatch({
+                    "id": "workspace-client-run", "action": "evaluate_response",
+                    "scenario": {
+                        "id": "client-private-check",
+                        "input": "Test a private client response.",
+                        "checks": [{"type": "contains", "value": "approved"}],
+                    },
+                    "response": "The approved result is ready.",
+                    "evidence_database_path": client_one["result"]["database_path"],
+                })
+                self.assertTrue(client_run["ok"], client_run)
+                client_one_records = dispatch({
+                    "id": "workspace-list-one", "action": "list_evidence",
+                    "database_path": client_one["result"]["database_path"],
+                })
+                client_two_records = dispatch({
+                    "id": "workspace-list-two", "action": "list_evidence",
+                    "database_path": client_two["result"]["database_path"],
+                })
+                self.assertTrue(client_one_records["ok"], client_one_records)
+                self.assertTrue(client_two_records["ok"], client_two_records)
+                self.assertEqual(len(client_one_records["result"]["records"]), 1)
+                self.assertEqual(client_two_records["result"]["records"], [])
+                all_clients = dispatch({"id": "workspace-list-all", "action": "list_workspaces"})
+                self.assertEqual(len(all_clients["result"]["workspaces"]), 2)
+                invalid_client = dispatch({
+                    "id": "workspace-open-invalid", "action": "open_workspace",
+                    "workspace_id": "../../outside",
+                })
+                self.assertFalse(invalid_client["ok"])
+
             with self.assertRaises(ValueError):
                 serve(host="0.0.0.0", port=8765, data_directory=browser_data)
 

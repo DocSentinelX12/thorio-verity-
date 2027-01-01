@@ -15,6 +15,7 @@ from typing import Any, BinaryIO
 
 from . import __version__
 from .evidence_store import EvidenceStore
+from .workspace_store import WorkspaceStore
 from .agent_profiles import AgentProfile, compare_agent_versions
 from .suite import run_agent_suite
 from .execution import execute_and_record
@@ -34,6 +35,9 @@ _ENGINE_VERSION = __version__
 
 _ACTION_FIELDS = {
     "health": {"id", "action"},
+    "list_workspaces": {"id", "action"},
+    "create_workspace": {"id", "action", "name"},
+    "open_workspace": {"id", "action", "workspace_id"},
     "validate_scenario": {"id", "action", "scenario"},
     "import_scenario": {"id", "action", "path"},
     "import_workflow": {"id", "action", "path"},
@@ -132,6 +136,12 @@ def dispatch(request: Any) -> dict[str, Any]:
                 "network_listener": False,
                 "actions": sorted(_ACTION_FIELDS),
             }
+        elif action == "list_workspaces":
+            result = {"workspaces": WorkspaceStore().list_workspaces()}
+        elif action == "create_workspace":
+            result = WorkspaceStore().create_workspace(request.get("name"))
+        elif action == "open_workspace":
+            result = WorkspaceStore().open_workspace(request.get("workspace_id"))
         elif action == "validate_scenario":
             scenario = request.get("scenario")
             result = validate_scenario(scenario)

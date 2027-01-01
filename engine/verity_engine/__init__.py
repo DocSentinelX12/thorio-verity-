@@ -37,8 +37,10 @@ from .scenario_io import load_scenario
 from .suite import run_agent_suite
 from .tool_audit import evaluate_tool_usage_policy
 from .trace_io import load_otlp_json
+from .workspace_store import WorkspaceStore
 
 __all__ = [
+    "WorkspaceStore",
     "AgentAdapter",
     "CallableAgentAdapter",
     "EvidenceStore",
