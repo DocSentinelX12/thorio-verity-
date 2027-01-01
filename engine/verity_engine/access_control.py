@@ -246,6 +246,53 @@ class AccessControlStore:
                 db.execute("DELETE FROM workspace_grants WHERE user_id=? AND workspace_id=?", (user_id, workspace_id))
             self._audit(db, actor_id, "change_workspace_access", workspace_id, "allowed")
 
+    def list_users(self, actor_id: str) -> list[dict[str, str]]:
+        with self._connect() as db:
+            self._require_role(db, actor_id, {"owner", "administrator"})
+            rows = db.execute(
+                "SELECT user_id,username,role,disabled,created_at FROM users ORDER BY username COLLATE NOCASE"
+            ).fetchall()
+            self._audit(db, actor_id, "list_users", None, "allowed")
+        return [
+            {"user_id": row["user_id"], "username": row["username"],
+             "role": row["role"], "disabled": bool(row["disabled"]),
+             "created_at": row["created_at"]}
+            for row in rows
+        ]
+
+    def list_accessible_workspaces(self, user_id: str) -> list[str]:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT role,disabled FROM users WHERE user_id=?", (user_id,)
+            ).fetchone()
+            if row is None or row["disabled"]:
+                raise PermissionError("access denied")
+            if row["role"] in {"owner", "administrator"}:
+                return ["*"]
+            return [
+                item["workspace_id"] for item in db.execute(
+                    "SELECT workspace_id FROM workspace_grants WHERE user_id=? ORDER BY workspace_id",
+                    (user_id,),
+                ).fetchall()
+            ]
+
+    def disable_user(self, actor_id: str, user_id: str, disabled: bool = True) -> None:
+        if type(disabled) is not bool:
+            raise ValueError("disabled must be a boolean")
+        with self._connect() as db:
+            self._require_role(db, actor_id, {"owner", "administrator"})
+            target = db.execute(
+                "SELECT role FROM users WHERE user_id=?", (user_id,)
+            ).fetchone()
+            if target is None:
+                raise FileNotFoundError("account was not found")
+            if target["role"] == "owner":
+                raise PermissionError("the owner account cannot be disabled")
+            db.execute("UPDATE users SET disabled=? WHERE user_id=?", (int(disabled), user_id))
+            if disabled:
+                db.execute("UPDATE sessions SET revoked=1 WHERE user_id=?", (user_id,))
+            self._audit(db, actor_id, "disable_user" if disabled else "enable_user", user_id, "allowed")
+
     def authorize(self, principal: dict[str, str], action: str, workspace_id: str | None = None) -> None:
         permission = _ACTION_PERMISSIONS.get(action)
         if permission is None:
