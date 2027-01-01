@@ -126,6 +126,19 @@
             <button class="subtle-button" id="save-team-access" type="button">Save client access</button>
           </div>
           <div id="team-access-result" class="result-box" role="status" aria-live="polite">Choose a team member and client workspace.</div>
+          <form id="team-reset-password-form" class="team-form">
+            <div class="eyebrow">ACCOUNT RECOVERY</div>
+            <h3>Reset a team member password</h3>
+            <p class="muted small">Set a temporary password for a non-owner account. The customer administrator must share it with the team member through a separate secure channel. Their existing sessions will be signed out.</p>
+            <label class="field-label" for="team-reset-user">Team member</label>
+            <select id="team-reset-user" required></select>
+            <label class="field-label" for="team-reset-password">Temporary password</label>
+            <input id="team-reset-password" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required>
+            <label class="field-label" for="team-reset-password-confirm">Confirm temporary password</label>
+            <input id="team-reset-password-confirm" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required>
+            <button class="subtle-button" type="submit">Reset team member password</button>
+          </form>
+          <div id="team-reset-password-result" class="result-box" role="status" aria-live="polite">No team password has been reset.</div>
           <div class="eyebrow">CUSTOMER TEAM</div>
           <div id="team-user-list" class="workspace-list"><p class="muted">Loading team accounts…</p></div>
         </div>
