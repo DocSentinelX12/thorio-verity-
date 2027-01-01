@@ -1627,6 +1627,27 @@ for line in sys.stdin:
                 with self.assertRaises(PermissionError):
                     identity.list_security_audit(tester["user_id"])
 
+                # Security history is append-only through normal SQLite operations.
+                with sqlite3.connect(identity.path) as audit_db:
+                    original_audit_rows = audit_db.execute(
+                        "SELECT event_id, action FROM security_audit ORDER BY event_id"
+                    ).fetchall()
+                    self.assertTrue(original_audit_rows)
+                    with self.assertRaises(sqlite3.IntegrityError):
+                        audit_db.execute(
+                            "UPDATE security_audit SET action='rewritten' WHERE event_id=?",
+                            (original_audit_rows[0][0],),
+                        )
+                    with self.assertRaises(sqlite3.IntegrityError):
+                        audit_db.execute(
+                            "DELETE FROM security_audit WHERE event_id=?",
+                            (original_audit_rows[0][0],),
+                        )
+                    retained_audit_rows = audit_db.execute(
+                        "SELECT event_id, action FROM security_audit ORDER BY event_id"
+                    ).fetchall()
+                    self.assertEqual(retained_audit_rows, original_audit_rows)
+
                 with self.assertRaises(PermissionError):
                     identity.authorize(tester_principal, "backup_installation", None)
                 with self.assertRaises(PermissionError):
