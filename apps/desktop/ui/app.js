@@ -5,6 +5,8 @@
   const titles = {dashboard:"Overview",clients:"Client workspaces",scenarios:"Scenario lab",connections:"Connections",evidence:"Evidence history",reports:"Reports"};
   let requestId = 0;
   let currentDatabase = "";
+  let currentWorkspaceId = "";
+  let accountSession = "";
   let latestSuiteSnapshot = null;
   let discoveredMcpCommand = null;
   let discoveredMcpEnv = null;
@@ -21,7 +23,69 @@
 
   const browserMode = !window.__TAURI__?.core?.invoke;
   const browserSession = document.querySelector('meta[name="thorio-local-session"]')?.content || "";
+
   let pendingBrowserUpload = null;
+
+  async function initializeBrowserAuthentication() {
+    if (!browserMode) return;
+    const gate = $("#account-gate");
+    const form = $("#account-form");
+    const title = $("#account-title");
+    const description = $("#account-description");
+    const submit = $("#account-submit");
+    const password = $("#account-password");
+    const error = $("#account-error");
+    try {
+      const statusResponse = await fetch("/api/auth/status", {cache:"no-store",credentials:"same-origin"});
+      if (!statusResponse.ok) throw new Error("Could not check customer account setup.");
+      const status = await statusResponse.json();
+      const setupRequired = status.setup_required === true;
+      title.textContent = setupRequired ? "Set up your administrator account" : "Sign in to Thorio Verity";
+      description.textContent = setupRequired
+        ? "Create the first customer administrator. Accounts and access controls stay on this installation."
+        : "Sign in with an account created by your customer administrator.";
+      submit.textContent = setupRequired ? "Create administrator" : "Sign in";
+      password.autocomplete = setupRequired ? "new-password" : "current-password";
+      gate.hidden = false;
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        submit.disabled = true;
+        error.textContent = "";
+        try {
+          const route = setupRequired ? "/api/auth/setup" : "/api/auth/login";
+          const response = await fetch(route, {
+            method:"POST",
+            headers:{
+              "Content-Type":"application/json",
+              "X-Thorio-Session":browserSession,
+              "X-Thorio-Request":"same-origin"
+            },
+            body:JSON.stringify({
+              username:$("#account-username").value.trim(),
+              password:password.value
+            }),
+            credentials:"same-origin",
+            cache:"no-store",
+            redirect:"error"
+          });
+          const payload = await response.json();
+          if (!response.ok || payload.ok !== true) throw new Error(payload.error?.message || "Sign-in failed.");
+          accountSession = payload.account_session;
+          password.value = "";
+          gate.hidden = true;
+          await refreshClientWorkspaces();
+          await refreshDashboard();
+        } catch (authError) {
+          error.textContent = authError.message || "Sign-in failed.";
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    } catch (authError) {
+      gate.hidden = false;
+      error.textContent = authError.message || "Customer account setup is unavailable.";
+    }
+  }
   let browserDownloadSequence = 0;
 
   const browserToggle = $("#browser-mode-toggle");
