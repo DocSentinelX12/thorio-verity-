@@ -108,6 +108,12 @@ def _browser_request(
     upload = payload.pop("browser_upload", None)
     download_name = payload.pop("browser_download_name", None)
     action = payload.get("action")
+    if "path" in payload and upload is None:
+        raise ValueError("Browser file reads must use the supported file upload control.")
+    if "output_path" in payload and download_name is None:
+        raise ValueError("Browser file exports must use the supported download control.")
+    if action == "create_evidence_store":
+        payload["database_path"] = str(default_database_path)
 
     for database_field in ("database_path", "evidence_database_path"):
         if payload.get(database_field) == "browser-default":
@@ -343,6 +349,13 @@ def create_handler(
                     ):
                         raise PermissionError("access denied")
                     access_store.authorize(principal, action, workspace_id)
+                    upload = request.get("browser_upload")
+                    if (
+                        isinstance(upload, dict)
+                        and Path(str(upload.get("name", ""))).suffix.lower() in {".sqlite", ".sqlite3", ".db"}
+                        and principal["role"] not in {"owner", "administrator"}
+                    ):
+                        raise PermissionError("Only a customer administrator may import an evidence database.")
 
                 with tempfile.TemporaryDirectory(prefix="verity-browser-") as temporary:
                     work_directory = Path(temporary)
