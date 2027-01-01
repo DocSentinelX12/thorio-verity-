@@ -113,8 +113,12 @@ def _existing_database(path_value: Any) -> Path:
     return _absolute_file(path_value, "evidence database")
 
 
-def dispatch(request: Any) -> dict[str, Any]:
-    """Dispatch one explicit local engine request and return a JSON-safe result."""
+def dispatch(
+    request: Any, *, principal: dict[str, str] | None = None,
+    access_store: AccessControlStore | None = None,
+    workspace_id: str | None = None,
+) -> dict[str, Any]:
+    """Dispatch an engine request, enforcing trusted customer authorization when present."""
     if not isinstance(request, dict):
         return _error(None, "invalid_request", "request must be a JSON object")
     request_id = request.get("id")
@@ -133,6 +137,10 @@ def dispatch(request: Any) -> dict[str, Any]:
         return _error(request_id, "unknown_field", "request contains unsupported fields")
 
     try:
+        if principal is not None:
+            if access_store is None:
+                raise PermissionError("customer authorization context is unavailable")
+            access_store.authorize(principal, action, workspace_id)
         if action == "identity_status":
             identity = AccessControlStore(WorkspaceStore().root)
             result = {"setup_required": not identity.has_owner(), "authentication": "customer-local"}
