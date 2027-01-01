@@ -1595,6 +1595,27 @@ for line in sys.stdin:
                 self.assertFalse(duplicate_owner["ok"])
                 self.assertEqual(duplicate_owner["error"]["code"], "permission_denied")
 
+                legacy_identity_root = root / "legacy-identity"
+                legacy_identity_root.mkdir()
+                with sqlite3.connect(legacy_identity_root / "access-control.sqlite3") as legacy_db:
+                    legacy_db.execute(
+                        """CREATE TABLE users (
+                            user_id TEXT PRIMARY KEY,
+                            username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                            password_salt BLOB NOT NULL,
+                            password_hash BLOB NOT NULL,
+                            role TEXT NOT NULL CHECK(role IN ('owner','administrator','tester','reviewer')),
+                            disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1)),
+                            created_at TEXT NOT NULL
+                        )"""
+                    )
+                AccessControlStore(legacy_identity_root)
+                with sqlite3.connect(legacy_identity_root / "access-control.sqlite3") as migrated_db:
+                    migrated_columns = {
+                        row[1] for row in migrated_db.execute("PRAGMA table_info(users)")
+                    }
+                self.assertIn("password_reset_required", migrated_columns)
+
                 identity = AccessControlStore(workspace_root)
                 owner = identity.authenticate("agency-owner", "owner-password-strong-1")
                 tester = identity.create_user(
