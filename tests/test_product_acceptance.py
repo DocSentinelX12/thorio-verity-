@@ -1,6 +1,7 @@
 """One end-to-end acceptance test for the customer-facing assurance workflow."""
 
 import json
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ from verity_engine.bridge import dispatch
 from verity_engine.evidence_store import EvidenceStore
 from verity_engine.passport import build_passport, verify_passport
 from verity_engine.mcp_stdio import StdioMCPClient
+from verity_engine.access_control import AccessControlStore
 
 
 class ProductAcceptanceTest(unittest.TestCase):
@@ -1141,15 +1143,18 @@ for line in sys.stdin:
             browser_thread.start()
             browser_origin = f"http://127.0.0.1:{browser_http.server_port}"
 
-            def browser_post(payload, *, token=browser_token, origin=browser_origin):
+            account_token = ""
+
+            def browser_auth_post(route, payload):
                 request_body = json.dumps(payload).encode("utf-8")
                 request = urllib.request.Request(
-                    browser_origin + "/api/engine",
+                    browser_origin + route,
                     data=request_body,
                     headers={
                         "Content-Type": "application/json",
-                        "Origin": origin,
-                        "X-Thorio-Session": token,
+                        "Origin": browser_origin,
+                        "X-Thorio-Session": browser_token,
+                        "X-Thorio-Account": account_token,
                         "X-Thorio-Request": "same-origin",
                     },
                     method="POST",
@@ -1157,7 +1162,36 @@ for line in sys.stdin:
                 with urllib.request.urlopen(request, timeout=5) as response:
                     return json.loads(response.read().decode("utf-8"))
 
+            def browser_post(payload, *, token=browser_token, origin=browser_origin):
+                request_body = json.dumps(payload).encode("utf-8")
+                request_headers = {
+                    "Content-Type": "application/json",
+                    "Origin": origin,
+                    "X-Thorio-Session": token,
+                    "X-Thorio-Request": "same-origin",
+                    "X-Thorio-Account": account_token,
+                }
+                request = urllib.request.Request(
+                    browser_origin + "/api/engine",
+                    data=request_body,
+                    headers=request_headers,
+                    method="POST",
+                )
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    return json.loads(response.read().decode("utf-8"))
+
             try:
+                status_request = urllib.request.Request(browser_origin + "/api/auth/status")
+                with urllib.request.urlopen(status_request, timeout=5) as status_response:
+                    browser_auth_status = json.loads(status_response.read().decode("utf-8"))
+                self.assertTrue(browser_auth_status["setup_required"])
+                setup_response = browser_auth_post("/api/auth/setup", {
+                    "username": "browser-owner",
+                    "password": "browser-owner-password-1",
+                })
+                self.assertTrue(setup_response["ok"], setup_response)
+                account_token = setup_response["account_session"]
+                self.assertEqual(setup_response["principal"]["role"], "owner")
                 browser_health = browser_post({"id": "browser-health", "action": "health"})
                 self.assertTrue(browser_health["ok"], browser_health)
                 self.assertEqual(browser_health["result"]["version"], __version__)
@@ -1241,6 +1275,23 @@ for line in sys.stdin:
                 })
                 self.assertTrue(uploaded["ok"], uploaded)
                 self.assertEqual(uploaded["result"]["id"], "browser-upload-scenario")
+                blocked_file_read = browser_post({
+                    "id": "browser-blocked-file-read",
+                    "action": "import_scenario",
+                    "path": str(root / "private-file.json"),
+                })
+                self.assertEqual(
+                    blocked_file_read.get("error", {}).get("code"), "browser_request_failed"
+                )
+                blocked_file_write = browser_post({
+                    "id": "browser-blocked-file-write",
+                    "action": "export_workflow",
+                    "workflow": {"id": "safe-workflow", "steps": [{"id": "finish", "type": "end"}]},
+                    "output_path": str(root / "outside-export.json"),
+                })
+                self.assertEqual(
+                    blocked_file_write.get("error", {}).get("code"), "browser_request_failed"
+                )
 
                 imported_database = browser_post({
                     "id": "browser-database-import",
@@ -1259,6 +1310,59 @@ for line in sys.stdin:
                         str(browser_data / "imports")
                     )
                 )
+
+                # A tester assigned to one client cannot read another client,
+                # even when the request supplies the other client's database path.
+                from verity_engine.workspace_store import WorkspaceStore
+                browser_identity = AccessControlStore(browser_data)
+                browser_workspace_store = WorkspaceStore(browser_data)
+                browser_client_one = browser_workspace_store.create_workspace("Browser Client One")
+                browser_client_two = browser_workspace_store.create_workspace("Browser Client Two")
+                browser_owner_id = setup_response["principal"]["user_id"]
+                browser_tester_response = browser_auth_post("/api/auth/users", {
+                    "username": "browser-tester",
+                    "password": "browser-tester-password-1",
+                    "role": "tester",
+                })
+                browser_tester = browser_tester_response["user"]
+                browser_auth_post("/api/auth/workspace-access", {
+                    "user_id": browser_tester["user_id"],
+                    "workspace_id": browser_client_one["workspace_id"],
+                    "allowed": True,
+                })
+                browser_tester_login = browser_auth_post("/api/auth/login", {
+                    "username": "browser-tester",
+                    "password": "browser-tester-password-1",
+                })
+                account_token = browser_tester_login["account_session"]
+                visible_workspaces = browser_post({
+                    "id": "browser-tester-workspaces", "action": "list_workspaces"
+                })
+                self.assertTrue(visible_workspaces["ok"], visible_workspaces)
+                self.assertEqual(
+                    [item["workspace_id"] for item in visible_workspaces["result"]["workspaces"]],
+                    [browser_client_one["workspace_id"]],
+                )
+                scoped_read = browser_post({
+                    "id": "browser-scoped-read", "action": "list_evidence",
+                    "workspace_id": browser_client_one["workspace_id"],
+                    "database_path": browser_client_two["database_path"],
+                    "limit": 100,
+                })
+                self.assertTrue(scoped_read["ok"], scoped_read)
+                self.assertEqual(
+                    scoped_read["browser_database_path"], browser_client_one["database_path"]
+                )
+                denied_cross_client = browser_post({
+                    "id": "browser-denied-cross-client", "action": "list_evidence",
+                    "workspace_id": browser_client_two["workspace_id"],
+                    "database_path": browser_client_two["database_path"],
+                    "limit": 100,
+                })
+                self.assertEqual(
+                    denied_cross_client.get("error", {}).get("code"), "permission_denied"
+                )
+                account_token = setup_response["account_session"]
 
                 with self.assertRaises(urllib.error.HTTPError) as rejected_session:
                     browser_post(
@@ -1331,6 +1435,86 @@ for line in sys.stdin:
                     "workspace_id": "../../outside",
                 })
                 self.assertFalse(invalid_client["ok"])
+
+                # Customer-owned identity, role grants, workspace isolation,
+                # session validation, revocation, and security audit are part
+                # of this same end-to-end product acceptance flow.
+                identity_status = dispatch({
+                    "id": "identity-status-before-setup",
+                    "action": "identity_status",
+                })
+                self.assertTrue(identity_status["ok"], identity_status)
+                self.assertTrue(identity_status["result"]["setup_required"])
+                first_owner = dispatch({
+                    "id": "identity-create-owner",
+                    "action": "create_first_owner",
+                    "username": "agency-owner",
+                    "password": "owner-password-strong-1",
+                })
+                self.assertTrue(first_owner["ok"], first_owner)
+                self.assertEqual(first_owner["result"]["role"], "owner")
+                duplicate_owner = dispatch({
+                    "id": "identity-create-second-owner",
+                    "action": "create_first_owner",
+                    "username": "second-owner",
+                    "password": "another-password-strong-1",
+                })
+                self.assertFalse(duplicate_owner["ok"])
+                self.assertEqual(duplicate_owner["error"]["code"], "permission_denied")
+
+                identity = AccessControlStore(workspace_root)
+                owner = identity.authenticate("agency-owner", "owner-password-strong-1")
+                tester = identity.create_user(
+                    owner["user_id"], "client-tester", "tester-password-strong-1", "tester"
+                )
+                reviewer = identity.create_user(
+                    owner["user_id"], "client-reviewer", "reviewer-password-strong-1", "reviewer"
+                )
+                tester_token, _ = identity.create_session(tester["user_id"])
+                reviewer_token, _ = identity.create_session(reviewer["user_id"])
+                tester_principal = identity.resolve_session(tester_token)
+                reviewer_principal = identity.resolve_session(reviewer_token)
+                client_one_id = client_one["result"]["workspace_id"]
+                client_two_id = client_two["result"]["workspace_id"]
+                with self.assertRaises(PermissionError):
+                    identity.authorize(tester_principal, "list_evidence", client_one_id)
+                identity.set_workspace_access(
+                    owner["user_id"], tester["user_id"], client_one_id, True
+                )
+                self.assertEqual(
+                    identity.list_workspace_access(owner["user_id"], tester["user_id"]),
+                    [client_one_id],
+                )
+                identity.authorize(tester_principal, "list_evidence", client_one_id)
+                identity.authorize(tester_principal, "run_agent_scenario", client_one_id)
+                with self.assertRaises(PermissionError):
+                    identity.authorize(tester_principal, "list_evidence", client_two_id)
+                direct_engine_denial = dispatch({
+                    "id": "identity-direct-engine-denial",
+                    "action": "list_evidence",
+                    "database_path": client_two["result"]["database_path"],
+                }, principal=tester_principal, access_store=identity, workspace_id=client_two_id)
+                self.assertFalse(direct_engine_denial["ok"])
+                self.assertEqual(direct_engine_denial["error"]["code"], "permission_denied")
+                with self.assertRaises(PermissionError):
+                    identity.authorize(tester_principal, "create_workspace", None)
+                identity.set_workspace_access(
+                    owner["user_id"], reviewer["user_id"], client_one_id, True
+                )
+                identity.authorize(reviewer_principal, "list_evidence", client_one_id)
+                with self.assertRaises(PermissionError):
+                    identity.authorize(reviewer_principal, "run_agent_scenario", client_one_id)
+                identity.revoke_session(tester_token)
+                with self.assertRaises(PermissionError):
+                    identity.resolve_session(tester_token)
+                identity.disable_user(owner["user_id"], reviewer["user_id"], True)
+                with self.assertRaises(PermissionError):
+                    identity.resolve_session(reviewer_token)
+                with sqlite3.connect(identity.path) as audit_db:
+                    audit_count = audit_db.execute(
+                        "SELECT COUNT(*) FROM security_audit"
+                    ).fetchone()[0]
+                self.assertGreaterEqual(audit_count, 8)
 
             with self.assertRaises(ValueError):
                 serve(host="0.0.0.0", port=8765, data_directory=browser_data)

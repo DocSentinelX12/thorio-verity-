@@ -5,6 +5,9 @@
   const titles = {dashboard:"Overview",clients:"Client workspaces",scenarios:"Scenario lab",connections:"Connections",evidence:"Evidence history",reports:"Reports"};
   let requestId = 0;
   let currentDatabase = "";
+  let currentWorkspaceId = "";
+  let accountSession = "";
+  let accountRole = "";
   let latestSuiteSnapshot = null;
   let discoveredMcpCommand = null;
   let discoveredMcpEnv = null;
@@ -21,7 +24,223 @@
 
   const browserMode = !window.__TAURI__?.core?.invoke;
   const browserSession = document.querySelector('meta[name="thorio-local-session"]')?.content || "";
+
   let pendingBrowserUpload = null;
+
+  async function initializeBrowserAuthentication() {
+    if (!browserMode) return;
+    const gate = $("#account-gate");
+    const form = $("#account-form");
+    const title = $("#account-title");
+    const description = $("#account-description");
+    const submit = $("#account-submit");
+    const password = $("#account-password");
+    const error = $("#account-error");
+    try {
+      const statusResponse = await fetch("/api/auth/status", {cache:"no-store",credentials:"same-origin"});
+      if (!statusResponse.ok) throw new Error("Could not check customer account setup.");
+      const status = await statusResponse.json();
+      const setupRequired = status.setup_required === true;
+      title.textContent = setupRequired ? "Set up your administrator account" : "Sign in to Thorio Verity";
+      description.textContent = setupRequired
+        ? "Create the first customer administrator. Accounts and access controls stay on this installation."
+        : "Sign in with an account created by your customer administrator.";
+      submit.textContent = setupRequired ? "Create administrator" : "Sign in";
+      password.autocomplete = setupRequired ? "new-password" : "current-password";
+      gate.hidden = false;
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        submit.disabled = true;
+        error.textContent = "";
+        try {
+          const route = setupRequired ? "/api/auth/setup" : "/api/auth/login";
+          const response = await fetch(route, {
+            method:"POST",
+            headers:{
+              "Content-Type":"application/json",
+              "X-Thorio-Session":browserSession,
+              "X-Thorio-Request":"same-origin"
+            },
+            body:JSON.stringify({
+              username:$("#account-username").value.trim(),
+              password:password.value
+            }),
+            credentials:"same-origin",
+            cache:"no-store",
+            redirect:"error"
+          });
+          const payload = await response.json();
+          if (!response.ok || payload.ok !== true) throw new Error(payload.error?.message || "Sign-in failed.");
+          accountSession = payload.account_session;
+          accountRole = payload.principal.role;
+          password.value = "";
+          gate.hidden = true;
+          const teamPanel = $("#team-access-panel");
+          if (teamPanel) teamPanel.hidden = !["owner","administrator"].includes(accountRole);
+          const createWorkspacePanel = $("#create-workspace-panel");
+          if (createWorkspacePanel) createWorkspacePanel.hidden = !["owner","administrator"].includes(accountRole);
+          $("#account-sign-out").hidden = false;
+          await refreshClientWorkspaces();
+          await refreshDashboard();
+          if (["owner","administrator"].includes(accountRole)) await refreshTeamAccess();
+        } catch (authError) {
+          error.textContent = authError.message || "Sign-in failed.";
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    } catch (authError) {
+      gate.hidden = false;
+      error.textContent = authError.message || "Customer account setup is unavailable.";
+    }
+  }
+  async function refreshTeamAccess() {
+    if (!browserMode || !["owner","administrator"].includes(accountRole)) return;
+    const usersResponse = await fetch("/api/auth/users", {
+      headers:{"X-Thorio-Account":accountSession},
+      credentials:"same-origin",cache:"no-store"
+    });
+    if (!usersResponse.ok) throw new Error("Could not load customer team accounts.");
+    const usersPayload = await usersResponse.json();
+    const workspacesPayload = await engineRequest("list_workspaces");
+    const userSelect = $("#team-access-user");
+    const workspaceSelect = $("#team-access-workspace");
+    const userList = $("#team-user-list");
+    userSelect.replaceChildren();
+    workspaceSelect.replaceChildren();
+    userList.replaceChildren();
+    usersPayload.users.forEach((user) => {
+      const option = document.createElement("option");
+      option.value = user.user_id;
+      option.textContent = user.username + " (" + user.role + ")";
+      userSelect.appendChild(option);
+      const row = document.createElement("div");
+      row.className = "workspace-item";
+      const details = document.createElement("div");
+      const name = document.createElement("strong");
+      name.textContent = user.username;
+      const meta = document.createElement("small");
+      meta.textContent = user.role + (user.disabled ? " · disabled" : " · active");
+      details.append(name, meta);
+      row.appendChild(details);
+      if (user.role !== "owner") {
+        const toggle = document.createElement("button");
+        toggle.className = "subtle-button";
+        toggle.type = "button";
+        toggle.textContent = user.disabled ? "Re-enable" : "Disable";
+        toggle.addEventListener("click", async () => {
+          toggle.disabled = true;
+          try {
+            await customerAuthPost("/api/auth/disable-user", {
+              user_id:user.user_id, disabled:!user.disabled
+            });
+            await refreshTeamAccess();
+          } catch (error) {
+            showResult($("#team-user-result"), error.message, "error");
+            toggle.disabled = false;
+          }
+        });
+        row.appendChild(toggle);
+      }
+      userList.appendChild(row);
+    });
+    workspacesPayload.workspaces.forEach((workspace) => {
+      const option = document.createElement("option");
+      option.value = workspace.workspace_id;
+      option.textContent = workspace.name;
+      workspaceSelect.appendChild(option);
+    });
+    if (!usersPayload.users.length) userList.textContent = "No team accounts have been created.";
+    if (!workspacesPayload.workspaces.length) workspaceSelect.appendChild(new Option("Create a client workspace first",""));
+    await refreshSelectedWorkspaceGrant();
+  }
+
+  async function refreshSelectedWorkspaceGrant() {
+    if (!accountSession || !$("#team-access-user").value || !$("#team-access-workspace").value) {
+      $("#team-access-allowed").checked = false;
+      return;
+    }
+    const url = "/api/auth/workspace-access?user_id=" + encodeURIComponent($("#team-access-user").value);
+    const response = await fetch(url, {
+      headers:{"X-Thorio-Account":accountSession},
+      credentials:"same-origin",cache:"no-store"
+    });
+    if (!response.ok) throw new Error("Could not read the selected team member's client permissions.");
+    const payload = await response.json();
+    $("#team-access-allowed").checked = payload.workspace_ids.includes($("#team-access-workspace").value);
+  }
+
+  $("#team-access-user").addEventListener("change", refreshSelectedWorkspaceGrant);
+  $("#team-access-workspace").addEventListener("change", refreshSelectedWorkspaceGrant);
+
+  async function customerAuthPost(route, body) {
+    const response = await fetch(route, {
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "X-Thorio-Session":browserSession,
+        "X-Thorio-Account":accountSession,
+        "X-Thorio-Request":"same-origin"
+      },
+      body:JSON.stringify(body),
+      credentials:"same-origin",cache:"no-store",redirect:"error"
+    });
+    const payload = await response.json();
+    if (!response.ok || payload.ok !== true) throw new Error(payload.error?.message || "Customer access update failed.");
+    return payload;
+  }
+
+  $("#team-user-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector("button[type=submit]");
+    button.disabled = true;
+    try {
+      const created = await customerAuthPost("/api/auth/users", {
+        username:$("#team-username").value.trim(),
+        password:$("#team-password").value,
+        role:$("#team-role").value
+      });
+      $("#team-password").value = "";
+      showResult($("#team-user-result"), "Created " + created.user.username + " as " + created.user.role + ".", "success");
+      await refreshTeamAccess();
+    } catch (error) {
+      showResult($("#team-user-result"), error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("#save-team-access").addEventListener("click", async () => {
+    const button = $("#save-team-access");
+    button.disabled = true;
+    try {
+      const userId = $("#team-access-user").value;
+      const workspaceId = $("#team-access-workspace").value;
+      if (!userId || !workspaceId) throw new Error("Choose a team member and client workspace.");
+      await customerAuthPost("/api/auth/workspace-access", {
+        user_id:userId,
+        workspace_id:workspaceId,
+        allowed:$("#team-access-allowed").checked
+      });
+      showResult($("#team-access-result"), "Client workspace access was updated.", "success");
+    } catch (error) {
+      showResult($("#team-access-result"), error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("#account-sign-out").addEventListener("click", async () => {
+    if (!browserMode || !accountSession) return;
+    try {
+      await customerAuthPost("/api/auth/logout", {});
+    } finally {
+      accountSession = "";
+      currentWorkspaceId = "";
+      window.location.reload();
+    }
+  });
+
   let browserDownloadSequence = 0;
 
   const browserToggle = $("#browser-mode-toggle");
@@ -94,6 +313,9 @@
   async function engineRequest(action, fields = {}) {
     requestId += 1;
     const request = {id: (browserMode ? "browser-" : "desktop-") + requestId, action, ...fields};
+    if (browserMode && currentWorkspaceId && !["open_workspace","create_workspace","list_workspaces","health"].includes(action)) {
+      request.workspace_id = currentWorkspaceId;
+    }
     if (browserMode && request.credential_id) {
       throw new Error("Saved operating-system credentials are available in desktop mode. In browser mode, enter a temporary API key for this run; it is not saved by Thorio Verity.");
     }
@@ -128,6 +350,7 @@
         headers:{
           "Content-Type":"application/json",
           "X-Thorio-Session":browserSession,
+          "X-Thorio-Account":accountSession,
           "X-Thorio-Request":"same-origin"
         },
         body:JSON.stringify(request),
@@ -1030,6 +1253,7 @@
           open.disabled = true;
           try {
             const selected = await engineRequest("open_workspace", {workspace_id:workspace.workspace_id});
+            currentWorkspaceId = selected.workspace_id;
             currentDatabase = selected.database_path;
             ["#database-path","#report-database","#agent-evidence-database"].forEach((selector) => {
               const field = $(selector); if (field) field.value = currentDatabase;
@@ -1061,6 +1285,7 @@
     button.disabled = true;
     try {
       const created = await engineRequest("create_workspace", {name});
+      currentWorkspaceId = created.workspace_id;
       currentDatabase = created.database_path;
       ["#database-path","#report-database","#agent-evidence-database"].forEach((selector) => {
         const field = $(selector); if (field) field.value = currentDatabase;
@@ -1078,6 +1303,10 @@
   });
   $("#refresh-client-workspaces").addEventListener("click", refreshClientWorkspaces);
 
-  refreshClientWorkspaces();
-  refreshDashboard();
+  if (browserMode) {
+    initializeBrowserAuthentication();
+  } else {
+    refreshClientWorkspaces();
+    refreshDashboard();
+  }
 })();

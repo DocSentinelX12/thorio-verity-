@@ -16,6 +16,7 @@ from typing import Any, BinaryIO
 from . import __version__
 from .evidence_store import EvidenceStore
 from .workspace_store import WorkspaceStore
+from .access_control import AccessControlStore
 from .agent_profiles import AgentProfile, compare_agent_versions
 from .suite import run_agent_suite
 from .execution import execute_and_record
@@ -35,6 +36,10 @@ _ENGINE_VERSION = __version__
 
 _ACTION_FIELDS = {
     "health": {"id", "action"},
+    "identity_status": {"id", "action"},
+    "create_first_owner": {"id", "action", "username", "password"},
+    "sign_in": {"id", "action", "username", "password"},
+    "sign_out": {"id", "action", "session_token"},
     "list_workspaces": {"id", "action"},
     "create_workspace": {"id", "action", "name"},
     "open_workspace": {"id", "action", "workspace_id"},
@@ -108,8 +113,13 @@ def _existing_database(path_value: Any) -> Path:
     return _absolute_file(path_value, "evidence database")
 
 
-def dispatch(request: Any) -> dict[str, Any]:
-    """Dispatch one explicit local engine request and return a JSON-safe result."""
+def dispatch(
+    request: Any, *, principal: dict[str, str] | None = None,
+    access_store: AccessControlStore | None = None,
+    workspace_id: str | None = None,
+    data_directory: str | Path | None = None,
+) -> dict[str, Any]:
+    """Dispatch an engine request, enforcing trusted customer authorization when present."""
     if not isinstance(request, dict):
         return _error(None, "invalid_request", "request must be a JSON object")
     request_id = request.get("id")
@@ -128,7 +138,26 @@ def dispatch(request: Any) -> dict[str, Any]:
         return _error(request_id, "unknown_field", "request contains unsupported fields")
 
     try:
-        if action == "health":
+        if principal is not None:
+            if access_store is None:
+                raise PermissionError("customer authorization context is unavailable")
+            access_store.authorize(principal, action, workspace_id)
+        if action == "identity_status":
+            identity = AccessControlStore(WorkspaceStore(data_directory).root)
+            result = {"setup_required": not identity.has_owner(), "authentication": "customer-local"}
+        elif action == "create_first_owner":
+            identity = AccessControlStore(WorkspaceStore().root)
+            result = identity.create_first_owner(request.get("username"), request.get("password"))
+        elif action == "sign_in":
+            identity = AccessControlStore(WorkspaceStore().root)
+            principal = identity.authenticate(request.get("username"), request.get("password"))
+            token, expires_at = identity.create_session(principal["user_id"])
+            result = {"principal": principal, "session_token": token, "expires_at": expires_at}
+        elif action == "sign_out":
+            identity = AccessControlStore(WorkspaceStore().root)
+            identity.revoke_session(request.get("session_token", ""))
+            result = {"signed_out": True}
+        elif action == "health":
             result = {
                 "engine": "Thorio Verity",
                 "version": _ENGINE_VERSION,
@@ -137,11 +166,11 @@ def dispatch(request: Any) -> dict[str, Any]:
                 "actions": sorted(_ACTION_FIELDS),
             }
         elif action == "list_workspaces":
-            result = {"workspaces": WorkspaceStore().list_workspaces()}
+            result = {"workspaces": WorkspaceStore(data_directory).list_workspaces()}
         elif action == "create_workspace":
-            result = WorkspaceStore().create_workspace(request.get("name"))
+            result = WorkspaceStore(data_directory).create_workspace(request.get("name"))
         elif action == "open_workspace":
-            result = WorkspaceStore().open_workspace(request.get("workspace_id"))
+            result = WorkspaceStore(data_directory).open_workspace(request.get("workspace_id"))
         elif action == "validate_scenario":
             scenario = request.get("scenario")
             result = validate_scenario(scenario)
