@@ -115,6 +115,12 @@
           <div class="eyebrow">CUSTOMER TEAM</div>
           <div id="team-user-list" class="workspace-list"><p class="muted">Loading team accounts…</p></div>
         </div>
+        <div id="security-audit-panel" class="panel" hidden>
+          <div class="panel-heading"><div><div class="eyebrow">SECURITY OVERSIGHT</div><h3>Security activity</h3></div><button class="subtle-button" id="refresh-security-audit" type="button">Refresh history</button></div>
+          <p class="muted">Customer-local account sign-ins, permission changes, session events and protected actions. Secrets and passwords are never shown.</p>
+          <div id="security-audit-list" class="workspace-list"><p class="muted">Refresh to view recent security activity.</p></div>
+          <div id="security-audit-result" class="result-box" role="status" aria-live="polite">Security history is stored on this customer installation.</div>
+        </div>
       </section>
 
       <section class="view" id="view-scenarios" data-view-panel="scenarios">

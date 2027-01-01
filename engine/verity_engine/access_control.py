@@ -21,6 +21,7 @@ _USERNAME = re.compile(r"^[A-Za-z0-9_.@+-]{3,80}$")
 _ROLES = {"owner", "administrator", "tester", "reviewer"}
 _ACTION_PERMISSIONS = {
     "health": "view",
+    "list_security_audit": "view",
     "list_workspaces": "view",
     "create_workspace": "manage_workspaces",
     "open_workspace": "view",
@@ -352,6 +353,28 @@ class AccessControlStore:
             self._audit(db, user_id, action, workspace_id, "allowed" if allowed else "denied")
             if not allowed:
                 raise PermissionError("access denied")
+
+    def list_security_audit(self, actor_id: str, limit: int = 200) -> list[dict[str, Any]]:
+        """Return a bounded, secret-free security history to customer administrators."""
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("audit limit must be between 1 and 500")
+        with self._connect() as db:
+            self._require_role(db, actor_id, {"owner", "administrator"})
+            rows = db.execute(
+                """SELECT a.event_id, u.username, a.action, a.resource_id,
+                          a.outcome, a.occurred_at
+                   FROM security_audit a
+                   LEFT JOIN users u ON u.user_id=a.user_id
+                   ORDER BY a.event_id DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+            self._audit(db, actor_id, "view_security_audit", None, "allowed")
+        return [
+            {"event_id": row["event_id"], "username": row["username"] or "system",
+             "action": row["action"], "resource_id": row["resource_id"],
+             "outcome": row["outcome"], "occurred_at": row["occurred_at"]}
+            for row in rows
+        ]
 
     @staticmethod
     def _require_role(db: sqlite3.Connection, user_id: str, roles: set[str]) -> None:

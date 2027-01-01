@@ -37,6 +37,7 @@ _ENGINE_VERSION = __version__
 _ACTION_FIELDS = {
     "health": {"id", "action"},
     "identity_status": {"id", "action"},
+    "list_security_audit": {"id", "action", "limit"},
     "create_first_owner": {"id", "action", "username", "password"},
     "sign_in": {"id", "action", "username", "password"},
     "sign_out": {"id", "action", "session_token"},
@@ -142,7 +143,13 @@ def dispatch(
             if access_store is None:
                 raise PermissionError("customer authorization context is unavailable")
             access_store.authorize(principal, action, workspace_id)
-        if action == "identity_status":
+        if action == "list_security_audit":
+            if principal is None or access_store is None:
+                raise PermissionError("customer administrator authentication is required")
+            result = {"events": access_store.list_security_audit(
+                principal["user_id"], request.get("limit", 200)
+            )}
+        elif action == "identity_status":
             identity = AccessControlStore(WorkspaceStore(data_directory).root)
             result = {"setup_required": not identity.has_owner(), "authentication": "customer-local"}
         elif action == "create_first_owner":

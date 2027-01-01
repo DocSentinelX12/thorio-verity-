@@ -1515,6 +1515,17 @@ for line in sys.stdin:
                         "SELECT COUNT(*) FROM security_audit"
                     ).fetchone()[0]
                 self.assertGreaterEqual(audit_count, 8)
+                audit_view = dispatch({
+                    "id": "identity-security-audit-view",
+                    "action": "list_security_audit",
+                    "limit": 50,
+                }, principal=owner, access_store=identity)
+                self.assertTrue(audit_view["ok"], audit_view)
+                self.assertTrue(audit_view["result"]["events"])
+                self.assertIn("action", audit_view["result"]["events"][0])
+                self.assertNotIn("password", audit_view["result"]["events"][0])
+                with self.assertRaises(PermissionError):
+                    identity.list_security_audit(tester["user_id"])
 
             with self.assertRaises(ValueError):
                 serve(host="0.0.0.0", port=8765, data_directory=browser_data)

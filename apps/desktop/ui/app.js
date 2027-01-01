@@ -83,6 +83,9 @@
           await refreshClientWorkspaces();
           await refreshDashboard();
           if (["owner","administrator"].includes(accountRole)) await refreshTeamAccess();
+          const auditPanel = $("#security-audit-panel");
+          if (auditPanel) auditPanel.hidden = !["owner","administrator"].includes(accountRole);
+          if (["owner","administrator"].includes(accountRole)) await refreshSecurityAudit();
         } catch (authError) {
           error.textContent = authError.message || "Sign-in failed.";
         } finally {
@@ -154,6 +157,39 @@
     if (!workspacesPayload.workspaces.length) workspaceSelect.appendChild(new Option("Create a client workspace first",""));
     await refreshSelectedWorkspaceGrant();
   }
+
+  async function refreshSecurityAudit() {
+    if (!browserMode || !["owner","administrator"].includes(accountRole)) return;
+    const list = $("#security-audit-list");
+    const resultBox = $("#security-audit-result");
+    list.textContent = "Loading recent security activity…";
+    try {
+      const result = await engineRequest("list_security_audit", {limit:200});
+      list.replaceChildren();
+      if (!result.events.length) {
+        list.textContent = "No security activity has been recorded yet.";
+      } else {
+        result.events.forEach((event) => {
+          const row = document.createElement("div");
+          row.className = "workspace-item";
+          const details = document.createElement("div");
+          const title = document.createElement("strong");
+          title.textContent = event.action.replaceAll("_", " ");
+          const meta = document.createElement("small");
+          meta.textContent = event.occurred_at + " · " + event.username + " · " + event.outcome +
+            (event.resource_id ? " · resource " + event.resource_id : "");
+          details.append(title, meta);
+          row.appendChild(details);
+          list.appendChild(row);
+        });
+      }
+      showResult(resultBox, "Showing " + result.events.length + " recent security events.", "success");
+    } catch (error) {
+      list.textContent = "Security activity could not be loaded.";
+      showResult(resultBox, error.message, "error");
+    }
+  }
+  $("#refresh-security-audit").addEventListener("click", refreshSecurityAudit);
 
   async function refreshSelectedWorkspaceGrant() {
     if (!accountSession || !$("#team-access-user").value || !$("#team-access-workspace").value) {
