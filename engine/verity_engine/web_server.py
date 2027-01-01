@@ -224,6 +224,16 @@ def create_handler(
                 }
                 self._send(200, json.dumps(status).encode("utf-8"), "application/json; charset=utf-8")
                 return
+            if target == "/api/auth/users":
+                try:
+                    actor = access_store.resolve_session(self.headers.get("X-Thorio-Account", ""))
+                    users = access_store.list_users(actor["user_id"])
+                    self._send(200, json.dumps({"ok": True, "users": users}).encode("utf-8"),
+                               "application/json; charset=utf-8")
+                except PermissionError:
+                    self._send(403, b'{"ok":false,"error":{"code":"permission_denied"}}',
+                               "application/json; charset=utf-8")
+                return
             entry = _STATIC_FILES.get(target)
             if entry is None:
                 self._send(404, b"Not found", "text/plain; charset=utf-8")
