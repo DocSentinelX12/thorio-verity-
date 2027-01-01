@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from . import __version__
@@ -111,6 +112,9 @@ def _decrypt(source: Path, destination: Path, passphrase: str) -> None:
                 outgoing.write(decryptor.finalize())
                 outgoing.flush()
                 os.fsync(outgoing.fileno())
+        except InvalidTag as exc:
+            destination.unlink(missing_ok=True)
+            raise ValueError("the backup passphrase is incorrect or the backup was altered") from exc
         except BaseException:
             destination.unlink(missing_ok=True)
             raise
@@ -139,7 +143,10 @@ def _sqlite_snapshot(source: Path, destination: Path) -> None:
 def _safe_relative(name: str) -> bool:
     if name in {"access-control.sqlite3", "workspaces.sqlite3", "evidence.sqlite3"}:
         return True
-    return bool(_WORKSPACE_FILE.fullmatch(name) or _IMPORT_FILE.fullmatch(name))
+    return bool(
+        _WORKSPACE_FILE.fullmatch(name)
+        or (_IMPORT_FILE.fullmatch(name) and name.rsplit("/", 1)[-1] not in {".", ".."})
+    )
 
 
 def _hash_file(path: Path) -> str:
@@ -335,6 +342,8 @@ def create_installation_backup(
     data_directory: str | Path | None, output_path: str, passphrase: str
 ) -> dict[str, Any]:
     root = _root(data_directory)
+    if not isinstance(output_path, str) or not output_path:
+        raise ValueError("backup output must be an absolute local file path")
     destination = Path(output_path).expanduser()
     if not destination.is_absolute() or destination.is_symlink():
         raise ValueError("backup output must be an absolute regular local file path")
