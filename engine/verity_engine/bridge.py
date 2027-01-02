@@ -104,7 +104,7 @@ _ACTION_FIELDS = {
     "call_mcp_tool": {
         "id", "action", "command", "env", "cwd", "timeout_seconds",
         "tool_name", "arguments", "allowed_tools", "user_confirmed",
-        "allow_incomplete_schema_validation",
+        "allow_incomplete_schema_validation", "evidence_database_path",
     },
 }
 
@@ -189,6 +189,7 @@ def dispatch(
             "export_passport", "export_report", "evaluate_response",
             "run_agent_scenario", "run_agent_suite", "run_agent_workflow",
             "list_assurance_policies", "get_assurance_policy", "save_assurance_policy",
+            "call_mcp_tool",
         }:
             selected = WorkspaceStore(data_directory).open_workspace(workspace_id)
             for database_field in ("database_path", "evidence_database_path"):
@@ -802,21 +803,111 @@ def dispatch(
                 if "api_key" in request:
                     request["api_key"] = None
         elif action == "call_mcp_tool":
+            tool_name = request.get("tool_name")
+            policy_decisions = []
+            policy_database = request.get("evidence_database_path")
+            customer_policies = []
+            policy_decision = None
+            if policy_database is not None:
+                database = _existing_database(policy_database)
+                customer_policies = PolicyStore(database).list_policies()
+                tool_context = {
+                    "operation": "live_tool_call",
+                    "mode": "live",
+                    "tool_name": tool_name,
+                }
+                if workspace_id is not None:
+                    tool_context["workspace_id"] = workspace_id
+                policy_decision = evaluate_assurance_policies(
+                    customer_policies, tool_context
+                )
+                if policy_decision["decision"] in {"deny", "indeterminate"}:
+                    if policy_decision.get("policy_versions"):
+                        policy_decisions.append({
+                            "decision": policy_decision["decision"],
+                            "reason_codes": policy_decision["reason_codes"],
+                            "policy_versions": policy_decision["policy_versions"],
+                            "operation": "live_tool_call",
+                            "workflow_id": str(request_id),
+                            "tool_name": tool_name,
+                            "enforcement_outcome": "blocked",
+                        })
+                        EvidenceStore(database).append_run({
+                            "scenario_id": "mcp-policy-" + uuid.uuid4().hex,
+                            "passed": False,
+                            "checks": [{
+                                "index": 0, "type": "policy_decision",
+                                "expected": "MCP tool call permitted by policy",
+                                "passed": False,
+                            }],
+                            "policy_decisions": policy_decisions,
+                        })
+                    raise PermissionError("customer assurance policy blocked this tool call")
+                if policy_decision["decision"] == "require_approval":
+                    if request.get("user_confirmed") is not True or principal is None:
+                        raise PermissionError("this tool call requires explicit authenticated operator approval")
+                    outcome = "approved_and_executed"
+                    approval_fields = {
+                        "approval_reference": uuid.uuid4().hex,
+                        "approval_actor_role": principal["role"],
+                    }
+                else:
+                    outcome = "allowed_and_executed"
+                    approval_fields = {}
+                if policy_decision.get("policy_versions"):
+                    policy_decisions.append({
+                        "decision": policy_decision["decision"],
+                        "reason_codes": policy_decision["reason_codes"],
+                        "policy_versions": policy_decision["policy_versions"],
+                        "operation": "live_tool_call",
+                        "workflow_id": str(request_id),
+                        "tool_name": tool_name,
+                        "enforcement_outcome": outcome,
+                        **approval_fields,
+                    })
             client = StdioMCPClient(
                 command=request.get("command"),
                 env=request.get("env", {}),
                 cwd=request.get("cwd"),
                 timeout_seconds=request.get("timeout_seconds", 10.0),
             )
-            result = client.call_tool(
-                request.get("tool_name"),
-                request.get("arguments"),
-                allowlisted_tools=request.get("allowed_tools"),
-                user_confirmed=request.get("user_confirmed", False),
-                allow_incomplete_schema_validation=request.get(
-                    "allow_incomplete_schema_validation", False
-                ),
-            )
+            try:
+                result = client.call_tool(
+                    tool_name,
+                    request.get("arguments"),
+                    allowlisted_tools=request.get("allowed_tools"),
+                    user_confirmed=request.get("user_confirmed", False),
+                    allow_incomplete_schema_validation=request.get(
+                        "allow_incomplete_schema_validation", False
+                    ),
+                )
+            except Exception:
+                if policy_decisions and policy_database is not None:
+                    EvidenceStore(database).append_run({
+                        "scenario_id": "mcp-policy-" + uuid.uuid4().hex,
+                        "passed": False,
+                        "checks": [{
+                            "index": 0, "type": "policy_enforced",
+                            "expected": "MCP tool call completed",
+                            "passed": False,
+                        }],
+                        "policy_decisions": [{
+                            **policy_decisions[-1],
+                            "enforcement_outcome": "allowed_but_not_executed",
+                        }],
+                    })
+                raise
+            if policy_decisions and policy_database is not None:
+                EvidenceStore(database).append_run({
+                    "scenario_id": "mcp-policy-" + uuid.uuid4().hex,
+                    "passed": result.get("is_error") is not True,
+                    "checks": [{
+                        "index": 0, "type": "policy_enforced",
+                        "expected": "MCP tool call completed",
+                        "passed": result.get("is_error") is not True,
+                    }],
+                    "policy_decisions": policy_decisions,
+                })
         else:
             return _error(request_id, "unknown_action", "action is not supported")
         return {"id": request_id, "ok": True, "result": result}
