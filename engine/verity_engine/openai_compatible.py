@@ -237,8 +237,11 @@ class OpenAICompatibleAdapter:
                         raise ValueError("agent tool arguments must be a JSON object")
                     try:
                         result = tool_executor(name, arguments)
-                    except Exception:
-                        audit.append({"name": name, "status": "unknown"})
+                    except Exception as exc:
+                        audit.append({
+                            "name": name,
+                            "status": "failed" if isinstance(exc, PermissionError) else "unknown",
+                        })
                         raise ToolConversationError(
                             "an authorized MCP tool call failed; inspect its real-world state before retrying",
                             audit,

@@ -764,9 +764,9 @@
         let binary = "";
         new Uint8Array(buffer).forEach((byte) => { binary += String.fromCharCode(byte); });
         request.browser_upload = {name:file.name,content_base64:btoa(binary)};
-        if (["list_evidence","verify_evidence","backup_evidence_store","export_passport","export_report"].includes(action)) {
+        if (["list_evidence","verify_evidence","backup_evidence_store","export_passport","export_report","list_assurance_policies","get_assurance_policy","save_assurance_policy"].includes(action)) {
           request.database_path = "browser-upload";
-        } else if (["evaluate_response","run_agent_scenario","run_agent_suite","run_agent_workflow"].includes(action)) {
+        } else if (["evaluate_response","run_agent_scenario","run_agent_suite","run_agent_workflow","call_mcp_tool"].includes(action)) {
           request.evidence_database_path = "browser-upload";
         }
       }
@@ -1010,6 +1010,7 @@
         scenario,
         base_url:$("#agent-base-url").value.trim(),
         model:$("#agent-model").value.trim(),
+        agent_id:$("#suite-agent-id").value.trim() || undefined,
         agent_name:$("#agent-name").value.trim() || null,
         agent_version:$("#agent-version").value.trim() || null,
         evidence_database_path:databasePath,
@@ -1028,12 +1029,20 @@
       const run = result.result;
       const checks = run.checks.map((check) => (check.passed ? "PASS" : "FAIL") + " · " + check.type + " · " + check.expected).join("\n");
       const agentIdentity = run.agent ? [run.agent.name, run.agent.version, run.agent.model].filter(Boolean).join(" · ") : "OpenAI-compatible chat endpoint";
+      const scenarioPolicySummary = Array.isArray(run.policy_decisions) && run.policy_decisions.length
+        ? run.policy_decisions.map((decision) => (
+            decision.operation + ": " + decision.decision.toUpperCase()
+            + " · " + decision.enforcement_outcome.replaceAll("_", " ")
+            + " · " + decision.reason_codes.join(", ")
+          )).join("\n")
+        : "No additional customer policy applied; existing authorization checks remained active.";
       showResult($("#agent-run-result"),
         "Outcome: " + (run.passed ? "PASSED" : "FAILED") +
         "\nAgent: " + agentIdentity +
         "\nEvidence hash: " + result.evidence.record_hash +
+        "\n\nAssurance policy decisions:\n" + scenarioPolicySummary +
         "\n\nChecks:\n" + checks +
-        "\n\nAgent response (not stored):\n" + run.response,
+        "\n\nAgent response (not stored):\n" + (run.response || "Not executed because a policy blocked this scenario."),
         run.passed ? "success" : "error"
       );
       refreshDashboard();
@@ -1101,9 +1110,18 @@
       const rows = result.results.map((item) =>
         (item.passed ? "PASS" : "FAIL") + " · " + item.scenario_id + " · " + item.run_id + " · " + item.record_hash
       ).join("\n");
+      const suitePolicySummary = Array.isArray(result.policy_decisions) && result.policy_decisions.length
+        ? result.policy_decisions.map((decision) => (
+            decision.operation + ": " + decision.decision.toUpperCase()
+            + " · " + decision.enforcement_outcome.replaceAll("_", " ")
+            + " · " + decision.reason_codes.join(", ")
+          )).join("\n")
+        : "No additional customer policy applied; existing authorization checks remained active.";
       showResult($("#agent-suite-result"),
-        "Suite complete\nAgent: " + result.display_name + " (" + result.agent_id + ")\nVersion: " + result.version +
+        "Suite: " + (result.suite_complete ? "complete" : "blocked before execution") +
+        "\nAgent: " + result.display_name + " (" + result.agent_id + ")\nVersion: " + result.version +
         "\nPassed: " + result.passed_count + " · Failed: " + result.failed_count +
+        "\n\nAssurance policy decisions:\n" + suitePolicySummary +
         "\n\n" + rows,
         result.failed_count === 0 ? "success" : "error"
       );
@@ -1223,12 +1241,21 @@
         ].filter(Boolean).join(" · ");
         return details;
       }).join("\n");
+      const policySummary = Array.isArray(run.policy_decisions) && run.policy_decisions.length
+        ? run.policy_decisions.map((decision) => (
+            decision.operation + ": " + decision.decision.toUpperCase()
+            + " · " + decision.enforcement_outcome.replaceAll("_", " ")
+            + (decision.tool_name ? " · " + decision.tool_name : "")
+            + " · " + decision.reason_codes.join(", ")
+          )).join("\n")
+        : "No additional customer policy applied; existing authorization checks remained active.";
       showResult($("#agent-workflow-result"),
         "Workflow: " + run.workflow_id +
         "\nCompletion: " + (run.workflow_complete ? "complete" : "stopped early") +
         "\nOutcome: " + (run.passed ? "PASSED" : "FAILED") +
         "\nEvidence run: " + run.evidence.run_id +
         "\nEvidence hash: " + run.evidence.record_hash +
+        "\n\nAssurance policy decisions:\n" + policySummary +
         "\n\nExecution timeline:\n" + steps +
         "\n\nRaw prompts and responses are not stored in evidence.",
         run.passed ? "success" : "error"
@@ -1244,6 +1271,63 @@
     } finally {
       if (!useSavedCredential) $("#agent-api-key").value = "";
       $("#workflow-run-confirm").checked = false;
+      button.disabled = false;
+    }
+  });
+
+  const assurancePolicyDatabase = () => (
+    browserMode
+      ? "browser-default"
+      : ($("#agent-evidence-database").value.trim() || currentDatabase)
+  );
+
+  async function refreshAssurancePolicies() {
+    const databasePath = assurancePolicyDatabase();
+    if (!databasePath) {
+      showResult($("#assurance-policy-list"), "Create or select an evidence database first.", "error");
+      return;
+    }
+    const result = await engineRequest("list_assurance_policies", {database_path:databasePath});
+    const policies = Array.isArray(result.policies) ? result.policies : [];
+    $("#assurance-policy-list").textContent = policies.length
+      ? policies.map((policy) => (
+          policy.policy_id + " · v" + policy.version + " · "
+          + (policy.enabled ? "ENABLED" : "DISABLED") + "\n"
+          + policy.name + "\nRules: "
+          + policy.rules.map((rule) => rule.type).join(", ")
+        )).join("\n\n")
+      : "No assurance policies are saved in this customer evidence database.";
+  }
+
+  $("#refresh-assurance-policies").addEventListener("click", async () => {
+    try {
+      await refreshAssurancePolicies();
+      showResult($("#assurance-policy-result"), "Policy list refreshed from customer-local storage.", "success");
+    } catch (error) {
+      showResult($("#assurance-policy-result"), error.message, "error");
+    }
+  });
+
+  $("#save-assurance-policy").addEventListener("click", async () => {
+    const button = $("#save-assurance-policy");
+    button.disabled = true;
+    try {
+      const databasePath = assurancePolicyDatabase();
+      if (!databasePath) throw new Error("Create or select an evidence database first.");
+      const policy = parseJson($("#assurance-policy-json").value, "Assurance policy");
+      const result = await engineRequest("save_assurance_policy", {
+        database_path:databasePath,
+        policy
+      });
+      showResult(
+        $("#assurance-policy-result"),
+        "Saved " + result.policy.policy_id + " as immutable version " + result.policy.version + ".",
+        "success"
+      );
+      await refreshAssurancePolicies();
+    } catch (error) {
+      showResult($("#assurance-policy-result"), error.message, "error");
+    } finally {
       button.disabled = false;
     }
   });
@@ -1451,6 +1535,7 @@
         arguments:argumentsValue,
         allowed_tools:[tool_name],
         user_confirmed:true,
+        evidence_database_path:browserMode ? "browser-default" : (currentDatabase || $("#agent-evidence-database").value.trim() || undefined),
         timeout_seconds:60
       });
       showResult($("#mcp-call-result"), pretty(result), result.is_error ? "error" : "success");

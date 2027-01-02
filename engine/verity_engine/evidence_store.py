@@ -149,6 +149,87 @@ class EvidenceStore:
         }
         if "agent" in result:
             safe_result["agent"] = EvidenceStore._sanitize_agent_metadata(result["agent"])
+        if "policy_decisions" in result:
+            decisions = result["policy_decisions"]
+            if not isinstance(decisions, list) or len(decisions) > 1000:
+                raise ValueError("policy_decisions must be a list of at most 1000 entries")
+            safe_decisions = []
+            for index, decision in enumerate(decisions):
+                allowed_decision_fields = {
+                    "decision", "reason_codes", "policy_versions", "operation",
+                    "operation_id", "tool_name", "enforcement_outcome",
+                    "approval_reference", "approval_actor_role", "approval_actor_id",
+                }
+                if not isinstance(decision, dict) or set(decision) - allowed_decision_fields:
+                    raise ValueError(f"policy_decisions[{index}] contains unsupported fields")
+                decision_name = decision.get("decision")
+                if not isinstance(decision_name, str) or decision_name not in {"allow", "deny", "require_approval", "indeterminate"}:
+                    raise ValueError(f"policy_decisions[{index}].decision is invalid")
+                operation = decision.get("operation")
+                if not isinstance(operation, str) or operation not in {"live_workflow", "live_tool_call", "live_scenario", "live_suite"}:
+                    raise ValueError(f"policy_decisions[{index}].operation is invalid")
+                operation_id = decision.get("operation_id")
+                if not isinstance(operation_id, str) or not operation_id or len(operation_id) > 128:
+                    raise ValueError(f"policy_decisions[{index}].operation_id is invalid")
+                reason_codes = decision.get("reason_codes")
+                if (
+                    not isinstance(reason_codes, list) or len(reason_codes) > 100
+                    or any(not isinstance(code, str) or not code or len(code) > 80 for code in reason_codes)
+                ):
+                    raise ValueError(f"policy_decisions[{index}].reason_codes is invalid")
+                versions = decision.get("policy_versions")
+                if not isinstance(versions, list) or len(versions) > 100:
+                    raise ValueError(f"policy_decisions[{index}].policy_versions is invalid")
+                safe_versions = []
+                for version in versions:
+                    if (
+                        not isinstance(version, dict) or set(version) != {"policy_id", "version"}
+                        or not isinstance(version["policy_id"], str)
+                        or not version["policy_id"] or len(version["policy_id"]) > 128
+                        or type(version["version"]) is not int or version["version"] < 1
+                    ):
+                        raise ValueError(f"policy_decisions[{index}] contains an invalid policy version")
+                    safe_versions.append({
+                        "policy_id": version["policy_id"], "version": version["version"]
+                    })
+                tool_name = decision.get("tool_name")
+                if tool_name is not None and (
+                    not isinstance(tool_name, str) or not tool_name or len(tool_name) > 128
+                ):
+                    raise ValueError(f"policy_decisions[{index}].tool_name is invalid")
+                outcome = decision.get("enforcement_outcome")
+                if not isinstance(outcome, str) or outcome not in {
+                    "allowed_and_executed", "approved_and_executed", "blocked",
+                    "approval_missing", "allowed_but_not_executed",
+                }:
+                    raise ValueError(f"policy_decisions[{index}].enforcement_outcome is invalid")
+                safe_decision = {
+                    "decision": decision_name,
+                    "reason_codes": sorted(set(reason_codes)),
+                    "policy_versions": safe_versions,
+                    "operation": operation,
+                    "operation_id": operation_id,
+                    "enforcement_outcome": outcome,
+                }
+                if tool_name is not None:
+                    safe_decision["tool_name"] = tool_name
+                approval_reference = decision.get("approval_reference")
+                if approval_reference is not None:
+                    if not isinstance(approval_reference, str) or len(approval_reference) > 64:
+                        raise ValueError(f"policy_decisions[{index}].approval_reference is invalid")
+                    safe_decision["approval_reference"] = approval_reference
+                approval_actor_role = decision.get("approval_actor_role")
+                if approval_actor_role is not None:
+                    if not isinstance(approval_actor_role, str) or approval_actor_role not in {"owner", "administrator", "tester"}:
+                        raise ValueError(f"policy_decisions[{index}].approval_actor_role is invalid")
+                    safe_decision["approval_actor_role"] = approval_actor_role
+                approval_actor_id = decision.get("approval_actor_id")
+                if approval_actor_id is not None:
+                    if not isinstance(approval_actor_id, str) or not approval_actor_id or len(approval_actor_id) > 128:
+                        raise ValueError(f"policy_decisions[{index}].approval_actor_id is invalid")
+                    safe_decision["approval_actor_id"] = approval_actor_id
+                safe_decisions.append(safe_decision)
+            safe_result["policy_decisions"] = safe_decisions
         if "workflow_steps" in result:
             workflow_steps = result["workflow_steps"]
             if not isinstance(workflow_steps, list) or len(workflow_steps) > 50:

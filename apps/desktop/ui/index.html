@@ -302,6 +302,28 @@
           <div class="editor-footer"><span class="muted small">All steps use the same local engine and evidence database. Raw prompts, responses, and tool data are not stored in evidence.</span><button class="primary-button" id="run-agent-workflow">Run complete workflow <span>→</span></button></div>
           <div id="agent-workflow-result" class="result-box" role="status" aria-live="polite">No workflow has been run.</div>
         </div>
+        <div class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">SHARED ASSURANCE CONTROLS</div><h3>Customer assurance policies</h3></div><span class="status-tag">LOCAL · VERSIONED</span></div>
+          <p class="muted small">Create versioned rules for tool allowlists, operator approvals, business constraints, and live-action restrictions. Policies are stored in the selected customer evidence database and enforced by the shared engine before protected actions.</p>
+          <label class="field-label" for="assurance-policy-json">Policy definition (JSON)</label>
+          <textarea id="assurance-policy-json" class="code-editor compact" spellcheck="false">{
+  "policy_id": "workflow-live-approval",
+  "name": "Require approval for live workflows",
+  "enabled": true,
+  "rules": [
+    {"type": "approval_required", "operation": "live_workflow"}
+  ]
+}</textarea>
+          <div class="editor-footer">
+            <span class="muted small">Saving creates a new immutable policy version. Existing evidence keeps its original version reference.</span>
+            <div class="button-group">
+              <button class="subtle-button" id="refresh-assurance-policies">Refresh policies</button>
+              <button class="primary-button" id="save-assurance-policy">Save new policy version</button>
+            </div>
+          </div>
+          <div id="assurance-policy-result" class="result-box" role="status" aria-live="polite">No policy changes made.</div>
+          <div id="assurance-policy-list" class="result-box" role="status" aria-live="polite">Select an evidence database and refresh to view its policies.</div>
+        </div>
       </section>
 
       <section class="view" id="view-connections" data-view-panel="connections">

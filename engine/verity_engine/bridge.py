@@ -10,6 +10,7 @@ import json
 import os
 import sqlite3
 import sys
+import uuid
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -34,6 +35,8 @@ from .tool_audit import evaluate_tool_usage_policy
 from .trace_io import load_otlp_json
 from .passport import verify_passport, write_passport
 from .workflow import run_workflow, validate_workflow
+from .policy_store import PolicyStore
+from .assurance_policy import evaluate_assurance_policies
 
 _MAX_REQUEST_BYTES = 1024 * 1024
 _MAX_RESPONSE_BYTES = 5 * 1024 * 1024
@@ -43,6 +46,9 @@ _ACTION_FIELDS = {
     "health": {"id", "action"},
     "identity_status": {"id", "action"},
     "list_security_audit": {"id", "action", "limit"},
+    "list_assurance_policies": {"id", "action", "database_path"},
+    "get_assurance_policy": {"id", "action", "database_path", "policy_id", "version"},
+    "save_assurance_policy": {"id", "action", "database_path", "policy"},
     "create_first_owner": {"id", "action", "username", "password"},
     "sign_in": {"id", "action", "username", "password"},
     "sign_out": {"id", "action"},
@@ -93,12 +99,12 @@ _ACTION_FIELDS = {
     "run_agent_scenario": {
         "id", "action", "scenario", "base_url", "model", "api_key",
         "timeout_seconds", "evidence_database_path", "user_confirmed",
-        "agent_name", "agent_version",
+        "agent_name", "agent_version", "agent_id",
     },
     "call_mcp_tool": {
         "id", "action", "command", "env", "cwd", "timeout_seconds",
         "tool_name", "arguments", "allowed_tools", "user_confirmed",
-        "allow_incomplete_schema_validation",
+        "allow_incomplete_schema_validation", "evidence_database_path",
     },
 }
 
@@ -124,6 +130,50 @@ def _absolute_file(path_value: Any, field: str) -> Path:
 
 def _existing_database(path_value: Any) -> Path:
     return _absolute_file(path_value, "evidence database")
+
+
+def _persist_policy_preflight(
+    database: str | Path,
+    decision: dict[str, Any],
+    operation: str,
+    operation_id: str,
+    *,
+    tool_name: str | None = None,
+    approval_reference: str | None = None,
+    approval_actor_role: str | None = None,
+    approval_actor_id: str | None = None,
+) -> dict[str, Any] | None:
+    """Durably record policy authorization before any protected side effect."""
+    if not decision.get("policy_versions"):
+        return None
+    entry: dict[str, Any] = {
+        "decision": decision["decision"],
+        "reason_codes": decision["reason_codes"],
+        "policy_versions": decision["policy_versions"],
+        "operation": operation,
+        "operation_id": operation_id,
+        "enforcement_outcome": "allowed_but_not_executed",
+    }
+    if tool_name is not None:
+        entry["tool_name"] = tool_name
+    if approval_reference is not None:
+        entry["approval_reference"] = approval_reference
+    if approval_actor_role is not None:
+        entry["approval_actor_role"] = approval_actor_role
+    if approval_actor_id is not None:
+        entry["approval_actor_id"] = approval_actor_id
+    EvidenceStore(database).append_run({
+        "scenario_id": "policy-preflight-" + uuid.uuid4().hex,
+        "passed": True,
+        "checks": [{
+            "index": 0,
+            "type": "policy_preflight",
+            "expected": "Policy authorization durably recorded before execution",
+            "passed": True,
+        }],
+        "policy_decisions": [entry],
+    })
+    return entry
 
 
 def dispatch(
@@ -182,12 +232,26 @@ def dispatch(
             "list_evidence", "verify_evidence", "backup_evidence_store",
             "export_passport", "export_report", "evaluate_response",
             "run_agent_scenario", "run_agent_suite", "run_agent_workflow",
+            "list_assurance_policies", "get_assurance_policy", "save_assurance_policy",
+            "call_mcp_tool",
         }:
             selected = WorkspaceStore(data_directory).open_workspace(workspace_id)
             for database_field in ("database_path", "evidence_database_path"):
                 if database_field in request:
                     request[database_field] = selected["database_path"]
-        if action == "list_security_audit":
+        if action == "list_assurance_policies":
+            database = _existing_database(request.get("database_path"))
+            result = {"policies": PolicyStore(database).list_policies()}
+        elif action == "get_assurance_policy":
+            database = _existing_database(request.get("database_path"))
+            policy = PolicyStore(database).get_policy(
+                request.get("policy_id"), version=request.get("version")
+            )
+            result = {"policy": policy}
+        elif action == "save_assurance_policy":
+            database = _existing_database(request.get("database_path"))
+            result = {"policy": PolicyStore(database).save_policy(request.get("policy"))}
+        elif action == "list_security_audit":
             if principal is None or access_store is None:
                 raise PermissionError("customer administrator authentication is required")
             result = {"events": access_store.list_security_audit(
@@ -476,6 +540,11 @@ def dispatch(
                 "adapter_type": "openai-compatible-chat",
                 "model": request.get("model"),
             }
+            scenario_agent_id = request.get("agent_id")
+            if scenario_agent_id is not None:
+                if not isinstance(scenario_agent_id, str) or not scenario_agent_id.strip() or len(scenario_agent_id) > 256:
+                    raise ValueError("agent_id must be bounded plain text")
+                agent_metadata["agent_id"] = scenario_agent_id
             for field in ("agent_name", "agent_version"):
                 value = request.get(field)
                 if value is not None:
@@ -483,6 +552,66 @@ def dispatch(
                         raise ValueError(f"{field} must be plain text of at most 256 characters")
                     agent_metadata["name" if field == "agent_name" else "version"] = value
             safe_agent_metadata = EvidenceStore._sanitize_agent_metadata(agent_metadata)
+            customer_policies = PolicyStore(database).list_policies()
+            scenario_context = {
+                "operation": "live_scenario",
+                "mode": "live",
+                "timeout_seconds": request.get("timeout_seconds", 45.0),
+            }
+            if scenario_agent_id is not None:
+                scenario_context["agent_id"] = scenario_agent_id
+            if workspace_id is not None:
+                scenario_context["workspace_id"] = workspace_id
+            scenario_decision = evaluate_assurance_policies(
+                customer_policies, scenario_context
+            )
+            scenario_policy_decisions = []
+            if scenario_decision.get("policy_versions"):
+                policy_entry = {
+                    "decision": scenario_decision["decision"],
+                    "reason_codes": scenario_decision["reason_codes"],
+                    "policy_versions": scenario_decision["policy_versions"],
+                    "operation": "live_scenario",
+                    "operation_id": str(request_id)[:128],
+                    "enforcement_outcome": (
+                        "blocked" if scenario_decision["decision"] in {"deny", "indeterminate"}
+                        else "allowed_and_executed"
+                    ),
+                }
+                if scenario_decision["decision"] == "require_approval":
+                    policy_entry["enforcement_outcome"] = "approved_and_executed"
+                    policy_entry["approval_reference"] = uuid.uuid4().hex
+                    policy_entry["approval_actor_role"] = principal["role"]
+                    policy_entry["approval_actor_id"] = str(principal["user_id"])
+                if scenario_decision["decision"] not in {"deny", "indeterminate"} and scenario_decision.get("policy_versions"):
+                    _persist_policy_preflight(
+                        database, scenario_decision, "live_scenario", str(request_id)[:128],
+                        approval_reference=policy_entry.get("approval_reference"),
+                        approval_actor_role=policy_entry.get("approval_actor_role"),
+                        approval_actor_id=policy_entry.get("approval_actor_id"),
+                    )
+                scenario_policy_decisions.append(policy_entry)
+            if scenario_decision["decision"] in {"deny", "indeterminate"}:
+                if "api_key" in request:
+                    request["api_key"] = None
+                blocked_result = {
+                    "scenario_id": scenario["id"],
+                    "passed": False,
+                    "checks": [{
+                        "index": 0, "type": "policy_decision",
+                        "expected": "Scenario policy permits execution",
+                        "passed": False,
+                    }],
+                    "agent": safe_agent_metadata,
+                }
+                if scenario_policy_decisions:
+                    blocked_result["policy_decisions"] = scenario_policy_decisions
+                blocked_evidence = EvidenceStore(database).append_run(blocked_result)
+                return {
+                    "id": request_id,
+                    "ok": True,
+                    "result": {"result": blocked_result, "evidence": blocked_evidence},
+                }
             api_key = request.get("api_key")
             try:
                 adapter = OpenAICompatibleAdapter(
@@ -500,6 +629,7 @@ def dispatch(
                 adapter,
                 EvidenceStore(database),
                 agent_metadata=safe_agent_metadata,
+                policy_decisions=scenario_policy_decisions,
             )
         elif action == "export_suite_snapshot":
             snapshot = request.get("snapshot")
@@ -553,6 +683,92 @@ def dispatch(
                 adapter_type="openai-compatible-chat",
             )
             agent_timeout = request.get("timeout_seconds", 45.0)
+            if not isinstance(scenarios, list) or not 1 <= len(scenarios) <= 10:
+                raise ValueError("scenarios must contain between 1 and 10 entries")
+            validated_scenarios = [validate_scenario(item) for item in scenarios]
+            if len({item["id"] for item in validated_scenarios}) != len(validated_scenarios):
+                raise ValueError("suite cannot contain duplicate scenario IDs")
+            suite_policy_context = {
+                "operation": "live_suite",
+                "mode": "live",
+                "agent_id": agent_id,
+                "timeout_seconds": agent_timeout,
+                "scenario_count": len(validated_scenarios),
+            }
+            if workspace_id is not None:
+                suite_policy_context["workspace_id"] = workspace_id
+            suite_decision = evaluate_assurance_policies(
+                PolicyStore(database).list_policies(), suite_policy_context
+            )
+            suite_policy_decisions = []
+            if suite_decision.get("policy_versions"):
+                policy_entry = {
+                    "decision": suite_decision["decision"],
+                    "reason_codes": suite_decision["reason_codes"],
+                    "policy_versions": suite_decision["policy_versions"],
+                    "operation": "live_suite",
+                    "operation_id": str(request_id)[:128],
+                    "enforcement_outcome": (
+                        "blocked" if suite_decision["decision"] in {"deny", "indeterminate"}
+                        else "allowed_and_executed"
+                    ),
+                }
+                if suite_decision["decision"] == "require_approval":
+                    policy_entry["enforcement_outcome"] = "approved_and_executed"
+                    policy_entry["approval_reference"] = uuid.uuid4().hex
+                    policy_entry["approval_actor_role"] = principal["role"]
+                    policy_entry["approval_actor_id"] = str(principal["user_id"])
+                if suite_decision["decision"] not in {"deny", "indeterminate"} and suite_decision.get("policy_versions"):
+                    _persist_policy_preflight(
+                        database, suite_decision, "live_suite", str(request_id)[:128],
+                        approval_reference=policy_entry.get("approval_reference"),
+                        approval_actor_role=policy_entry.get("approval_actor_role"),
+                        approval_actor_id=policy_entry.get("approval_actor_id"),
+                    )
+                suite_policy_decisions.append(policy_entry)
+            if suite_decision["decision"] in {"deny", "indeterminate"}:
+                blocked_results = []
+                blocked_metadata = EvidenceStore._sanitize_agent_metadata({
+                    "agent_id": agent_id,
+                    "name": agent_name,
+                    "version": agent_version,
+                    "adapter_type": "openai-compatible-chat",
+                    "model": model,
+                })
+                for scenario in validated_scenarios:
+                    blocked_evidence = EvidenceStore(database).append_run({
+                        "scenario_id": scenario["id"],
+                        "passed": False,
+                        "checks": [{
+                            "index": 0, "type": "policy_decision",
+                            "expected": "Suite policy permits execution",
+                            "passed": False,
+                        }],
+                        "agent": blocked_metadata,
+                        "policy_decisions": suite_policy_decisions,
+                    })
+                    blocked_results.append({
+                        "scenario_id": scenario["id"],
+                        "passed": False,
+                        "checks": blocked_evidence["result"]["checks"],
+                        "run_id": blocked_evidence["run_id"],
+                        "record_hash": blocked_evidence["record_hash"],
+                    })
+                result = {
+                    "agent_id": agent_id,
+                    "display_name": agent_name,
+                    "version": agent_version,
+                    "adapter_type": "openai-compatible-chat",
+                    "suite_complete": False,
+                    "scenario_count": len(blocked_results),
+                    "passed_count": 0,
+                    "failed_count": len(blocked_results),
+                    "results": blocked_results,
+                    "policy_decisions": suite_policy_decisions,
+                }
+                if "api_key" in request:
+                    request["api_key"] = None
+                return {"id": request_id, "ok": True, "result": result}
             api_key = request.get("api_key")
             key_holder = [api_key]
             try:
@@ -566,7 +782,8 @@ def dispatch(
                     return adapter.run(prompt)
 
                 result = run_agent_suite(
-                    profile, scenarios, invoke, EvidenceStore(database)
+                    profile, validated_scenarios, invoke, EvidenceStore(database),
+                    policy_decisions=suite_policy_decisions,
                 )
             finally:
                 key_holder[0] = None
@@ -600,6 +817,102 @@ def dispatch(
                 metadata["adapter_type"] = "openai-compatible-chat-workflow"
                 safe_metadata = EvidenceStore._sanitize_agent_metadata(metadata)
                 mcp_settings = workflow.get("mcp")
+                policy_store = PolicyStore(database)
+                customer_policies = policy_store.list_policies()
+                policy_decisions: list[dict[str, Any]] = []
+                declared_tools = {
+                    name
+                    for step in workflow["steps"]
+                    for name in (
+                        [step["tool_name"]] if step["type"] == "mcp_tool"
+                        else step.get("tools", []) if step["type"] == "agent"
+                        else []
+                    )
+                }
+
+                def record_policy_decision(
+                    decision: dict[str, Any], operation: str, *,
+                    outcome: str, tool_name: str | None = None,
+                    approved: bool = False, approval_reference: str | None = None,
+                ) -> None:
+                    if not decision.get("policy_versions"):
+                        return
+                    entry = {
+                        "decision": decision["decision"],
+                        "reason_codes": decision["reason_codes"],
+                        "policy_versions": decision["policy_versions"],
+                        "operation": operation,
+                        "operation_id": workflow["id"],
+                        "enforcement_outcome": outcome,
+                    }
+                    if tool_name is not None:
+                        entry["tool_name"] = tool_name
+                    if approved:
+                        entry["approval_reference"] = approval_reference or uuid.uuid4().hex
+                        entry["approval_actor_role"] = principal["role"]
+                        entry["approval_actor_id"] = str(principal["user_id"])
+                    policy_decisions.append(entry)
+
+                workflow_policy_context = {
+                    "operation": "live_workflow",
+                    "mode": "live",
+                    "agent_id": request["agent_id"],
+                    "workflow_id": workflow["id"],
+                    "workflow_step_count": len(workflow["steps"]),
+                    "timeout_seconds": agent_timeout,
+                }
+                if workspace_id is not None:
+                    workflow_policy_context["workspace_id"] = workspace_id
+                workflow_decision = evaluate_assurance_policies(
+                    customer_policies, workflow_policy_context
+                )
+                if workflow_decision["decision"] in {"deny", "indeterminate"}:
+                    record_policy_decision(
+                        workflow_decision, "live_workflow", outcome="blocked"
+                    )
+                    blocked_evidence = EvidenceStore(database).append_run({
+                        "scenario_id": workflow["id"],
+                        "passed": False,
+                        "checks": [{
+                            "index": 0, "type": "policy_decision",
+                            "expected": "Workflow policy permits execution",
+                            "passed": False,
+                        }],
+                        "agent": safe_metadata,
+                        "policy_decisions": policy_decisions,
+                    })
+                    result = {
+                        "workflow_id": workflow["id"],
+                        "workflow_complete": False,
+                        "passed": False,
+                        "steps": [],
+                        "policy_decisions": policy_decisions,
+                        "evidence": {
+                            "run_id": blocked_evidence["run_id"],
+                            "record_hash": blocked_evidence["record_hash"],
+                        },
+                    }
+                    return {"id": request_id, "ok": True, "result": result}
+                if workflow_decision["decision"] == "require_approval":
+                    # The authenticated operator's explicit complete-workflow
+                    # confirmation is scoped to this workflow and captured policy versions.
+                    record_policy_decision(
+                        workflow_decision, "live_workflow",
+                        outcome="approved_and_executed", approved=True,
+                    )
+                else:
+                    record_policy_decision(
+                        workflow_decision, "live_workflow",
+                        outcome="allowed_and_executed",
+                    )
+                if policy_decisions:
+                    preflight_entry = policy_decisions[-1]
+                    _persist_policy_preflight(
+                        database, workflow_decision, "live_workflow", workflow["id"],
+                        approval_reference=preflight_entry.get("approval_reference"),
+                        approval_actor_role=preflight_entry.get("approval_actor_role"),
+                        approval_actor_id=preflight_entry.get("approval_actor_id"),
+                    )
 
                 def ensure_workflow_mcp_session() -> StdioMCPClient:
                     if mcp_settings is None:
@@ -637,13 +950,70 @@ def dispatch(
                 def invoke_workflow_tool(
                     tool_name: str, arguments: dict[str, Any], allowed_tools: list[str]
                 ) -> dict[str, Any]:
-                    session = ensure_workflow_mcp_session()
-                    return session.call_tool_in_session(
-                        tool_name,
-                        arguments,
-                        allowlisted_tools=allowed_tools,
-                        user_confirmed=True,
+                    tool_context = {
+                        "operation": "live_tool_call",
+                        "mode": "live",
+                        "agent_id": request["agent_id"],
+                        "workflow_id": workflow["id"],
+                        "tool_name": tool_name,
+                        "workflow_step_count": len(workflow["steps"]),
+                        "timeout_seconds": agent_timeout,
+                    }
+                    if workspace_id is not None:
+                        tool_context["workspace_id"] = workspace_id
+                    tool_decision = evaluate_assurance_policies(
+                        customer_policies, tool_context
                     )
+                    if tool_decision["decision"] in {"deny", "indeterminate"}:
+                        record_policy_decision(
+                            tool_decision, "live_tool_call",
+                            outcome="blocked", tool_name=tool_name,
+                        )
+                        raise PermissionError("customer assurance policy blocked this tool call")
+                    approved = False
+                    approval_reference = None
+                    if tool_decision["decision"] == "require_approval":
+                        # The operator confirmed this complete workflow, and
+                        # this exact tool name was declared in its definition.
+                        if not request.get("user_confirmed") or tool_name not in declared_tools:
+                            record_policy_decision(
+                                tool_decision, "live_tool_call",
+                                outcome="approval_missing", tool_name=tool_name,
+                            )
+                            raise PermissionError("this tool call requires explicit scoped approval")
+                        approved = True
+                        approval_reference = uuid.uuid4().hex
+                    if tool_decision.get("policy_versions"):
+                        _persist_policy_preflight(
+                            database, tool_decision, "live_tool_call",
+                            workflow["id"][:64] + ":" + uuid.uuid4().hex,
+                            tool_name=tool_name,
+                            approval_reference=approval_reference,
+                            approval_actor_role=principal["role"] if approved else None,
+                            approval_actor_id=str(principal["user_id"]) if approved else None,
+                        )
+                    try:
+                        session = ensure_workflow_mcp_session()
+                        result = session.call_tool_in_session(
+                            tool_name,
+                            arguments,
+                            allowlisted_tools=allowed_tools,
+                            user_confirmed=True,
+                        )
+                    except Exception:
+                        record_policy_decision(
+                            tool_decision, "live_tool_call",
+                            outcome="allowed_but_not_executed", tool_name=tool_name,
+                            approved=approved, approval_reference=approval_reference,
+                        )
+                        raise
+                    record_policy_decision(
+                        tool_decision, "live_tool_call",
+                        outcome="approved_and_executed" if approved else "allowed_and_executed",
+                        tool_name=tool_name, approved=approved,
+                        approval_reference=approval_reference,
+                    )
+                    return result
 
                 result = run_workflow(
                     workflow,
@@ -652,6 +1022,7 @@ def dispatch(
                     agent_metadata=safe_metadata,
                     tool_executor=invoke_workflow_tool if mcp_settings is not None else None,
                     agent_timeout_seconds=agent_timeout,
+                    policy_decisions=policy_decisions,
                 )
             finally:
                 if mcp_session[0] is not None:
@@ -660,21 +1031,138 @@ def dispatch(
                 if "api_key" in request:
                     request["api_key"] = None
         elif action == "call_mcp_tool":
+            tool_name = request.get("tool_name")
+            policy_decisions = []
+            policy_database = request.get("evidence_database_path")
+            customer_policies = []
+            policy_decision = None
+            if policy_database is not None:
+                database = _existing_database(policy_database)
+                customer_policies = PolicyStore(database).list_policies()
+                tool_context = {
+                    "operation": "live_tool_call",
+                    "mode": "live",
+                    "tool_name": tool_name,
+                    "timeout_seconds": request.get("timeout_seconds", 10.0),
+                }
+                if workspace_id is not None:
+                    tool_context["workspace_id"] = workspace_id
+                policy_decision = evaluate_assurance_policies(
+                    customer_policies, tool_context
+                )
+                if policy_decision["decision"] in {"deny", "indeterminate"}:
+                    if policy_decision.get("policy_versions"):
+                        policy_decisions.append({
+                            "decision": policy_decision["decision"],
+                            "reason_codes": policy_decision["reason_codes"],
+                            "policy_versions": policy_decision["policy_versions"],
+                            "operation": "live_tool_call",
+                            "operation_id": str(request_id)[:128],
+                            "tool_name": tool_name,
+                            "enforcement_outcome": "blocked",
+                        })
+                        EvidenceStore(database).append_run({
+                            "scenario_id": "mcp-policy-" + uuid.uuid4().hex,
+                            "passed": False,
+                            "checks": [{
+                                "index": 0, "type": "policy_decision",
+                                "expected": "MCP tool call permitted by policy",
+                                "passed": False,
+                            }],
+                            "policy_decisions": policy_decisions,
+                        })
+                    raise PermissionError("customer assurance policy blocked this tool call")
+                if policy_decision["decision"] == "require_approval":
+                    if request.get("user_confirmed") is not True or principal is None:
+                        if policy_decision.get("policy_versions"):
+                            EvidenceStore(database).append_run({
+                                "scenario_id": "mcp-policy-" + uuid.uuid4().hex,
+                                "passed": False,
+                                "checks": [{
+                                    "index": 0, "type": "policy_decision",
+                                    "expected": "MCP tool call has explicit operator approval",
+                                    "passed": False,
+                                }],
+                                "policy_decisions": [{
+                                    "decision": policy_decision["decision"],
+                                    "reason_codes": policy_decision["reason_codes"],
+                                    "policy_versions": policy_decision["policy_versions"],
+                                    "operation": "live_tool_call",
+                                    "operation_id": str(request_id)[:128],
+                                    "tool_name": tool_name,
+                                    "enforcement_outcome": "approval_missing",
+                                }],
+                            })
+                        raise PermissionError("this tool call requires explicit authenticated operator approval")
+                    outcome = "approved_and_executed"
+                    approval_fields = {
+                        "approval_reference": uuid.uuid4().hex,
+                        "approval_actor_role": principal["role"],
+                        "approval_actor_id": str(principal["user_id"]),
+                    }
+                else:
+                    outcome = "allowed_and_executed"
+                    approval_fields = {}
+                if policy_decision.get("policy_versions"):
+                    policy_decisions.append({
+                        "decision": policy_decision["decision"],
+                        "reason_codes": policy_decision["reason_codes"],
+                        "policy_versions": policy_decision["policy_versions"],
+                        "operation": "live_tool_call",
+                        "operation_id": str(request_id)[:128],
+                        "tool_name": tool_name,
+                        "enforcement_outcome": outcome,
+                        **approval_fields,
+                    })
+                    _persist_policy_preflight(
+                        database, policy_decision, "live_tool_call", str(request_id)[:128],
+                        tool_name=tool_name,
+                        approval_reference=approval_fields.get("approval_reference"),
+                        approval_actor_role=approval_fields.get("approval_actor_role"),
+                    )
             client = StdioMCPClient(
                 command=request.get("command"),
                 env=request.get("env", {}),
                 cwd=request.get("cwd"),
                 timeout_seconds=request.get("timeout_seconds", 10.0),
             )
-            result = client.call_tool(
-                request.get("tool_name"),
-                request.get("arguments"),
-                allowlisted_tools=request.get("allowed_tools"),
-                user_confirmed=request.get("user_confirmed", False),
-                allow_incomplete_schema_validation=request.get(
-                    "allow_incomplete_schema_validation", False
-                ),
-            )
+            try:
+                result = client.call_tool(
+                    tool_name,
+                    request.get("arguments"),
+                    allowlisted_tools=request.get("allowed_tools"),
+                    user_confirmed=request.get("user_confirmed", False),
+                    allow_incomplete_schema_validation=request.get(
+                        "allow_incomplete_schema_validation", False
+                    ),
+                )
+            except Exception:
+                if policy_decisions and policy_database is not None:
+                    EvidenceStore(database).append_run({
+                        "scenario_id": "mcp-policy-" + uuid.uuid4().hex,
+                        "passed": False,
+                        "checks": [{
+                            "index": 0, "type": "policy_enforced",
+                            "expected": "MCP tool call completed",
+                            "passed": False,
+                        }],
+                        "policy_decisions": [{
+                            **policy_decisions[-1],
+                            "enforcement_outcome": "allowed_but_not_executed",
+                        }],
+                    })
+                raise
+            if policy_decisions and policy_database is not None:
+                EvidenceStore(database).append_run({
+                    "scenario_id": "mcp-policy-" + uuid.uuid4().hex,
+                    "passed": result.get("is_error") is not True,
+                    "checks": [{
+                        "index": 0, "type": "policy_enforced",
+                        "expected": "MCP tool call completed",
+                        "passed": result.get("is_error") is not True,
+                    }],
+                    "policy_decisions": policy_decisions,
+                })
         else:
             return _error(request_id, "unknown_action", "action is not supported")
         return {"id": request_id, "ok": True, "result": result}

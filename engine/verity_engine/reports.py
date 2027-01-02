@@ -77,6 +77,20 @@ def _validate_record(record: Any) -> dict[str, Any]:
                 raise ValueError("evidence agent metadata contains an invalid field")
             safe_agent[field] = value
 
+    safe_policy_decisions = None
+    if "policy_decisions" in result:
+        from .evidence_store import EvidenceStore
+
+        sanitized = EvidenceStore._sanitize_result({
+            "scenario_id": scenario_id,
+            "passed": passed,
+            "checks": [
+                {"index": 0, "type": "validation", "expected": "valid", "passed": passed}
+            ],
+            "policy_decisions": result["policy_decisions"],
+        })
+        safe_policy_decisions = sanitized["policy_decisions"]
+
     safe_workflow_steps = None
     if "workflow_steps" in result:
         workflow_steps = result["workflow_steps"]
@@ -169,6 +183,8 @@ def _validate_record(record: Any) -> dict[str, Any]:
         safe_record["agent"] = safe_agent
     if safe_workflow_steps is not None:
         safe_record["workflow_steps"] = safe_workflow_steps
+    if safe_policy_decisions is not None:
+        safe_record["policy_decisions"] = safe_policy_decisions
     return safe_record
 
 
@@ -281,6 +297,35 @@ def build_html_report(
             + "".join(workflow_rows) + "</ul>"
             if workflow_rows else ""
         )
+        policy_rows = []
+        for decision in record.get("policy_decisions", []):
+            detail = (
+                decision["operation"] + " · " + decision["decision"].upper()
+                + " · " + decision["enforcement_outcome"].replace("_", " ")
+            )
+            if decision.get("tool_name"):
+                detail += " · tool " + decision["tool_name"]
+            if decision.get("reason_codes"):
+                detail += " · " + ", ".join(decision["reason_codes"])
+            if decision.get("policy_versions"):
+                detail += " · policies " + ", ".join(
+                    item["policy_id"] + " v" + str(item["version"])
+                    for item in decision["policy_versions"]
+                )
+            if decision.get("approval_actor_role"):
+                detail += " · approved by " + decision["approval_actor_role"]
+                if decision.get("approval_actor_id"):
+                    detail += " (" + decision["approval_actor_id"] + ")"
+            if decision.get("approval_reference"):
+                detail += " · approval ref " + decision["approval_reference"]
+            policy_rows.append(
+                "<li><span>" + html.escape(detail, quote=True) + "</span></li>"
+            )
+        policy_html = (
+            '<h3 class="timeline-title">Assurance policy decisions</h3><ul class="checks timeline">'
+            + "".join(policy_rows) + "</ul>"
+            if policy_rows else ""
+        )
         agent_meta = record.get("agent")
         agent_line = ""
         if agent_meta:
@@ -305,6 +350,7 @@ def build_html_report(
             + html.escape(record["created_at"], quote=True)
             + '</p>'
             + agent_line
+            + policy_html
             + '<ul class="checks">'
             + check_rows
             + '</ul>'

@@ -59,6 +59,10 @@ _DATABASE_ACTIONS = {
     "run_agent_scenario",
     "run_agent_suite",
     "run_agent_workflow",
+    "list_assurance_policies",
+    "get_assurance_policy",
+    "save_assurance_policy",
+    "call_mcp_tool",
 }
 
 

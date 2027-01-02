@@ -21,6 +21,522 @@ _ENGINE_DISPATCH = dispatch
 class ProductAcceptanceTest(unittest.TestCase):
     def test_integrated_product_workflows_evidence_regression_and_report_work_together(self):
         from verity_engine import __version__
+        from verity_engine.assurance_policy import (
+            evaluate_assurance_policies,
+            validate_policy_document,
+        )
+        from verity_engine.policy_store import PolicyStore
+
+        with tempfile.TemporaryDirectory() as policy_directory:
+            policy_database = Path(policy_directory) / "policy.sqlite3"
+            policy_store = PolicyStore(policy_database)
+            initial_policy = {
+                "policy_id": "agency-refund-controls",
+                "name": "Agency refund controls",
+                "enabled": True,
+                "scope": {"agent_id": "acceptance-agent"},
+                "rules": [
+                    {"type": "tool_allowlist", "allowed_tools": ["lookup_refund"]},
+                    {"type": "business_constraint", "field": "mode",
+                     "operator": "equals", "value": "simulation"},
+                ],
+            }
+            first_policy = policy_store.save_policy(initial_policy)
+            self.assertEqual(first_policy["version"], 1)
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [first_policy],
+                    {"agent_id": "acceptance-agent", "mode": "simulation",
+                     "operation": "tool_call", "tool_name": "lookup_refund"},
+                )["decision"],
+                "allow",
+            )
+            denied_policy = evaluate_assurance_policies(
+                [first_policy],
+                {"agent_id": "acceptance-agent", "mode": "simulation",
+                 "operation": "tool_call", "tool_name": "delete_customer"},
+            )
+            self.assertEqual(denied_policy["decision"], "deny")
+            self.assertIn("tool_not_allowlisted", denied_policy["reason_codes"])
+            approval_policy = validate_policy_document({
+                "policy_id": "live-approval",
+                "version": 1,
+                "name": "Live approval",
+                "enabled": True,
+                "rules": [{"type": "approval_required", "operation": "live_workflow"}],
+            })
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [approval_policy],
+                    {"operation": "live_workflow", "mode": "live"},
+                )["decision"],
+                "require_approval",
+            )
+            scenario_approval_policy = validate_policy_document({
+                "policy_id": "scenario-approval",
+                "version": 1,
+                "name": "Scenario approval",
+                "enabled": True,
+                "rules": [{"type": "approval_required", "operation": "live_scenario"}],
+            })
+            suite_approval_policy = validate_policy_document({
+                "policy_id": "suite-approval",
+                "version": 1,
+                "name": "Suite approval",
+                "enabled": True,
+                "rules": [{"type": "approval_required", "operation": "live_suite"}],
+            })
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [scenario_approval_policy],
+                    {"operation": "live_scenario", "mode": "live"},
+                )["decision"],
+                "require_approval",
+            )
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [suite_approval_policy],
+                    {"operation": "live_suite", "mode": "live", "scenario_count": 2},
+                )["decision"],
+                "require_approval",
+            )
+            missing_context_policy = validate_policy_document({
+                "policy_id": "missing-context",
+                "version": 1,
+                "name": "Missing context",
+                "enabled": True,
+                "scope": {"agent_id": "acceptance-agent"},
+                "rules": [{"type": "business_constraint", "field": "mode",
+                           "operator": "equals", "value": "simulation"}],
+            })
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [missing_context_policy], {"mode": "simulation"}
+                )["decision"],
+                "indeterminate",
+            )
+            restriction_policy = validate_policy_document({
+                "policy_id": "simulation-only",
+                "version": 1,
+                "name": "Simulation only",
+                "enabled": True,
+                "rules": [{"type": "execution_restriction", "allow_live": False}],
+            })
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [missing_context_policy, restriction_policy],
+                    {"operation": "live_workflow", "mode": "live"},
+                )["decision"],
+                "deny",
+            )
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [restriction_policy], {"operation": "live_workflow", "mode": "live"}
+                )["decision"],
+                "deny",
+            )
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [restriction_policy], {"operation": "live_workflow", "mode": "simulation"}
+                )["decision"],
+                "allow",
+            )
+            timeout_policy = validate_policy_document({
+                "policy_id": "bounded-timeout",
+                "version": 1,
+                "name": "Bounded workflow timeout",
+                "enabled": True,
+                "rules": [{"type": "business_constraint", "field": "timeout_seconds",
+                           "operator": "less_than_or_equal", "value": 60}],
+            })
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [timeout_policy], {"operation": "live_workflow", "mode": "live",
+                                       "timeout_seconds": 45},
+                )["decision"],
+                "allow",
+            )
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [timeout_policy], {"operation": "live_workflow", "mode": "live",
+                                       "timeout_seconds": 90},
+                )["decision"],
+                "deny",
+            )
+            second_policy = policy_store.save_policy({
+                **initial_policy,
+                "name": "Agency refund controls updated",
+            })
+            self.assertEqual(second_policy["version"], 2)
+            self.assertEqual(
+                policy_store.get_policy("agency-refund-controls", version=1)["name"],
+                "Agency refund controls",
+            )
+            self.assertEqual(
+                policy_store.get_policy("agency-refund-controls")["version"], 2
+            )
+            with self.assertRaises(ValueError):
+                policy_store.save_policy({
+                    **initial_policy,
+                    "rules": [{"type": "unknown_rule"}],
+                })
+            self.assertEqual(
+                policy_store.get_policy("agency-refund-controls")["version"], 2
+            )
+            with self.assertRaises(ValueError):
+                validate_policy_document({
+                    "policy_id": "bad-number",
+                    "version": 1,
+                    "name": "Bad number",
+                    "enabled": True,
+                    "rules": [{"type": "business_constraint", "field": "timeout_seconds",
+                               "operator": "greater_than", "value": "not numeric"}],
+                })
+            sanitized = evaluate_assurance_policies(
+                [first_policy],
+                {"agent_id": "acceptance-agent", "mode": "simulation",
+                 "operation": "tool_call", "tool_name": "lookup_refund",
+                 "api_key": "never-store-this-secret"},
+            )
+            self.assertNotIn("never-store-this-secret", json.dumps(sanitized))
+            self.assertNotIn("api_key", json.dumps(sanitized))
+
+            # Exercise the authenticated bridge boundary: denied live workflows
+            # and direct MCP calls must not reach their external adapters.
+            execution_database = Path(policy_directory) / "execution.sqlite3"
+            execution_evidence = EvidenceStore(execution_database)
+            execution_policies = PolicyStore(execution_database)
+            identity = AccessControlStore(Path(policy_directory) / "identity")
+            owner = identity.create_first_owner(
+                "policy-owner", "policy-owner-password-1"
+            )
+            saved_ui_policy = _ENGINE_DISPATCH(
+                {
+                    "id": "policy-ui-save",
+                    "action": "save_assurance_policy",
+                    "database_path": str(execution_database),
+                    "policy": {
+                        "policy_id": "ui-policy-check",
+                        "name": "Policy UI integration check",
+                        "enabled": False,
+                        "rules": [{"type": "approval_required", "operation": "live_workflow"}],
+                    },
+                },
+                principal=owner,
+                access_store=identity,
+            )
+            self.assertTrue(saved_ui_policy["ok"], saved_ui_policy)
+            self.assertEqual(saved_ui_policy["result"]["policy"]["version"], 1)
+            listed_ui_policies = _ENGINE_DISPATCH(
+                {
+                    "id": "policy-ui-list",
+                    "action": "list_assurance_policies",
+                    "database_path": str(execution_database),
+                },
+                principal=owner,
+                access_store=identity,
+            )
+            self.assertTrue(listed_ui_policies["ok"], listed_ui_policies)
+            self.assertEqual(
+                listed_ui_policies["result"]["policies"][0]["policy_id"],
+                "ui-policy-check",
+            )
+            workflow_fixture = {
+                "id": "policy-gated-workflow",
+                "steps": [
+                    {
+                        "id": "agent-step", "type": "agent",
+                        "input": "Complete the task.",
+                        "checks": [{"type": "contains", "value": "done"}],
+                        "next": "finish",
+                    },
+                    {"id": "finish", "type": "end"},
+                ],
+            }
+            adapter_prompts = []
+
+            class PolicyFixtureAdapter:
+                def __init__(self, *, base_url, model, api_key=None, timeout_seconds=45.0):
+                    pass
+
+                def run(self, prompt):
+                    adapter_prompts.append(prompt)
+                    return "done"
+
+            execution_policies.save_policy({
+                "policy_id": "live-execution",
+                "name": "Block live execution",
+                "enabled": True,
+                "rules": [{"type": "execution_restriction", "allow_live": False}],
+            })
+            denied_workflow = _ENGINE_DISPATCH(
+                {
+                    "id": "policy-denied-workflow",
+                    "action": "run_agent_workflow",
+                    "workflow": workflow_fixture,
+                    "agent_id": "acceptance-agent",
+                    "agent_name": "Acceptance Agent",
+                    "agent_version": "1.0",
+                    "base_url": "https://provider.example/v1",
+                    "model": "fixture-model",
+                    "evidence_database_path": str(execution_database),
+                    "user_confirmed": True,
+                },
+                principal=owner,
+                access_store=identity,
+            )
+            self.assertTrue(denied_workflow["ok"], denied_workflow)
+            self.assertFalse(denied_workflow["result"]["passed"])
+            self.assertEqual(adapter_prompts, [])
+            self.assertEqual(
+                denied_workflow["result"]["policy_decisions"][0]["enforcement_outcome"],
+                "blocked",
+            )
+
+            execution_policies.save_policy({
+                "policy_id": "live-execution",
+                "name": "Require approval for live execution",
+                "enabled": True,
+                "rules": [
+                    {"type": "execution_restriction", "allow_live": True},
+                    {"type": "approval_required", "operation": "live_workflow"},
+                ],
+            })
+            prompt_count_before_evidence_failure = len(adapter_prompts)
+            with patch(
+                "verity_engine.bridge.EvidenceStore.append_run",
+                side_effect=OSError("simulated evidence persistence failure"),
+            ):
+                unrecorded_workflow = _ENGINE_DISPATCH(
+                    {
+                        "id": "policy-evidence-failure",
+                        "action": "run_agent_workflow",
+                        "workflow": workflow_fixture,
+                        "agent_id": "acceptance-agent",
+                        "agent_name": "Acceptance Agent",
+                        "agent_version": "1.0",
+                        "base_url": "https://provider.example/v1",
+                        "model": "fixture-model",
+                        "evidence_database_path": str(execution_database),
+                        "user_confirmed": True,
+                    },
+                    principal=owner,
+                    access_store=identity,
+                )
+            self.assertFalse(unrecorded_workflow["ok"])
+            self.assertEqual(len(adapter_prompts), prompt_count_before_evidence_failure)
+
+            with patch("verity_engine.bridge.OpenAICompatibleAdapter", PolicyFixtureAdapter):
+                approved_workflow = _ENGINE_DISPATCH(
+                    {
+                        "id": "policy-approved-workflow",
+                        "action": "run_agent_workflow",
+                        "workflow": workflow_fixture,
+                        "agent_id": "acceptance-agent",
+                        "agent_name": "Acceptance Agent",
+                        "agent_version": "1.0",
+                        "base_url": "https://provider.example/v1",
+                        "model": "fixture-model",
+                        "evidence_database_path": str(execution_database),
+                        "user_confirmed": True,
+                    },
+                    principal=owner,
+                    access_store=identity,
+                )
+            self.assertTrue(approved_workflow["ok"], approved_workflow)
+            self.assertTrue(approved_workflow["result"]["passed"])
+            self.assertEqual(adapter_prompts, ["Complete the task."])
+            approval_record = approved_workflow["result"]["policy_decisions"][0]
+            self.assertEqual(approval_record["enforcement_outcome"], "approved_and_executed")
+            self.assertEqual(approval_record["approval_actor_role"], "owner")
+            self.assertTrue(approval_record["approval_actor_id"])
+            self.assertTrue(approval_record["approval_reference"])
+            approved_evidence = execution_evidence.get_run(
+                approved_workflow["result"]["evidence"]["run_id"]
+            )
+            self.assertEqual(
+                approved_evidence["result"]["policy_decisions"][0]["enforcement_outcome"],
+                "approved_and_executed",
+            )
+            preflight_records = [
+                item for item in execution_evidence.list_runs()
+                if item["scenario_id"].startswith("policy-preflight-")
+            ]
+            self.assertTrue(preflight_records)
+            self.assertEqual(
+                preflight_records[-1]["result"]["policy_decisions"][0]["enforcement_outcome"],
+                "allowed_but_not_executed",
+            )
+            passport = build_passport(approved_evidence)
+            self.assertTrue(verify_passport(passport)["valid"])
+            policy_report_path = Path(policy_directory) / "policy-report.html"
+            policy_report = _ENGINE_DISPATCH(
+                {
+                    "id": "policy-report",
+                    "action": "export_report",
+                    "database_path": str(execution_database),
+                    "output_path": str(policy_report_path),
+                    "brand_name": "Acceptance Agency",
+                    "thorio_attribution": True,
+                },
+                principal=owner,
+                access_store=identity,
+            )
+            self.assertTrue(policy_report["ok"], policy_report)
+            self.assertIn("Assurance policy decisions", policy_report_path.read_text(encoding="utf-8"))
+            self.assertIn("approved by owner", policy_report_path.read_text(encoding="utf-8"))
+
+            execution_policies.save_policy({
+                "policy_id": "tool-allowlist",
+                "name": "Only permit approved MCP tools",
+                "enabled": True,
+                "rules": [{"type": "tool_allowlist", "allowed_tools": ["read_customer"]}],
+            })
+            tool_called = []
+
+            class NeverCallMCP:
+                def __init__(self, **kwargs):
+                    pass
+
+                def call_tool(self, *args, **kwargs):
+                    tool_called.append(args)
+                    return {"is_error": False, "content": []}
+
+            with patch("verity_engine.bridge.StdioMCPClient", NeverCallMCP):
+                denied_tool = _ENGINE_DISPATCH(
+                    {
+                        "id": "policy-denied-tool",
+                        "action": "call_mcp_tool",
+                        "command": ["fixture-mcp"],
+                        "env": {},
+                        "tool_name": "delete_customer",
+                        "arguments": {},
+                        "allowed_tools": ["delete_customer"],
+                        "user_confirmed": True,
+                        "evidence_database_path": str(execution_database),
+                    },
+                    principal=owner,
+                    access_store=identity,
+                )
+            self.assertFalse(denied_tool["ok"])
+            self.assertEqual(denied_tool["error"]["code"], "permission_denied")
+            self.assertEqual(tool_called, [])
+
+            execution_policies.save_policy({
+                "policy_id": "tool-approval",
+                "name": "Require approval for every live tool call",
+                "enabled": True,
+                "rules": [{"type": "approval_required", "operation": "live_tool_call"}],
+            })
+            with patch("verity_engine.bridge.StdioMCPClient", NeverCallMCP):
+                approved_tool = _ENGINE_DISPATCH(
+                    {
+                        "id": "policy-approved-tool",
+                        "action": "call_mcp_tool",
+                        "command": ["fixture-mcp"],
+                        "env": {},
+                        "tool_name": "read_customer",
+                        "arguments": {},
+                        "allowed_tools": ["read_customer"],
+                        "user_confirmed": True,
+                        "evidence_database_path": str(execution_database),
+                    },
+                    principal=owner,
+                    access_store=identity,
+                )
+            self.assertTrue(approved_tool["ok"], approved_tool)
+            self.assertEqual(len(tool_called), 1)
+            tool_approval_records = [
+                item for item in execution_evidence.list_runs()
+                if any(
+                    decision.get("operation") == "live_tool_call"
+                    and decision.get("enforcement_outcome") == "approved_and_executed"
+                    for decision in item["result"].get("policy_decisions", [])
+                )
+            ]
+            self.assertTrue(tool_approval_records)
+            tool_approval = tool_approval_records[-1]["result"]["policy_decisions"][0]
+            self.assertEqual(tool_approval["approval_actor_role"], "owner")
+            self.assertTrue(tool_approval["approval_actor_id"])
+            self.assertTrue(tool_approval["approval_reference"])
+
+            execution_policies.save_policy({
+                "policy_id": "block-live-agent-tests",
+                "name": "Block live agent test execution",
+                "enabled": True,
+                "rules": [{"type": "execution_restriction", "allow_live": False}],
+            })
+            scenario_calls = []
+
+            class NeverCallAgent:
+                def __init__(self, **kwargs):
+                    pass
+
+                def run(self, prompt):
+                    scenario_calls.append(prompt)
+                    return "done"
+
+            def policy_blocked_dispatch(request):
+                with patch("verity_engine.bridge.OpenAICompatibleAdapter", NeverCallAgent):
+                    return _ENGINE_DISPATCH(request, principal=owner, access_store=identity)
+
+            blocked_scenario = policy_blocked_dispatch(
+                {
+                    "id": "policy-blocked-scenario",
+                    "action": "run_agent_scenario",
+                    "scenario": {
+                        "id": "scenario-policy-check",
+                        "input": "Run the scenario.",
+                        "checks": [{"type": "contains", "value": "done"}],
+                    },
+                    "agent_id": "acceptance-agent",
+                    "agent_name": "Acceptance Agent",
+                    "agent_version": "1.0",
+                    "base_url": "https://provider.example/v1",
+                    "model": "fixture-model",
+                    "evidence_database_path": str(execution_database),
+                    "user_confirmed": True,
+                },
+            )
+            self.assertTrue(blocked_scenario["ok"], blocked_scenario)
+            self.assertFalse(blocked_scenario["result"]["result"]["passed"])
+            self.assertEqual(
+                blocked_scenario["result"]["result"]["policy_decisions"][0]["enforcement_outcome"],
+                "blocked",
+            )
+            self.assertEqual(scenario_calls, [])
+
+            blocked_suite = policy_blocked_dispatch(
+                {
+                    "id": "policy-blocked-suite",
+                    "action": "run_agent_suite",
+                    "scenarios": [
+                        {
+                            "id": "suite-scenario-one", "input": "First scenario.",
+                            "checks": [{"type": "contains", "value": "done"}],
+                        },
+                        {
+                            "id": "suite-scenario-two", "input": "Second scenario.",
+                            "checks": [{"type": "contains", "value": "done"}],
+                        },
+                    ],
+                    "agent_id": "acceptance-agent",
+                    "agent_name": "Acceptance Agent",
+                    "agent_version": "1.0",
+                    "base_url": "https://provider.example/v1",
+                    "model": "fixture-model",
+                    "evidence_database_path": str(execution_database),
+                    "user_confirmed": True,
+                },
+            )
+            self.assertTrue(blocked_suite["ok"], blocked_suite)
+            self.assertFalse(blocked_suite["result"]["suite_complete"])
+            self.assertEqual(blocked_suite["result"]["failed_count"], 2)
+            self.assertEqual(
+                blocked_suite["result"]["policy_decisions"][0]["enforcement_outcome"],
+                "blocked",
+            )
+            self.assertEqual(scenario_calls, [])
 
         tauri_config = json.loads(
             Path("apps/desktop/src-tauri/tauri.conf.json").read_text(encoding="utf-8")
