@@ -1617,6 +1617,19 @@ for line in sys.stdin:
                     recovered_owner["recovery_code"], "owner-final-password-strong-1"
                 )
                 self.assertEqual(second_recovery["principal"]["user_id"], recovery_setup["user_id"])
+                with self.assertRaises(PermissionError):
+                    recovery_identity.rotate_owner_recovery_code("not-the-owner")
+                rotated_code = recovery_identity.rotate_owner_recovery_code(
+                    recovery_setup["user_id"]
+                )
+                with self.assertRaises(PermissionError):
+                    recovery_identity.recover_owner(
+                        second_recovery["recovery_code"], "owner-stale-code-password-1"
+                    )
+                third_recovery = recovery_identity.recover_owner(
+                    rotated_code, "owner-rotated-code-password-1"
+                )
+                self.assertEqual(third_recovery["principal"]["user_id"], recovery_setup["user_id"])
                 recovery_audit = json.dumps(
                     recovery_identity.list_security_audit(recovery_setup["user_id"])
                 )
