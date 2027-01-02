@@ -749,7 +749,7 @@
     if (!browserMode && accountSession && !["identity_status","create_first_owner","sign_in","recover_owner","health"].includes(action)) {
       request.account_session = accountSession;
     }
-    if (currentWorkspaceId && !["open_workspace","create_workspace","list_workspaces","health","identity_status","create_first_owner","sign_in","sign_out","recover_owner"].includes(action)) {
+    if (currentWorkspaceId && !["open_workspace","create_workspace","list_workspaces","health","identity_status","create_first_owner","sign_in","sign_out","recover_owner","list_assurance_policies","get_assurance_policy","save_assurance_policy"].includes(action)) {
       request.workspace_id = currentWorkspaceId;
     }
     if (browserMode && request.credential_id) {
@@ -1244,6 +1244,63 @@
     } finally {
       if (!useSavedCredential) $("#agent-api-key").value = "";
       $("#workflow-run-confirm").checked = false;
+      button.disabled = false;
+    }
+  });
+
+  const assurancePolicyDatabase = () => (
+    browserMode
+      ? "browser-default"
+      : ($("#agent-evidence-database").value.trim() || currentDatabase)
+  );
+
+  async function refreshAssurancePolicies() {
+    const databasePath = assurancePolicyDatabase();
+    if (!databasePath) {
+      showResult($("#assurance-policy-list"), "Create or select an evidence database first.", "error");
+      return;
+    }
+    const result = await engineRequest("list_assurance_policies", {database_path:databasePath});
+    const policies = Array.isArray(result.policies) ? result.policies : [];
+    $("#assurance-policy-list").textContent = policies.length
+      ? policies.map((policy) => (
+          policy.policy_id + " · v" + policy.version + " · "
+          + (policy.enabled ? "ENABLED" : "DISABLED") + "\\n"
+          + policy.name + "\\nRules: "
+          + policy.rules.map((rule) => rule.type).join(", ")
+        )).join("\\n\\n")
+      : "No assurance policies are saved in this customer evidence database.";
+  }
+
+  $("#refresh-assurance-policies").addEventListener("click", async () => {
+    try {
+      await refreshAssurancePolicies();
+      showResult($("#assurance-policy-result"), "Policy list refreshed from customer-local storage.", "success");
+    } catch (error) {
+      showResult($("#assurance-policy-result"), error.message, "error");
+    }
+  });
+
+  $("#save-assurance-policy").addEventListener("click", async () => {
+    const button = $("#save-assurance-policy");
+    button.disabled = true;
+    try {
+      const databasePath = assurancePolicyDatabase();
+      if (!databasePath) throw new Error("Create or select an evidence database first.");
+      const policy = parseJson($("#assurance-policy-json").value, "Assurance policy");
+      const result = await engineRequest("save_assurance_policy", {
+        database_path:databasePath,
+        policy
+      });
+      showResult(
+        $("#assurance-policy-result"),
+        "Saved " + result.policy.policy_id + " as immutable version " + result.policy.version + ".",
+        "success"
+      );
+      await refreshAssurancePolicies();
+    } catch (error) {
+      showResult($("#assurance-policy-result"), error.message, "error");
+    } finally {
       button.disabled = false;
     }
   });
