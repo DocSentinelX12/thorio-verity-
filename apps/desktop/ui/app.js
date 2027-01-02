@@ -1029,12 +1029,20 @@
       const run = result.result;
       const checks = run.checks.map((check) => (check.passed ? "PASS" : "FAIL") + " · " + check.type + " · " + check.expected).join("\n");
       const agentIdentity = run.agent ? [run.agent.name, run.agent.version, run.agent.model].filter(Boolean).join(" · ") : "OpenAI-compatible chat endpoint";
+      const scenarioPolicySummary = Array.isArray(run.policy_decisions) && run.policy_decisions.length
+        ? run.policy_decisions.map((decision) => (
+            decision.operation + ": " + decision.decision.toUpperCase()
+            + " · " + decision.enforcement_outcome.replaceAll("_", " ")
+            + " · " + decision.reason_codes.join(", ")
+          )).join("\n")
+        : "No additional customer policy applied; existing authorization checks remained active.";
       showResult($("#agent-run-result"),
         "Outcome: " + (run.passed ? "PASSED" : "FAILED") +
         "\nAgent: " + agentIdentity +
         "\nEvidence hash: " + result.evidence.record_hash +
+        "\n\nAssurance policy decisions:\n" + scenarioPolicySummary +
         "\n\nChecks:\n" + checks +
-        "\n\nAgent response (not stored):\n" + run.response,
+        "\n\nAgent response (not stored):\n" + (run.response || "Not executed because a policy blocked this scenario."),
         run.passed ? "success" : "error"
       );
       refreshDashboard();
