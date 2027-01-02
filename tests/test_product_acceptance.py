@@ -247,6 +247,21 @@ class ProductAcceptanceTest(unittest.TestCase):
             )
             passport = build_passport(approved_evidence)
             self.assertTrue(verify_passport(passport)["valid"])
+            policy_report_path = Path(policy_directory) / "policy-report.html"
+            policy_report = dispatch(
+                {
+                    "id": "policy-report",
+                    "action": "export_report",
+                    "database_path": str(execution_database),
+                    "output_path": str(policy_report_path),
+                    "brand_name": "Acceptance Agency",
+                    "thorio_attribution": True,
+                },
+                principal=owner,
+                access_store=identity,
+            )
+            self.assertTrue(policy_report["ok"], policy_report)
+            self.assertIn("Assurance policy decisions", policy_report_path.read_text(encoding="utf-8"))
 
             execution_policies.save_policy({
                 "policy_id": "tool-allowlist",
