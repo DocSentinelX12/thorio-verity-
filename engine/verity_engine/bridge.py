@@ -10,6 +10,7 @@ import json
 import os
 import sqlite3
 import sys
+import uuid
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -35,6 +36,7 @@ from .trace_io import load_otlp_json
 from .passport import verify_passport, write_passport
 from .workflow import run_workflow, validate_workflow
 from .policy_store import PolicyStore
+from .assurance_policy import evaluate_assurance_policies
 
 _MAX_REQUEST_BYTES = 1024 * 1024
 _MAX_RESPONSE_BYTES = 5 * 1024 * 1024
@@ -617,6 +619,91 @@ def dispatch(
                 metadata["adapter_type"] = "openai-compatible-chat-workflow"
                 safe_metadata = EvidenceStore._sanitize_agent_metadata(metadata)
                 mcp_settings = workflow.get("mcp")
+                policy_store = PolicyStore(database)
+                customer_policies = policy_store.list_policies()
+                policy_decisions: list[dict[str, Any]] = []
+                declared_tools = {
+                    name
+                    for step in workflow["steps"]
+                    for name in (
+                        [step["tool_name"]] if step["type"] == "mcp_tool"
+                        else step.get("tools", []) if step["type"] == "agent"
+                        else []
+                    )
+                }
+
+                def record_policy_decision(
+                    decision: dict[str, Any], operation: str, *,
+                    outcome: str, tool_name: str | None = None,
+                    approved: bool = False,
+                ) -> None:
+                    if not decision.get("policy_versions"):
+                        return
+                    entry = {
+                        "decision": decision["decision"],
+                        "reason_codes": decision["reason_codes"],
+                        "policy_versions": decision["policy_versions"],
+                        "operation": operation,
+                        "workflow_id": workflow["id"],
+                        "enforcement_outcome": outcome,
+                    }
+                    if tool_name is not None:
+                        entry["tool_name"] = tool_name
+                    if approved:
+                        entry["approval_reference"] = uuid.uuid4().hex
+                        entry["approval_actor_role"] = principal["role"]
+                    policy_decisions.append(entry)
+
+                workflow_policy_context = {
+                    "operation": "live_workflow",
+                    "mode": "live",
+                    "agent_id": request["agent_id"],
+                    "workflow_id": workflow["id"],
+                }
+                if workspace_id is not None:
+                    workflow_policy_context["workspace_id"] = workspace_id
+                workflow_decision = evaluate_assurance_policies(
+                    customer_policies, workflow_policy_context
+                )
+                if workflow_decision["decision"] in {"deny", "indeterminate"}:
+                    record_policy_decision(
+                        workflow_decision, "live_workflow", outcome="blocked"
+                    )
+                    blocked_evidence = EvidenceStore(database).append_run({
+                        "scenario_id": workflow["id"],
+                        "passed": False,
+                        "checks": [{
+                            "index": 0, "type": "policy_decision",
+                            "expected": "Workflow policy permits execution",
+                            "passed": False,
+                        }],
+                        "agent": safe_metadata,
+                        "policy_decisions": policy_decisions,
+                    })
+                    result = {
+                        "workflow_id": workflow["id"],
+                        "workflow_complete": False,
+                        "passed": False,
+                        "steps": [],
+                        "policy_decisions": policy_decisions,
+                        "evidence": {
+                            "run_id": blocked_evidence["run_id"],
+                            "record_hash": blocked_evidence["record_hash"],
+                        },
+                    }
+                    return {"id": request_id, "ok": True, "result": result}
+                if workflow_decision["decision"] == "require_approval":
+                    # The authenticated operator's explicit complete-workflow
+                    # confirmation is scoped to this workflow and captured policy versions.
+                    record_policy_decision(
+                        workflow_decision, "live_workflow",
+                        outcome="approved_and_executed", approved=True,
+                    )
+                else:
+                    record_policy_decision(
+                        workflow_decision, "live_workflow",
+                        outcome="allowed_and_executed",
+                    )
 
                 def ensure_workflow_mcp_session() -> StdioMCPClient:
                     if mcp_settings is None:
@@ -654,6 +741,43 @@ def dispatch(
                 def invoke_workflow_tool(
                     tool_name: str, arguments: dict[str, Any], allowed_tools: list[str]
                 ) -> dict[str, Any]:
+                    tool_context = {
+                        "operation": "live_tool_call",
+                        "mode": "live",
+                        "agent_id": request["agent_id"],
+                        "workflow_id": workflow["id"],
+                        "tool_name": tool_name,
+                    }
+                    if workspace_id is not None:
+                        tool_context["workspace_id"] = workspace_id
+                    tool_decision = evaluate_assurance_policies(
+                        customer_policies, tool_context
+                    )
+                    if tool_decision["decision"] in {"deny", "indeterminate"}:
+                        record_policy_decision(
+                            tool_decision, "live_tool_call",
+                            outcome="blocked", tool_name=tool_name,
+                        )
+                        raise PermissionError("customer assurance policy blocked this tool call")
+                    if tool_decision["decision"] == "require_approval":
+                        # The operator confirmed this complete workflow, and
+                        # this exact tool name was declared in its definition.
+                        if not request.get("user_confirmed") or tool_name not in declared_tools:
+                            record_policy_decision(
+                                tool_decision, "live_tool_call",
+                                outcome="approval_missing", tool_name=tool_name,
+                            )
+                            raise PermissionError("this tool call requires explicit scoped approval")
+                        record_policy_decision(
+                            tool_decision, "live_tool_call",
+                            outcome="approved_and_executed",
+                            tool_name=tool_name, approved=True,
+                        )
+                    else:
+                        record_policy_decision(
+                            tool_decision, "live_tool_call",
+                            outcome="allowed_and_executed", tool_name=tool_name,
+                        )
                     session = ensure_workflow_mcp_session()
                     return session.call_tool_in_session(
                         tool_name,
@@ -669,6 +793,7 @@ def dispatch(
                     agent_metadata=safe_metadata,
                     tool_executor=invoke_workflow_tool if mcp_settings is not None else None,
                     agent_timeout_seconds=agent_timeout,
+                    policy_decisions=policy_decisions,
                 )
             finally:
                 if mcp_session[0] is not None:
