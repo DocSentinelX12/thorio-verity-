@@ -61,6 +61,18 @@ def _validate_workflow_steps(value: Any) -> None:
                     raise ValueError("evidence workflow tool audit is invalid")
 
 
+def _validate_policy_decisions(value: Any) -> None:
+    """Reuse the evidence store's strict sanitizer for portable policy evidence."""
+    from .evidence_store import EvidenceStore
+
+    EvidenceStore._sanitize_result({
+        "scenario_id": "passport-policy-validation",
+        "passed": True,
+        "checks": [{"index": 0, "type": "validation", "expected": "valid", "passed": True}],
+        "policy_decisions": value,
+    })
+
+
 def build_passport(record: dict[str, Any]) -> dict[str, Any]:
     """Create a portable passport from a record returned by EvidenceStore."""
     if not isinstance(record, dict):
@@ -75,7 +87,7 @@ def build_passport(record: dict[str, Any]) -> dict[str, Any]:
     version = result.get("evidence_version")
     optional_fields = set()
     if version == 2:
-        optional_fields.update(field for field in ("agent", "workflow_steps") if field in result)
+        optional_fields.update(field for field in ("agent", "workflow_steps", "policy_decisions") if field in result)
     expected_fields = base_fields | optional_fields
     if set(result) != expected_fields:
         raise ValueError("evidence result contains unsupported or potentially sensitive fields")
@@ -85,6 +97,10 @@ def build_passport(record: dict[str, Any]) -> dict[str, Any]:
         if version != 2:
             raise ValueError("workflow evidence requires evidence version 2")
         _validate_workflow_steps(result["workflow_steps"])
+    if "policy_decisions" in result:
+        if version != 2:
+            raise ValueError("policy evidence requires evidence version 2")
+        _validate_policy_decisions(result["policy_decisions"])
     if "agent" in result:
         agent = result["agent"]
         allowed_agent_fields = {"agent_id", "name", "version", "adapter_type", "model"}
