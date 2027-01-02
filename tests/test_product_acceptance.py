@@ -302,6 +302,15 @@ class ProductAcceptanceTest(unittest.TestCase):
                 approved_evidence["result"]["policy_decisions"][0]["enforcement_outcome"],
                 "approved_and_executed",
             )
+            preflight_records = [
+                item for item in execution_evidence.list_runs()
+                if item["scenario_id"].startswith("policy-preflight-")
+            ]
+            self.assertTrue(preflight_records)
+            self.assertEqual(
+                preflight_records[-1]["result"]["policy_decisions"][0]["enforcement_outcome"],
+                "allowed_but_not_executed",
+            )
             passport = build_passport(approved_evidence)
             self.assertTrue(verify_passport(passport)["valid"])
             policy_report_path = Path(policy_directory) / "policy-report.html"
