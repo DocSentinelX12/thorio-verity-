@@ -234,6 +234,22 @@ class AccessControlStore:
             }
         return {"principal": principal, "recovery_code": replacement_code}
 
+    def rotate_owner_recovery_code(self, actor_id: str) -> str:
+        """Issue a new owner recovery code to an authenticated owner."""
+        recovery_code = secrets.token_urlsafe(32)
+        recovery_hash = hashlib.sha256(recovery_code.encode("ascii")).hexdigest()
+        with self._connect() as db:
+            self._require_role(db, actor_id, {"owner"})
+            db.execute(
+                """INSERT INTO owner_recovery(user_id,code_hash,created_at)
+                   VALUES(?,?,?)
+                   ON CONFLICT(user_id) DO UPDATE SET
+                     code_hash=excluded.code_hash,created_at=excluded.created_at""",
+                (actor_id, recovery_hash, _stamp(_now())),
+            )
+            self._audit(db, actor_id, "rotate_owner_recovery_code", actor_id, "allowed")
+        return recovery_code
+
     def create_user(self, actor_id: str, username: str, password: str, role: str) -> dict[str, str]:
         username = self._username(username)
         if not isinstance(role, str) or role not in _ROLES - {"owner"}:
