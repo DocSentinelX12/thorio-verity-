@@ -1212,6 +1212,24 @@ for line in sys.stdin:
                 self.assertTrue(setup_response["ok"], setup_response)
                 account_token = setup_response["account_session"]
                 self.assertEqual(setup_response["principal"]["role"], "owner")
+                initial_browser_recovery_code = setup_response["owner"]["recovery_code"]
+                rotated_recovery = browser_auth_post(
+                    "/api/auth/owner-recovery-code", {}, account=account_token
+                )
+                self.assertTrue(rotated_recovery["ok"], rotated_recovery)
+                with self.assertRaises(urllib.error.HTTPError):
+                    browser_auth_post("/api/auth/recover-owner", {
+                        "recovery_code": initial_browser_recovery_code,
+                        "new_password": "browser-owner-stale-password-1",
+                    }, account="")
+                browser_recovered = browser_auth_post("/api/auth/recover-owner", {
+                    "recovery_code": rotated_recovery["recovery_code"],
+                    "new_password": "browser-owner-recovered-password-1",
+                }, account="")
+                self.assertTrue(browser_recovered["ok"], browser_recovered)
+                self.assertEqual(browser_recovered["principal"]["role"], "owner")
+                self.assertTrue(browser_recovered["recovery_code"])
+                account_token = browser_recovered["account_session"]
                 browser_health = browser_post({"id": "browser-health", "action": "health"})
                 self.assertTrue(browser_health["ok"], browser_health)
                 self.assertEqual(browser_health["result"]["version"], __version__)
