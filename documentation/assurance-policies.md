@@ -63,6 +63,8 @@ or
 
 ```json
 {"type":"approval_required","operation":"live_tool_call"}
+
+Other supported approval operations are `live_scenario` and `live_suite`.
 ```
 
 The existing authenticated operator confirmation is captured as a scoped approval for the workflow or the specifically declared tool name and the policy versions evaluated. Approval references are retained in evidence. A confirmation cannot be reused for another workflow or a different tool name.
