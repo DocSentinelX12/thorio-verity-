@@ -16,7 +16,7 @@ _BUSINESS_OPERATORS = {
     "equals", "not_equals", "in", "not_in",
     "less_than", "less_than_or_equal", "greater_than", "greater_than_or_equal",
 }
-_APPROVAL_OPERATIONS = {"live_workflow", "live_tool_call"}
+_APPROVAL_OPERATIONS = {"live_workflow", "live_tool_call", "live_scenario", "live_suite"}
 _MAX_RULES = 100
 
 
