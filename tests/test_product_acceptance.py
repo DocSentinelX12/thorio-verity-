@@ -210,7 +210,7 @@ class ProductAcceptanceTest(unittest.TestCase):
             owner = identity.create_first_owner(
                 "policy-owner", "policy-owner-password-1"
             )
-            saved_ui_policy = dispatch(
+            saved_ui_policy = _ENGINE_DISPATCH(
                 {
                     "id": "policy-ui-save",
                     "action": "save_assurance_policy",
@@ -227,7 +227,7 @@ class ProductAcceptanceTest(unittest.TestCase):
             )
             self.assertTrue(saved_ui_policy["ok"], saved_ui_policy)
             self.assertEqual(saved_ui_policy["result"]["policy"]["version"], 1)
-            listed_ui_policies = dispatch(
+            listed_ui_policies = _ENGINE_DISPATCH(
                 {
                     "id": "policy-ui-list",
                     "action": "list_assurance_policies",
@@ -269,7 +269,7 @@ class ProductAcceptanceTest(unittest.TestCase):
                 "enabled": True,
                 "rules": [{"type": "execution_restriction", "allow_live": False}],
             })
-            denied_workflow = dispatch(
+            denied_workflow = _ENGINE_DISPATCH(
                 {
                     "id": "policy-denied-workflow",
                     "action": "run_agent_workflow",
@@ -307,7 +307,7 @@ class ProductAcceptanceTest(unittest.TestCase):
                 "verity_engine.bridge.EvidenceStore.append_run",
                 side_effect=OSError("simulated evidence persistence failure"),
             ):
-                unrecorded_workflow = dispatch(
+                unrecorded_workflow = _ENGINE_DISPATCH(
                     {
                         "id": "policy-evidence-failure",
                         "action": "run_agent_workflow",
@@ -327,7 +327,7 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertEqual(len(adapter_prompts), prompt_count_before_evidence_failure)
 
             with patch("verity_engine.bridge.OpenAICompatibleAdapter", PolicyFixtureAdapter):
-                approved_workflow = dispatch(
+                approved_workflow = _ENGINE_DISPATCH(
                     {
                         "id": "policy-approved-workflow",
                         "action": "run_agent_workflow",
@@ -370,7 +370,7 @@ class ProductAcceptanceTest(unittest.TestCase):
             passport = build_passport(approved_evidence)
             self.assertTrue(verify_passport(passport)["valid"])
             policy_report_path = Path(policy_directory) / "policy-report.html"
-            policy_report = dispatch(
+            policy_report = _ENGINE_DISPATCH(
                 {
                     "id": "policy-report",
                     "action": "export_report",
@@ -403,7 +403,7 @@ class ProductAcceptanceTest(unittest.TestCase):
                     return {"is_error": False, "content": []}
 
             with patch("verity_engine.bridge.StdioMCPClient", NeverCallMCP):
-                denied_tool = dispatch(
+                denied_tool = _ENGINE_DISPATCH(
                     {
                         "id": "policy-denied-tool",
                         "action": "call_mcp_tool",
@@ -429,7 +429,7 @@ class ProductAcceptanceTest(unittest.TestCase):
                 "rules": [{"type": "approval_required", "operation": "live_tool_call"}],
             })
             with patch("verity_engine.bridge.StdioMCPClient", NeverCallMCP):
-                approved_tool = dispatch(
+                approved_tool = _ENGINE_DISPATCH(
                     {
                         "id": "policy-approved-tool",
                         "action": "call_mcp_tool",
@@ -478,7 +478,7 @@ class ProductAcceptanceTest(unittest.TestCase):
 
             def policy_blocked_dispatch(request):
                 with patch("verity_engine.bridge.OpenAICompatibleAdapter", NeverCallAgent):
-                    return dispatch(request, principal=owner, access_store=identity)
+                    return _ENGINE_DISPATCH(request, principal=owner, access_store=identity)
 
             blocked_scenario = policy_blocked_dispatch(
                 {
