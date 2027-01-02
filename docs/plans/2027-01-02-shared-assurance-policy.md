@@ -44,7 +44,7 @@ Extend the existing consolidated acceptance method to exercise valid and invalid
 
 - [ ] **Step 2: Verify the relevant acceptance failure**
 
-Run: `cd engine && python -m unittest discover -s ../tests -p "test_product_acceptance.py" -v`
+Run: `PYTHONPATH=engine python -m unittest discover -s tests -p "test_product_acceptance.py" -v`
 
 Expected: the existing acceptance method fails specifically because the policy module/store interfaces do not exist yet. Existing unrelated assertions remain unchanged.
 
@@ -131,7 +131,7 @@ git commit -m "feat: enforce assurance policies before execution"
 - Modify: `engine/verity_engine/passport.py`
 - Modify: `engine/verity_engine/reports.py`
 - Modify: `engine/verity_engine/bridge.py`
-- Modify: existing desktop policy/workflow screens discovered from the current application source
+- Modify: `apps/desktop/ui/app.js`\n- Modify: `apps/desktop/ui/index.html`\n- Modify: `apps/desktop/ui/styles.css`
 - Modify: `documentation/workflow-engine.md`
 - Create: `documentation/assurance-policies.md`
 - Test: extend `tests/test_product_acceptance.py`
