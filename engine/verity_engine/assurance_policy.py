@@ -11,7 +11,7 @@ from .policy import validate_tool_allowlist
 
 _POLICY_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 _SCOPE_FIELDS = {"workspace_id", "agent_id", "workflow_id"}
-_CONTEXT_FIELDS = {"operation", "mode", "tool_name", "agent_id", "workflow_id", "workflow_step_count", "timeout_seconds"}
+_CONTEXT_FIELDS = {"operation", "mode", "tool_name", "agent_id", "workflow_id", "workflow_step_count", "timeout_seconds", "scenario_count"}
 _BUSINESS_OPERATORS = {
     "equals", "not_equals", "in", "not_in",
     "less_than", "less_than_or_equal", "greater_than", "greater_than_or_equal",
@@ -32,7 +32,7 @@ def _plain_text(value: Any, field: str, maximum: int) -> str:
 
 
 def _validate_business_value(field: str, operator: str, value: Any) -> Any:
-    numeric_field = field in {"workflow_step_count", "timeout_seconds"}
+    numeric_field = field in {"workflow_step_count", "timeout_seconds", "scenario_count"}
     ordered = operator in {
         "less_than", "less_than_or_equal", "greater_than", "greater_than_or_equal"
     }
