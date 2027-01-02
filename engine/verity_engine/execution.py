@@ -14,6 +14,7 @@ def execute_and_record(
     evidence_store: EvidenceStore,
     *,
     agent_metadata: dict[str, Any] | None = None,
+    policy_decisions: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run through an explicit adapter and persist success or execution failure.
 
@@ -42,10 +43,14 @@ def execute_and_record(
         }
         if safe_agent_metadata is not None:
             failure["agent"] = safe_agent_metadata
+        if policy_decisions:
+            failure["policy_decisions"] = policy_decisions
         evidence_store.append_run(failure)
         raise
 
     if safe_agent_metadata is not None:
         result["agent"] = safe_agent_metadata
+    if policy_decisions:
+        result["policy_decisions"] = policy_decisions
     evidence = evidence_store.append_run(result)
     return {"result": result, "evidence": evidence}
