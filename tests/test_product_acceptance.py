@@ -99,10 +99,8 @@ class ProductAcceptanceTest(unittest.TestCase):
                     self.assertTrue(login["ok"], login)
                     token = login["result"]["session_token"]
                     owner_sessions[root_key] = token
-                return raw_dispatch(
-                    {**request, "account_session": token},
-                    data_directory=customer_root,
-                )
+                request["account_session"] = token
+                return raw_dispatch(request, data_directory=customer_root)
 
             created = dispatch({
                 "id": "create",
