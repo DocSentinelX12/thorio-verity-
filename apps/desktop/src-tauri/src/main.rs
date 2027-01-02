@@ -265,7 +265,9 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
             let session = request
                 .get("account_session")
                 .and_then(Value::as_str)
-                .ok_or_else(|| "Customer sign-in is required before using a saved credential.".to_string())?;
+                .ok_or_else(|| {
+                    "Customer sign-in is required before using a saved credential.".to_string()
+                })?;
             let workspace_id = request.get("workspace_id").cloned();
             authorize_credential_access(app.clone(), session, workspace_id)?;
             let has_temporary_key = request.get("api_key").map_or(false, |value| {
