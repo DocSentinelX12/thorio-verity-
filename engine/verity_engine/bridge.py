@@ -24,6 +24,7 @@ from .installation_backup import (
     verify_installation_backup,
 )
 from .agent_profiles import AgentProfile, compare_agent_versions
+from .agent_store import AgentProfileStore
 from .suite import run_agent_suite
 from .execution import execute_and_record
 from .openai_compatible import OpenAICompatibleAdapter
@@ -49,6 +50,10 @@ _ACTION_FIELDS = {
     "list_assurance_policies": {"id", "action", "database_path"},
     "get_assurance_policy": {"id", "action", "database_path", "policy_id", "version"},
     "save_assurance_policy": {"id", "action", "database_path", "policy"},
+    "list_agent_profiles": {"id", "action", "database_path"},
+    "get_agent_profile": {"id", "action", "database_path", "agent_id", "version"},
+    "list_agent_profile_versions": {"id", "action", "database_path", "agent_id"},
+    "save_agent_profile": {"id", "action", "database_path", "profile"},
     "create_first_owner": {"id", "action", "username", "password"},
     "sign_in": {"id", "action", "username", "password"},
     "sign_out": {"id", "action"},
@@ -233,7 +238,8 @@ def dispatch(
             "export_passport", "export_report", "evaluate_response",
             "run_agent_scenario", "run_agent_suite", "run_agent_workflow",
             "list_assurance_policies", "get_assurance_policy", "save_assurance_policy",
-            "call_mcp_tool",
+            "list_agent_profiles", "get_agent_profile", "list_agent_profile_versions",
+            "save_agent_profile", "call_mcp_tool",
         }:
             selected = WorkspaceStore(data_directory).open_workspace(workspace_id)
             for database_field in ("database_path", "evidence_database_path"):
@@ -251,6 +257,20 @@ def dispatch(
         elif action == "save_assurance_policy":
             database = _existing_database(request.get("database_path"))
             result = {"policy": PolicyStore(database).save_policy(request.get("policy"))}
+        elif action == "list_agent_profiles":
+            database = _existing_database(request.get("database_path"))
+            result = {"agents": AgentProfileStore(database).list_profiles()}
+        elif action == "get_agent_profile":
+            database = _existing_database(request.get("database_path"))
+            result = {"profile": AgentProfileStore(database).get_profile(
+                request.get("agent_id"), request.get("version")
+            )}
+        elif action == "list_agent_profile_versions":
+            database = _existing_database(request.get("database_path"))
+            result = {"versions": AgentProfileStore(database).list_versions(request.get("agent_id"))}
+        elif action == "save_agent_profile":
+            database = _existing_database(request.get("database_path"))
+            result = {"profile": AgentProfileStore(database).save_profile(request.get("profile"))}
         elif action == "list_security_audit":
             if principal is None or access_store is None:
                 raise PermissionError("customer administrator authentication is required")

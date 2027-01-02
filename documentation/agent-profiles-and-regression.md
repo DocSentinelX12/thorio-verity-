@@ -2,7 +2,7 @@
 
 ## Scope
 
-The initial agent profile module provides validated identity metadata and compares normalized scenario outcomes from two versions of the same agent. It does not yet connect to a live agent, store profiles in a database, manage credentials, or run tests automatically.
+The agent profile system provides validated identity metadata, customer-local persistence, immutable configuration versions, and deterministic comparisons of scenario outcomes. Profiles are stored inside the selected customer workspace evidence database. Live execution continues through the explicitly supported OpenAI-compatible endpoint adapter and still requires the operator's per-run confirmation.
 
 ## Agent profile
 
@@ -14,6 +14,25 @@ A profile contains:
 - `adapter_type`: one of `callable`, `mcp`, or `otlp_json`.
 
 The profile is immutable after creation. A changed agent version should be represented by a new profile value using the same stable `agent_id` and a different `version`. Adapter labels identify intended integration types; they do not imply that those adapters are already implemented.
+
+## Persistent multi-agent registry
+
+The desktop and customer-hosted browser interfaces share the same registry actions and workspace database.
+
+- Each stable `agent_id` identifies one independent agent within a workspace.
+- Each save creates a new immutable revision. The supplied version label must be unique for that agent; an existing version cannot be overwritten.
+- Different agents have independent version sequences, model/provider settings, endpoint settings, configuration fingerprints, and optional credential labels.
+- The registry supports listing agents, loading a selected version, and inspecting the complete version history.
+- Selecting and loading a profile pre-fills the existing scenario, suite, and workflow configuration controls. It does not start a run or bypass explicit operator confirmation.
+- Profiles and histories are isolated by workspace because they are stored in that workspace's evidence database. A different workspace has a separate registry.
+- The registry stores only an opaque `credential_id` label. API keys, passwords, tokens, and other secret values are rejected and must remain in the customer's operating-system credential vault. A credential label is not proof that a secret exists or is available in the current browser/desktop environment.
+- A configuration fingerprint is an optional customer-supplied SHA-256 digest. It is a comparison aid, not attestation.
+
+The registry is metadata and version management, not a claim that every adapter type listed by the profile schema is executable. The currently implemented live endpoint adapter is OpenAI-compatible chat completions. MCP is currently used for separately authorized tool connections; other agent runtime adapters require their own verified implementations.
+
+## Registry actions
+
+The authenticated local engine exposes `list_agent_profiles`, `get_agent_profile`, `list_agent_profile_versions`, and `save_agent_profile`. Read operations require workspace view access. Saving requires configure permission. The same customer-local engine and database are used by the desktop and customer-hosted browser interfaces.
 
 ## Regression comparison
 
@@ -44,4 +63,4 @@ A matching fingerprint only establishes that the supplied manifests match. It do
 
 ## Limitations
 
-The comparison is based on scenario-level pass/fail outcomes. It does not yet compare individual check details, independently attest agent configuration, verify model identity, inspect trace contents, or assess runtime performance. A customer-generated fingerprint is a comparison aid, not proof that two snapshots were produced by the stated agent versions. Those details require future adapter, evidence-binding, and provenance work.
+The comparison is based on scenario-level pass/fail outcomes. It does not yet compare individual check details, independently attest agent configuration, verify model identity, inspect trace contents, or assess runtime performance. A customer-generated fingerprint is a comparison aid, not proof that two snapshots were produced by the stated agent versions. Those details require further adapter, evidence-binding, and provenance work.

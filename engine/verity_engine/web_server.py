@@ -62,6 +62,10 @@ _DATABASE_ACTIONS = {
     "list_assurance_policies",
     "get_assurance_policy",
     "save_assurance_policy",
+    "list_agent_profiles",
+    "get_agent_profile",
+    "list_agent_profile_versions",
+    "save_agent_profile",
     "call_mcp_tool",
 }
 

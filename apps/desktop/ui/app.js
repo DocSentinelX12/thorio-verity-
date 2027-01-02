@@ -764,7 +764,7 @@
         let binary = "";
         new Uint8Array(buffer).forEach((byte) => { binary += String.fromCharCode(byte); });
         request.browser_upload = {name:file.name,content_base64:btoa(binary)};
-        if (["list_evidence","verify_evidence","backup_evidence_store","export_passport","export_report","list_assurance_policies","get_assurance_policy","save_assurance_policy"].includes(action)) {
+        if (["list_evidence","verify_evidence","backup_evidence_store","export_passport","export_report","list_assurance_policies","get_assurance_policy","save_assurance_policy","list_agent_profiles","get_agent_profile","list_agent_profile_versions","save_agent_profile"].includes(action)) {
           request.database_path = "browser-upload";
         } else if (["evaluate_response","run_agent_scenario","run_agent_suite","run_agent_workflow","call_mcp_tool"].includes(action)) {
           request.evidence_database_path = "browser-upload";
@@ -1329,6 +1329,124 @@
       showResult($("#assurance-policy-result"), error.message, "error");
     } finally {
       button.disabled = false;
+    }
+  });
+
+  async function refreshAgentProfiles() {
+    const databasePath = assurancePolicyDatabase();
+    if (!databasePath) throw new Error("Create or select an evidence database first.");
+    const result = await engineRequest("list_agent_profiles", {database_path:databasePath});
+    const agents = Array.isArray(result.agents) ? result.agents : [];
+    const select = $("#agent-profile-select");
+    select.replaceChildren();
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = agents.length ? "Choose a registered agent" : "No registered agents";
+    select.append(placeholder);
+    agents.forEach((agent) => {
+      const option = document.createElement("option");
+      option.value = agent.agent_id;
+      option.textContent = agent.display_name + " · " + agent.agent_id + " · v" + agent.version;
+      select.append(option);
+    });
+    $("#agent-profile-list").textContent = agents.length
+      ? agents.map((agent) => (
+          agent.display_name + " (" + agent.agent_id + ")\n"
+          + "Latest: " + agent.version + " · " + agent.adapter_type
+          + " · " + agent.version_count + " saved version(s)"
+          + (agent.model ? "\nModel: " + agent.model : "")
+        )).join("\n\n")
+      : "No agents are registered in this workspace yet.";
+    return agents;
+  }
+
+  $("#refresh-agent-profiles").addEventListener("click", async () => {
+    try {
+      await refreshAgentProfiles();
+      showResult($("#agent-profile-result"), "Agent registry refreshed from this customer workspace.", "success");
+    } catch (error) {
+      showResult($("#agent-profile-result"), error.message, "error");
+    }
+  });
+
+  $("#save-agent-profile").addEventListener("click", async () => {
+    const button = $("#save-agent-profile");
+    button.disabled = true;
+    try {
+      const databasePath = assurancePolicyDatabase();
+      if (!databasePath) throw new Error("Create or select an evidence database first.");
+      const profile = {
+        agent_id:$("#agent-profile-id").value.trim(),
+        display_name:$("#agent-profile-name").value.trim(),
+        version:$("#agent-profile-version").value.trim(),
+        adapter_type:"openai-compatible-chat",
+        provider:$("#agent-profile-provider").value.trim() || null,
+        base_url:$("#agent-profile-endpoint").value.trim() || null,
+        model:$("#agent-profile-model").value.trim() || null,
+        credential_id:$("#agent-profile-credential").value.trim() || null
+      };
+      const result = await engineRequest("save_agent_profile", {database_path:databasePath, profile});
+      showResult($("#agent-profile-result"),
+        "Saved " + result.profile.agent_id + " as immutable revision "
+        + result.profile.revision + " (version " + result.profile.version + ").",
+        "success");
+      await refreshAgentProfiles();
+      $("#agent-profile-select").value = result.profile.agent_id;
+    } catch (error) {
+      showResult($("#agent-profile-result"), error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("#load-agent-profile").addEventListener("click", async () => {
+    try {
+      const agentId = $("#agent-profile-select").value;
+      if (!agentId) throw new Error("Choose a registered agent first.");
+      const result = await engineRequest("get_agent_profile", {
+        database_path:assurancePolicyDatabase(), agent_id:agentId
+      });
+      const profile = result.profile;
+      $("#agent-profile-id").value = profile.agent_id;
+      $("#agent-profile-name").value = profile.display_name;
+      $("#agent-profile-version").value = "";
+      $("#agent-profile-provider").value = profile.provider || "";
+      $("#agent-profile-endpoint").value = profile.base_url || "";
+      $("#agent-profile-model").value = profile.model || "";
+      $("#agent-profile-credential").value = profile.credential_id || "";
+      $("#suite-agent-id").value = profile.agent_id;
+      $("#agent-name").value = profile.display_name;
+      $("#agent-version").value = profile.version;
+      $("#agent-base-url").value = profile.base_url || "";
+      $("#agent-model").value = profile.model || "";
+      $("#agent-credential-id").value = profile.credential_id || "";
+      $("#agent-use-saved-key").checked = !browserMode && Boolean(profile.credential_id);
+      showResult($("#agent-profile-result"),
+        "Loaded " + profile.agent_id + " version " + profile.version
+        + ". Enter a new version label before saving changes.", "success");
+    } catch (error) {
+      showResult($("#agent-profile-result"), error.message, "error");
+    }
+  });
+
+  $("#show-agent-versions").addEventListener("click", async () => {
+    try {
+      const agentId = $("#agent-profile-select").value;
+      if (!agentId) throw new Error("Choose a registered agent first.");
+      const result = await engineRequest("list_agent_profile_versions", {
+        database_path:assurancePolicyDatabase(), agent_id:agentId
+      });
+      $("#agent-profile-versions").textContent = result.versions.length
+        ? result.versions.map((profile) => (
+            "Revision " + profile.revision + " · version " + profile.version
+            + " · " + profile.created_at
+            + (profile.configuration_fingerprint
+              ? "\nConfiguration fingerprint: " + profile.configuration_fingerprint
+              : "")
+          )).join("\n\n")
+        : "No saved versions.";
+    } catch (error) {
+      showResult($("#agent-profile-versions"), error.message, "error");
     }
   });
 

@@ -16,6 +16,8 @@ Thorio Verity uses one customer-local identity store and one workspace registry 
 - Create named client workspaces from the Client workspaces screen.
 - Each workspace receives a distinct SQLite evidence database under the customer's Thorio Verity data directory.
 - Opening a workspace directs the shared scenario runner, workflow engine, evidence history, reports, and Evidence Passport exports to that workspace's database.
+- Each workspace also has its own persistent agent registry, including independent stable agent IDs, immutable profile/configuration versions, model and endpoint metadata, credential labels, and version history. Profiles in one client workspace are not visible in another.
+- Agent profile metadata is stored in the same customer-controlled workspace database used by policies and evidence. Secret values remain in the customer's operating-system credential vault and are never copied into the profile registry.
 - Workspace identifiers are opaque references, not permissions. The engine checks the authenticated account's role and explicit workspace grant before accessing a client workspace.
 - When an assigned user submits a workspace ID, the engine resolves the ID to the registered customer-owned database. A browser or desktop request cannot override that database with a different filesystem path.
 - Workspace evidence, customer accounts, access grants, the workspace registry, and local imports are included in encrypted complete-installation backup and recovery.
