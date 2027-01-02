@@ -163,10 +163,10 @@ class EvidenceStore:
                 if not isinstance(decision, dict) or set(decision) - allowed_decision_fields:
                     raise ValueError(f"policy_decisions[{index}] contains unsupported fields")
                 decision_name = decision.get("decision")
-                if decision_name not in {"allow", "deny", "require_approval", "indeterminate"}:
+                if not isinstance(decision_name, str) or decision_name not in {"allow", "deny", "require_approval", "indeterminate"}:
                     raise ValueError(f"policy_decisions[{index}].decision is invalid")
                 operation = decision.get("operation")
-                if operation not in {"live_workflow", "live_tool_call", "live_scenario", "live_suite"}:
+                if not isinstance(operation, str) or operation not in {"live_workflow", "live_tool_call", "live_scenario", "live_suite"}:
                     raise ValueError(f"policy_decisions[{index}].operation is invalid")
                 operation_id = decision.get("operation_id")
                 if not isinstance(operation_id, str) or not operation_id or len(operation_id) > 128:
@@ -198,7 +198,7 @@ class EvidenceStore:
                 ):
                     raise ValueError(f"policy_decisions[{index}].tool_name is invalid")
                 outcome = decision.get("enforcement_outcome")
-                if outcome not in {
+                if not isinstance(outcome, str) or outcome not in {
                     "allowed_and_executed", "approved_and_executed", "blocked",
                     "approval_missing", "allowed_but_not_executed",
                 }:
@@ -220,7 +220,7 @@ class EvidenceStore:
                     safe_decision["approval_reference"] = approval_reference
                 approval_actor_role = decision.get("approval_actor_role")
                 if approval_actor_role is not None:
-                    if approval_actor_role not in {"owner", "administrator", "tester"}:
+                    if not isinstance(approval_actor_role, str) or approval_actor_role not in {"owner", "administrator", "tester"}:
                         raise ValueError(f"policy_decisions[{index}].approval_actor_role is invalid")
                     safe_decision["approval_actor_role"] = approval_actor_role
                 safe_decisions.append(safe_decision)
