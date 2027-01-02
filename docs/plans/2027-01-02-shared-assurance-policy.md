@@ -133,7 +133,8 @@ git commit -m "feat: enforce assurance policies before execution"
 - Modify: `engine/verity_engine/passport.py`
 - Modify: `engine/verity_engine/reports.py`
 - Modify: `engine/verity_engine/bridge.py`
-- Modify: `apps/desktop/ui/app.js`\n- Modify: `apps/desktop/ui/index.html`\n- Modify: `engine/verity_engine/web_server.py`
+- Modify: `apps/desktop/ui/app.js`
+- Modify: `apps/desktop/ui/index.html`\n- Modify: `engine/verity_engine/web_server.py`
 - Modify: `documentation/workflow-engine.md`
 - Create: `documentation/assurance-policies.md`
 - Test: extend `tests/test_product_acceptance.py`
