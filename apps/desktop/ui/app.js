@@ -1265,10 +1265,10 @@
     $("#assurance-policy-list").textContent = policies.length
       ? policies.map((policy) => (
           policy.policy_id + " · v" + policy.version + " · "
-          + (policy.enabled ? "ENABLED" : "DISABLED") + "\\n"
-          + policy.name + "\\nRules: "
+          + (policy.enabled ? "ENABLED" : "DISABLED") + "\n"
+          + policy.name + "\nRules: "
           + policy.rules.map((rule) => rule.type).join(", ")
-        )).join("\\n\\n")
+        )).join("\n\n")
       : "No assurance policies are saved in this customer evidence database.";
   }
 
