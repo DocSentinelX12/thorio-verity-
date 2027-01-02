@@ -178,6 +178,29 @@
 
       <section class="view" id="view-scenarios" data-view-panel="scenarios">
         <div class="page-intro"><div><div class="eyebrow">REPEATABLE TESTING</div><h2>Scenario lab</h2><p>Describe the expected behavior, then validate the test definition before execution.</p></div><span class="status-tag">DETERMINISTIC CHECKS</span></div>
+        <div class="panel agent-run-panel">
+          <div class="panel-heading"><div><div class="eyebrow">INDEPENDENT AGENT REGISTRY</div><h3>Customer agent profiles</h3></div><span class="status-tag">VERSIONED · LOCAL</span></div>
+          <p class="muted small">Register multiple independent agents in this customer workspace. Each stable agent ID has immutable configuration versions. API secrets remain in the operating-system credential vault; this registry stores only an optional credential label.</p>
+          <div class="grid-two">
+            <div><label class="field-label" for="agent-profile-id">Stable agent ID</label><input id="agent-profile-id" type="text" maxlength="64" placeholder="customer-support"></div>
+            <div><label class="field-label" for="agent-profile-name">Display name</label><input id="agent-profile-name" type="text" maxlength="120" placeholder="Customer Support Agent"></div>
+          </div>
+          <div class="grid-two">
+            <div><label class="field-label" for="agent-profile-version">Configuration version</label><input id="agent-profile-version" type="text" maxlength="80" placeholder="1.0.0"></div>
+            <div><label class="field-label" for="agent-profile-provider">Provider label</label><input id="agent-profile-provider" type="text" maxlength="120" placeholder="Customer provider or local runtime"></div>
+          </div>
+          <label class="field-label" for="agent-profile-endpoint">OpenAI-compatible endpoint</label><input id="agent-profile-endpoint" type="text" maxlength="2048" placeholder="https://provider.example/v1">
+          <div class="grid-two">
+            <div><label class="field-label" for="agent-profile-model">Model or deployment</label><input id="agent-profile-model" type="text" maxlength="160" placeholder="model-name"></div>
+            <div><label class="field-label" for="agent-profile-credential">Saved credential label (optional)</label><input id="agent-profile-credential" type="text" maxlength="128" placeholder="customer-support-key"></div>
+          </div>
+          <div class="editor-footer"><span class="muted small">Saving the same version twice is rejected. Save a new version when configuration changes.</span><button class="primary-button" id="save-agent-profile">Save agent version</button></div>
+          <div id="agent-profile-result" class="result-box" role="status" aria-live="polite">No agent profile changes made.</div>
+          <div class="field-row"><label class="field-label" for="agent-profile-select">Registered agents in this workspace</label><div class="button-group"><button class="subtle-button" id="refresh-agent-profiles">Refresh</button><button class="subtle-button" id="load-agent-profile">Load selected</button><button class="subtle-button" id="show-agent-versions">Version history</button></div></div>
+          <select id="agent-profile-select"><option value="">No registered agents loaded</option></select>
+          <div id="agent-profile-list" class="result-box" role="status" aria-live="polite">Select an evidence database or workspace, then refresh.</div>
+          <div id="agent-profile-versions" class="result-box" role="status" aria-live="polite">Select an agent to inspect its immutable versions.</div>
+        </div>
         <div class="panel editor-panel">
           <div class="panel-heading"><div><div class="eyebrow">SCENARIO DEFINITION</div><h3>Test case JSON</h3></div><div class="button-group"><button class="subtle-button" id="browse-scenario">Open scenario file</button><button class="subtle-button" id="load-example">Load example</button></div></div>
           <label class="field-label" for="scenario-json">Scenario definition</label>
