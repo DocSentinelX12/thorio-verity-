@@ -1919,7 +1919,7 @@ for line in sys.stdin:
                 identity.authorize(tester_principal, "run_agent_scenario", client_one_id)
                 with self.assertRaises(PermissionError):
                     identity.authorize(tester_principal, "list_evidence", client_two_id)
-                direct_engine_denial = dispatch({
+                direct_engine_denial = _ENGINE_DISPATCH({
                     "id": "identity-direct-engine-denial",
                     "action": "list_evidence",
                     "database_path": client_two["result"]["database_path"],
