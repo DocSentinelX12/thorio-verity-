@@ -10,13 +10,19 @@ The latest published customer release is [Thorio Verity v0.2.0](https://github.c
 
 The installers are unsigned and may display operating-system security warnings. Windows requires the supported Microsoft Edge WebView2 Runtime. Linux saved credentials require an available Secret Service implementation.
 
-## Browser access (development branch)
+## Customer accounts and browser access
 
-The integrated browser service is being added to the desktop application. In a build that includes this feature, open **Overview** and select **Open browser workspace**. Thorio Verity starts a local service on your computer and opens the same workspace in your default browser. The desktop and browser interfaces use the same local engine and evidence database.
+The current development branch adds customer-local owner sign-in to the desktop application. The first launch asks the customer to create an owner account and save a one-time recovery code. Subsequent launches require the customer account password. Passwords, sessions, and recovery-code hashes remain in the customer's local data directory. The published v0.2.0 installers predate this development work and do not contain these latest changes.
 
-This first browser mode is local-only. It does not allow LAN, public internet, or multi-user access. Browser mode accepts temporary API keys for a run but does not save operating-system credentials. The published v0.2.0 installers do not yet include this development feature.
+The desktop application can also open **Overview → Open browser workspace**. This starts the same shared engine on `127.0.0.1` for local browser use. Local browser mode is for the same computer only. Do not expose this HTTP listener to a LAN, reverse proxy, tunnel, or public internet.
 
-When you create the first owner account, Thorio Verity displays a one-time owner recovery code. Save it outside the computer in a private location. It is required to recover the owner password if you are locked out. The owner can generate a replacement code from the Account Security panel; replacing the code immediately invalidates the previous one. Thorio cannot retrieve a lost code.
+## Customer-hosted team access
+
+The current development branch also supports a customer-operated HTTPS browser deployment. It uses the same account database, workspace grants, engine, evidence, and reports. The customer must first create the owner account in loopback mode, then restart the service with a valid TLS certificate, protected private key, and explicit public hostname. Plain HTTP network binding is rejected.
+
+See [Customer browser deployment](documentation/browser-deployment.md) for the full setup sequence, firewall boundaries, and customer responsibilities. This source-based deployment is not yet included as a standalone server installer in the published v0.2.0 release.
+
+The owner recovery code is shown once. Save it outside the computer in a private location. It can recover the owner password if the password is lost. The owner can generate a replacement from the Account Security panel; replacing it immediately invalidates the previous code. Thorio cannot retrieve a lost code.
 
 ## 2. Create your local evidence workspace
 
