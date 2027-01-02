@@ -645,7 +645,7 @@ def dispatch(
                         "reason_codes": decision["reason_codes"],
                         "policy_versions": decision["policy_versions"],
                         "operation": operation,
-                        "workflow_id": workflow["id"],
+                        "operation_id": workflow["id"],
                         "enforcement_outcome": outcome,
                     }
                     if tool_name is not None:
@@ -833,7 +833,7 @@ def dispatch(
                             "reason_codes": policy_decision["reason_codes"],
                             "policy_versions": policy_decision["policy_versions"],
                             "operation": "live_tool_call",
-                            "workflow_id": str(request_id),
+                            "operation_id": str(request_id),
                             "tool_name": tool_name,
                             "enforcement_outcome": "blocked",
                         })
@@ -864,7 +864,7 @@ def dispatch(
                                     "reason_codes": policy_decision["reason_codes"],
                                     "policy_versions": policy_decision["policy_versions"],
                                     "operation": "live_tool_call",
-                                    "workflow_id": str(request_id),
+                                    "operation_id": str(request_id),
                                     "tool_name": tool_name,
                                     "enforcement_outcome": "approval_missing",
                                 }],
@@ -884,7 +884,7 @@ def dispatch(
                         "reason_codes": policy_decision["reason_codes"],
                         "policy_versions": policy_decision["policy_versions"],
                         "operation": "live_tool_call",
-                        "workflow_id": str(request_id),
+                        "operation_id": str(request_id),
                         "tool_name": tool_name,
                         "enforcement_outcome": outcome,
                         **approval_fields,
