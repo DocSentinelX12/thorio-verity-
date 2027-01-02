@@ -1420,7 +1420,7 @@
       $("#agent-base-url").value = profile.base_url || "";
       $("#agent-model").value = profile.model || "";
       $("#agent-credential-id").value = profile.credential_id || "";
-      $("#agent-use-saved-key").checked = Boolean(profile.credential_id);
+      $("#agent-use-saved-key").checked = !browserMode && Boolean(profile.credential_id);
       showResult($("#agent-profile-result"),
         "Loaded " + profile.agent_id + " version " + profile.version
         + ". Enter a new version label before saving changes.", "success");
