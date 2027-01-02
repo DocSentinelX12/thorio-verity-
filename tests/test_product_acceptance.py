@@ -278,6 +278,52 @@ class ProductAcceptanceTest(unittest.TestCase):
             owner = identity.create_first_owner(
                 "policy-owner", "policy-owner-password-1"
             )
+            registered_agent = _ENGINE_DISPATCH(
+                {
+                    "id": "agent-registry-save",
+                    "action": "save_agent_profile",
+                    "database_path": str(execution_database),
+                    "profile": {
+                        "agent_id": "bridge-agent",
+                        "display_name": "Bridge Agent",
+                        "version": "2027.1",
+                        "adapter_type": "openai-compatible-chat",
+                        "model": "customer-model",
+                        "credential_id": "bridge-agent-key",
+                    },
+                },
+                principal=owner,
+                access_store=identity,
+            )
+            self.assertTrue(registered_agent["ok"], registered_agent)
+            self.assertEqual(registered_agent["result"]["profile"]["revision"], 1)
+            listed_agents = _ENGINE_DISPATCH(
+                {
+                    "id": "agent-registry-list",
+                    "action": "list_agent_profiles",
+                    "database_path": str(execution_database),
+                },
+                principal=owner,
+                access_store=identity,
+            )
+            self.assertTrue(listed_agents["ok"], listed_agents)
+            self.assertEqual(
+                listed_agents["result"]["agents"][0]["agent_id"], "bridge-agent"
+            )
+            agent_versions = _ENGINE_DISPATCH(
+                {
+                    "id": "agent-registry-versions",
+                    "action": "list_agent_profile_versions",
+                    "database_path": str(execution_database),
+                    "agent_id": "bridge-agent",
+                },
+                principal=owner,
+                access_store=identity,
+            )
+            self.assertTrue(agent_versions["ok"], agent_versions)
+            self.assertEqual(
+                agent_versions["result"]["versions"][0]["version"], "2027.1"
+            )
             saved_ui_policy = _ENGINE_DISPATCH(
                 {
                     "id": "policy-ui-save",
