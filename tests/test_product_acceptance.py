@@ -318,6 +318,7 @@ class ProductAcceptanceTest(unittest.TestCase):
             approval_record = approved_workflow["result"]["policy_decisions"][0]
             self.assertEqual(approval_record["enforcement_outcome"], "approved_and_executed")
             self.assertEqual(approval_record["approval_actor_role"], "owner")
+            self.assertTrue(approval_record["approval_actor_id"])
             self.assertTrue(approval_record["approval_reference"])
             approved_evidence = execution_evidence.get_run(
                 approved_workflow["result"]["evidence"]["run_id"]
