@@ -328,6 +328,84 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertEqual(denied_tool["error"]["code"], "permission_denied")
             self.assertEqual(tool_called, [])
 
+            execution_policies.save_policy({
+                "policy_id": "block-live-agent-tests",
+                "name": "Block live agent test execution",
+                "enabled": True,
+                "rules": [{"type": "execution_restriction", "allow_live": False}],
+            })
+            scenario_calls = []
+
+            class NeverCallAgent:
+                def __init__(self, **kwargs):
+                    pass
+
+                def run(self, prompt):
+                    scenario_calls.append(prompt)
+                    return "done"
+
+            blocked_scenario = dispatch(
+                {
+                    "id": "policy-blocked-scenario",
+                    "action": "run_agent_scenario",
+                    "scenario": {
+                        "id": "scenario-policy-check",
+                        "input": "Run the scenario.",
+                        "checks": [{"type": "contains", "value": "done"}],
+                    },
+                    "agent_id": "acceptance-agent",
+                    "agent_name": "Acceptance Agent",
+                    "agent_version": "1.0",
+                    "base_url": "https://provider.example/v1",
+                    "model": "fixture-model",
+                    "evidence_database_path": str(execution_database),
+                    "user_confirmed": True,
+                },
+                principal=owner,
+                access_store=identity,
+            )
+            self.assertTrue(blocked_scenario["ok"], blocked_scenario)
+            self.assertFalse(blocked_scenario["result"]["result"]["passed"])
+            self.assertEqual(
+                blocked_scenario["result"]["result"]["policy_decisions"][0]["enforcement_outcome"],
+                "blocked",
+            )
+            self.assertEqual(scenario_calls, [])
+
+            blocked_suite = dispatch(
+                {
+                    "id": "policy-blocked-suite",
+                    "action": "run_agent_suite",
+                    "scenarios": [
+                        {
+                            "id": "suite-scenario-one", "input": "First scenario.",
+                            "checks": [{"type": "contains", "value": "done"}],
+                        },
+                        {
+                            "id": "suite-scenario-two", "input": "Second scenario.",
+                            "checks": [{"type": "contains", "value": "done"}],
+                        },
+                    ],
+                    "agent_id": "acceptance-agent",
+                    "agent_name": "Acceptance Agent",
+                    "agent_version": "1.0",
+                    "base_url": "https://provider.example/v1",
+                    "model": "fixture-model",
+                    "evidence_database_path": str(execution_database),
+                    "user_confirmed": True,
+                },
+                principal=owner,
+                access_store=identity,
+            )
+            self.assertTrue(blocked_suite["ok"], blocked_suite)
+            self.assertFalse(blocked_suite["result"]["suite_complete"])
+            self.assertEqual(blocked_suite["result"]["failed_count"], 2)
+            self.assertEqual(
+                blocked_suite["result"]["policy_decisions"][0]["enforcement_outcome"],
+                "blocked",
+            )
+            self.assertEqual(scenario_calls, [])
+
         tauri_config = json.loads(
             Path("apps/desktop/src-tauri/tauri.conf.json").read_text(encoding="utf-8")
         )
