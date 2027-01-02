@@ -1237,7 +1237,7 @@ for line in sys.stdin:
             self.assertEqual(desktop_cross_client["error"]["code"], "permission_denied")
             desktop_signed_out = dispatch({
                 "id": "desktop-sign-out", "action": "sign_out",
-                "session_token": desktop_tester_token,
+                "account_session": desktop_tester_token,
             }, data_directory=desktop_data)
             self.assertTrue(desktop_signed_out["ok"], desktop_signed_out)
             desktop_after_signout = dispatch({
