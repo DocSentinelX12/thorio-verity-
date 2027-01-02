@@ -1223,12 +1223,21 @@
         ].filter(Boolean).join(" · ");
         return details;
       }).join("\n");
+      const policySummary = Array.isArray(run.policy_decisions) && run.policy_decisions.length
+        ? run.policy_decisions.map((decision) => (
+            decision.operation + ": " + decision.decision.toUpperCase()
+            + " · " + decision.enforcement_outcome.replaceAll("_", " ")
+            + (decision.tool_name ? " · " + decision.tool_name : "")
+            + " · " + decision.reason_codes.join(", ")
+          )).join("\n")
+        : "No additional customer policy applied; existing authorization checks remained active.";
       showResult($("#agent-workflow-result"),
         "Workflow: " + run.workflow_id +
         "\nCompletion: " + (run.workflow_complete ? "complete" : "stopped early") +
         "\nOutcome: " + (run.passed ? "PASSED" : "FAILED") +
         "\nEvidence run: " + run.evidence.run_id +
         "\nEvidence hash: " + run.evidence.record_hash +
+        "\n\nAssurance policy decisions:\n" + policySummary +
         "\n\nExecution timeline:\n" + steps +
         "\n\nRaw prompts and responses are not stored in evidence.",
         run.passed ? "success" : "error"
