@@ -1165,7 +1165,7 @@ for line in sys.stdin:
 
             account_token = ""
 
-            def browser_auth_post(route, payload):
+            def browser_auth_post(route, payload, *, account=None):
                 request_body = json.dumps(payload).encode("utf-8")
                 request = urllib.request.Request(
                     browser_origin + route,
@@ -1174,7 +1174,7 @@ for line in sys.stdin:
                         "Content-Type": "application/json",
                         "Origin": browser_origin,
                         "X-Thorio-Session": browser_token,
-                        "X-Thorio-Account": account_token,
+                        "X-Thorio-Account": account if account is not None else account_token,
                         "X-Thorio-Request": "same-origin",
                     },
                     method="POST",
@@ -1421,13 +1421,13 @@ for line in sys.stdin:
                     browser_auth_post("/api/auth/reset-password", {
                         "user_id": browser_tester["user_id"],
                         "new_password": "browser-tester-reset-password-2",
-                    })
+                    }, account=browser_tester_login["account_session"])
                 self.assertEqual(tester_reset_denied.exception.code, 403)
                 account_token = setup_response["account_session"]
                 browser_auth_post("/api/auth/reset-password", {
                     "user_id": browser_tester["user_id"],
                     "new_password": "browser-tester-reset-password-2",
-                })
+                }, account=setup_response["account_session"])
                 account_token = browser_tester_login["account_session"]
                 with self.assertRaises(urllib.error.HTTPError) as reset_session_denied:
                     browser_post({"id": "browser-reset-session-denied", "action": "health"})
