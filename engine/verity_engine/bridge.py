@@ -99,7 +99,7 @@ _ACTION_FIELDS = {
     "run_agent_scenario": {
         "id", "action", "scenario", "base_url", "model", "api_key",
         "timeout_seconds", "evidence_database_path", "user_confirmed",
-        "agent_name", "agent_version",
+        "agent_name", "agent_version", "agent_id",
     },
     "call_mcp_tool": {
         "id", "action", "command", "env", "cwd", "timeout_seconds",
