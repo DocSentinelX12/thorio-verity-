@@ -87,13 +87,6 @@ class ProductAcceptanceTest(unittest.TestCase):
                 )["decision"],
                 "indeterminate",
             )
-            self.assertEqual(
-                evaluate_assurance_policies(
-                    [missing_context_policy, restriction_policy],
-                    {"operation": "live_workflow", "mode": "live"},
-                )["decision"],
-                "deny",
-            )
             restriction_policy = validate_policy_document({
                 "policy_id": "simulation-only",
                 "version": 1,
@@ -101,6 +94,13 @@ class ProductAcceptanceTest(unittest.TestCase):
                 "enabled": True,
                 "rules": [{"type": "execution_restriction", "allow_live": False}],
             })
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [missing_context_policy, restriction_policy],
+                    {"operation": "live_workflow", "mode": "live"},
+                )["decision"],
+                "deny",
+            )
             self.assertEqual(
                 evaluate_assurance_policies(
                     [restriction_policy], {"operation": "live_workflow", "mode": "live"}
