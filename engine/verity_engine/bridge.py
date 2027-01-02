@@ -49,6 +49,7 @@ _ACTION_FIELDS = {
     "recover_owner": {"id", "action", "recovery_code", "new_password"},
     "rotate_owner_recovery_code": {"id", "action"},
     "change_password": {"id", "action", "current_password", "new_password"},
+    "manage_credentials": {"id", "action"},
     "list_workspaces": {"id", "action"},
     "create_workspace": {"id", "action", "name"},
     "open_workspace": {"id", "action", "workspace_id"},
@@ -226,6 +227,8 @@ def dispatch(
             )
             token, expires_at = access_store.create_session(principal["user_id"])
             result = {"account_session": token, "expires_at": expires_at}
+        elif action == "manage_credentials":
+            result = {"authorized": True}
         elif action == "health":
             result = {
                 "engine": "Thorio Verity",
