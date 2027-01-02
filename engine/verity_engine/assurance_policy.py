@@ -195,35 +195,27 @@ def evaluate_assurance_policies(
         raise ValueError("policy context must be an object")
 
     applicable: list[dict[str, Any]] = []
-    scope_indeterminate = False
+    scope_indeterminate: list[dict[str, Any]] = []
     for raw_policy in policies:
         policy = validate_policy_document(raw_policy)
         if not policy["enabled"]:
             continue
         scope_matches = True
+        missing_scope_context = False
         for field, expected in policy["scope"].items():
             if field not in context:
-                scope_indeterminate = True
+                missing_scope_context = True
                 scope_matches = False
                 break
             if context[field] != expected:
                 scope_matches = False
                 break
-        if scope_matches:
+        if missing_scope_context:
+            scope_indeterminate.append(policy)
+        elif scope_matches:
             applicable.append(policy)
 
-    if scope_indeterminate:
-        return {
-            "decision": "indeterminate",
-            "reason_codes": ["policy_scope_context_missing"],
-            "policy_versions": [
-                {"policy_id": p["policy_id"], "version": p["version"]}
-                for p in applicable
-            ],
-            "explanation": "Required policy scope context is unavailable.",
-        }
-
-    if not applicable:
+    if not applicable and not scope_indeterminate:
         return {
             "decision": "allow",
             "reason_codes": ["no_applicable_policy"],
@@ -231,11 +223,11 @@ def evaluate_assurance_policies(
             "explanation": "No additional customer policy applies; existing authorization gates remain required.",
         }
 
-    outcomes: list[str] = []
-    reasons: list[str] = []
+    outcomes: list[str] = ["indeterminate"] if scope_indeterminate else []
+    reasons: list[str] = ["policy_scope_context_missing"] if scope_indeterminate else []
     versions = [
         {"policy_id": p["policy_id"], "version": p["version"]}
-        for p in applicable
+        for p in scope_indeterminate + applicable
     ]
     operation = context.get("operation")
     for policy in applicable:
