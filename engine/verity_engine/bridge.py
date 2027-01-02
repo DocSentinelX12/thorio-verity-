@@ -45,7 +45,11 @@ _ACTION_FIELDS = {
     "list_security_audit": {"id", "action", "limit"},
     "create_first_owner": {"id", "action", "username", "password"},
     "sign_in": {"id", "action", "username", "password"},
-    "sign_out": {"id", "action", "session_token"},
+    "sign_out": {"id", "action"},
+    "recover_owner": {"id", "action", "recovery_code", "new_password"},
+    "rotate_owner_recovery_code": {"id", "action"},
+    "change_password": {"id", "action", "current_password", "new_password"},
+    "manage_credentials": {"id", "action"},
     "list_workspaces": {"id", "action"},
     "create_workspace": {"id", "action", "name"},
     "open_workspace": {"id", "action", "workspace_id"},
@@ -131,6 +135,14 @@ def dispatch(
     """Dispatch an engine request, enforcing trusted customer authorization when present."""
     if not isinstance(request, dict):
         return _error(None, "invalid_request", "request must be a JSON object")
+    # Keep a private working copy for dispatch while immediately clearing the
+    # caller-owned credential field. The engine still receives the original
+    # secret from its private copy, but callers cannot accidentally retain it.
+    original_request = request
+    request = dict(request)
+    if "api_key" in original_request:
+        original_request["api_key"] = None
+    desktop_session_token = request.pop("account_session", None)
     request_id = request.get("id")
     if (
         isinstance(request_id, bool)
@@ -142,7 +154,7 @@ def dispatch(
     action = request.get("action")
     if not isinstance(action, str) or action not in _ACTION_FIELDS:
         return _error(request_id, "unknown_action", "action is not supported")
-    unknown_fields = set(request) - _ACTION_FIELDS[action]
+    unknown_fields = set(request) - _ACTION_FIELDS[action] - {"workspace_id"}
     if unknown_fields:
         return _error(request_id, "unknown_field", "request contains unsupported fields")
 
@@ -151,6 +163,30 @@ def dispatch(
             if access_store is None:
                 raise PermissionError("customer authorization context is unavailable")
             access_store.authorize(principal, action, workspace_id)
+        elif action not in {
+            "health", "identity_status", "create_first_owner", "sign_in",
+            "sign_out", "recover_owner",
+        }:
+            identity = AccessControlStore(WorkspaceStore(data_directory).root)
+            if not isinstance(desktop_session_token, str) or not desktop_session_token:
+                raise PermissionError("customer sign-in is required")
+            principal = identity.resolve_session(desktop_session_token)
+            access_store = identity
+            workspace_id = request.get("workspace_id")
+            if workspace_id is not None and (
+                not isinstance(workspace_id, str) or len(workspace_id) != 32
+            ):
+                raise PermissionError("access denied")
+            access_store.authorize(principal, action, workspace_id)
+        if principal is not None and workspace_id is not None and action in {
+            "list_evidence", "verify_evidence", "backup_evidence_store",
+            "export_passport", "export_report", "evaluate_response",
+            "run_agent_scenario", "run_agent_suite", "run_agent_workflow",
+        }:
+            selected = WorkspaceStore(data_directory).open_workspace(workspace_id)
+            for database_field in ("database_path", "evidence_database_path"):
+                if database_field in request:
+                    request[database_field] = selected["database_path"]
         if action == "list_security_audit":
             if principal is None or access_store is None:
                 raise PermissionError("customer administrator authentication is required")
@@ -161,17 +197,44 @@ def dispatch(
             identity = AccessControlStore(WorkspaceStore(data_directory).root)
             result = {"setup_required": not identity.has_owner(), "authentication": "customer-local"}
         elif action == "create_first_owner":
-            identity = AccessControlStore(WorkspaceStore().root)
+            identity = AccessControlStore(WorkspaceStore(data_directory).root)
             result = identity.create_first_owner(request.get("username"), request.get("password"))
         elif action == "sign_in":
-            identity = AccessControlStore(WorkspaceStore().root)
+            identity = AccessControlStore(WorkspaceStore(data_directory).root)
             principal = identity.authenticate(request.get("username"), request.get("password"))
             token, expires_at = identity.create_session(principal["user_id"])
             result = {"principal": principal, "session_token": token, "expires_at": expires_at}
         elif action == "sign_out":
-            identity = AccessControlStore(WorkspaceStore().root)
-            identity.revoke_session(request.get("session_token", ""))
+            identity = AccessControlStore(WorkspaceStore(data_directory).root)
+            if not isinstance(desktop_session_token, str) or not desktop_session_token:
+                raise PermissionError("customer sign-in is required")
+            identity.revoke_session(desktop_session_token)
             result = {"signed_out": True}
+        elif action == "recover_owner":
+            identity = AccessControlStore(WorkspaceStore(data_directory).root)
+            recovered = identity.recover_owner(
+                request.get("recovery_code"), request.get("new_password")
+            )
+            token, expires_at = identity.create_session(recovered["principal"]["user_id"])
+            result = {
+                "principal": recovered["principal"], "session_token": token,
+                "expires_at": expires_at, "recovery_code": recovered["recovery_code"],
+            }
+        elif action == "rotate_owner_recovery_code":
+            if principal is None or access_store is None:
+                raise PermissionError("owner authentication is required")
+            result = {"recovery_code": access_store.rotate_owner_recovery_code(principal["user_id"])}
+        elif action == "change_password":
+            if principal is None or access_store is None:
+                raise PermissionError("customer sign-in is required")
+            access_store.change_password(
+                principal["user_id"], request.get("current_password"),
+                request.get("new_password"),
+            )
+            token, expires_at = access_store.create_session(principal["user_id"])
+            result = {"account_session": token, "expires_at": expires_at}
+        elif action == "manage_credentials":
+            result = {"authorized": True}
         elif action == "health":
             result = {
                 "engine": "Thorio Verity",
@@ -181,7 +244,11 @@ def dispatch(
                 "actions": sorted(_ACTION_FIELDS),
             }
         elif action == "list_workspaces":
-            result = {"workspaces": WorkspaceStore(data_directory).list_workspaces()}
+            workspaces = WorkspaceStore(data_directory).list_workspaces()
+            if principal is not None and principal["role"] not in {"owner", "administrator"}:
+                allowed = set(access_store.list_accessible_workspaces(principal["user_id"]))
+                workspaces = [item for item in workspaces if item["workspace_id"] in allowed]
+            result = {"workspaces": workspaces}
         elif action == "create_workspace":
             result = WorkspaceStore(data_directory).create_workspace(request.get("name"))
         elif action == "open_workspace":

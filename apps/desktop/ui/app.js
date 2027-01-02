@@ -230,6 +230,161 @@
     }
   }
 
+  async function initializeDesktopAuthentication() {
+    const gate = $("#account-gate");
+    const form = $("#account-form");
+    const title = $("#account-title");
+    const description = $("#account-description");
+    const submit = $("#account-submit");
+    const password = $("#account-password");
+    const error = $("#account-error");
+    const recoveryToggle = $("#account-recover-toggle");
+    const recoveryForm = $("#account-recovery-form");
+    const recoveryResult = $("#account-recovery-result");
+
+    async function finishAuthenticatedApp() {
+      gate.hidden = true;
+      const teamPanel = $("#team-access-panel");
+      if (teamPanel) teamPanel.hidden = true;
+      const createWorkspacePanel = $("#create-workspace-panel");
+      if (createWorkspacePanel) createWorkspacePanel.hidden = !["owner","administrator"].includes(accountRole);
+      $("#account-sign-out").hidden = false;
+      const accountSecurityPanel = $("#account-security-panel");
+      if (accountSecurityPanel) accountSecurityPanel.hidden = false;
+      const ownerRecoveryPanel = $("#owner-recovery-panel");
+      if (ownerRecoveryPanel) ownerRecoveryPanel.hidden = accountRole !== "owner";
+      await refreshClientWorkspaces();
+      await refreshDashboard();
+    }
+
+    function showRecoveryCode(code) {
+      $("#account-recovery-code").textContent = code;
+      form.hidden = true;
+      recoveryForm.hidden = true;
+      recoveryToggle.hidden = true;
+      recoveryResult.hidden = false;
+      title.textContent = "Save your owner recovery code";
+      description.textContent = "Keep this one-time code somewhere private and separate from this computer.";
+    }
+
+    try {
+      const status = await engineRequest("identity_status");
+      const setupRequired = status.setup_required === true;
+      title.textContent = setupRequired ? "Set up your administrator account" : "Sign in to Thorio Verity";
+      description.textContent = setupRequired
+        ? "Create the first customer administrator. Your account and access controls stay on this computer."
+        : "Sign in with an account created on this customer installation.";
+      submit.textContent = setupRequired ? "Create administrator" : "Sign in";
+      password.autocomplete = setupRequired ? "new-password" : "current-password";
+      recoveryToggle.hidden = setupRequired;
+      gate.hidden = false;
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        submit.disabled = true;
+        error.textContent = "";
+        try {
+          const username = $("#account-username").value.trim();
+          if (setupRequired) {
+            const owner = await engineRequest("create_first_owner", {
+              username, password:password.value
+            });
+            const login = await engineRequest("sign_in", {
+              username, password:password.value
+            });
+            accountSession = login.session_token;
+            accountRole = login.principal.role;
+            password.value = "";
+            if (!owner.recovery_code) throw new Error("The owner recovery code was not created. Do not continue until account recovery is configured.");
+            showRecoveryCode(owner.recovery_code);
+            return;
+          }
+          const login = await engineRequest("sign_in", {
+            username, password:password.value
+          });
+          accountSession = login.session_token;
+          accountRole = login.principal.role;
+          password.value = "";
+          await finishAuthenticatedApp();
+        } catch (authError) {
+          error.textContent = authError.message || "Sign-in failed.";
+        } finally {
+          submit.disabled = false;
+        }
+      });
+
+      recoveryToggle.addEventListener("click", () => {
+        form.hidden = true;
+        recoveryToggle.hidden = true;
+        recoveryForm.hidden = false;
+        title.textContent = "Recover owner account";
+        description.textContent = "Use the one-time recovery code saved during initial owner setup.";
+      });
+      recoveryForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = $("#account-recovery-submit");
+        button.disabled = true;
+        $("#account-recovery-error").textContent = "";
+        try {
+          const recovered = await engineRequest("recover_owner", {
+            recovery_code:$("#account-recovery-input").value.trim(),
+            new_password:$("#account-recovery-password").value
+          });
+          accountSession = recovered.session_token;
+          accountRole = recovered.principal.role;
+          $("#account-recovery-input").value = "";
+          $("#account-recovery-password").value = "";
+          showRecoveryCode(recovered.recovery_code);
+        } catch (authError) {
+          $("#account-recovery-error").textContent = authError.message || "Owner recovery failed.";
+        } finally {
+          button.disabled = false;
+        }
+      });
+      $("#account-recovery-copy").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText($("#account-recovery-code").textContent);
+          $("#account-recovery-copy").textContent = "Copied";
+        } catch {
+          $("#account-recovery-copy").textContent = "Select the code above to copy it";
+        }
+      });
+      $("#account-recovery-continue").addEventListener("click", async () => {
+        try {
+          await finishAuthenticatedApp();
+        } catch (authError) {
+          $("#account-recovery-error").textContent = authError.message || "Could not open the workspace.";
+        }
+      });
+      $("#owner-recovery-generate").addEventListener("click", async () => {
+        const button = $("#owner-recovery-generate");
+        const statusBox = $("#owner-recovery-status");
+        button.disabled = true;
+        try {
+          const result = await engineRequest("rotate_owner_recovery_code");
+          $("#owner-recovery-code").textContent = result.recovery_code;
+          $("#owner-recovery-output").hidden = false;
+          statusBox.textContent = "New code created. Save it now. The previous code no longer works.";
+        } catch (recoveryError) {
+          statusBox.textContent = recoveryError.message || "Could not create an owner recovery code.";
+        } finally {
+          button.disabled = false;
+        }
+      });
+      $("#owner-recovery-copy").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText($("#owner-recovery-code").textContent);
+          $("#owner-recovery-copy").textContent = "Copied";
+        } catch {
+          $("#owner-recovery-status").textContent = "Select the code above to copy it.";
+        }
+      });
+    } catch (authError) {
+      gate.hidden = false;
+      error.textContent = authError.message || "Customer account setup is unavailable.";
+    }
+  }
+
   async function refreshTeamAccess() {
     if (!browserMode || !["owner","administrator"].includes(accountRole)) return;
     const usersResponse = await fetch("/api/auth/users", {
@@ -381,10 +536,13 @@
     }
     button.disabled = true;
     try {
-      const result = await customerAuthPost("/api/auth/change-password", {
-        current_password:currentPassword,
-        new_password:newPassword
-      });
+      const result = browserMode
+        ? await customerAuthPost("/api/auth/change-password", {
+            current_password:currentPassword, new_password:newPassword
+          })
+        : await engineRequest("change_password", {
+            current_password:currentPassword, new_password:newPassword
+          });
       accountSession = result.account_session;
       form.reset();
       showResult($("#password-change-result"), "Password updated. Other active sessions have been signed out.", "success");
@@ -465,9 +623,10 @@
   });
 
   $("#account-sign-out").addEventListener("click", async () => {
-    if (!browserMode || !accountSession) return;
+    if (!accountSession) return;
     try {
-      await customerAuthPost("/api/auth/logout", {});
+      if (browserMode) await customerAuthPost("/api/auth/logout", {});
+      else await engineRequest("sign_out");
     } finally {
       accountSession = "";
       currentWorkspaceId = "";
@@ -587,7 +746,10 @@
   async function engineRequest(action, fields = {}) {
     requestId += 1;
     const request = {id: (browserMode ? "browser-" : "desktop-") + requestId, action, ...fields};
-    if (browserMode && currentWorkspaceId && !["open_workspace","create_workspace","list_workspaces","health"].includes(action)) {
+    if (!browserMode && accountSession && !["identity_status","create_first_owner","sign_in","recover_owner","health"].includes(action)) {
+      request.account_session = accountSession;
+    }
+    if (currentWorkspaceId && !["open_workspace","create_workspace","list_workspaces","health","identity_status","create_first_owner","sign_in","sign_out","recover_owner"].includes(action)) {
       request.workspace_id = currentWorkspaceId;
     }
     if (browserMode && request.credential_id) {
@@ -763,7 +925,7 @@
     }
     try {
       if (browserMode) throw new Error("Browser mode does not save API keys. Enter a temporary key for a single run; Thorio Verity will not store it.");
-      await window.__TAURI__.core.invoke("save_agent_credential", {id, secret});
+      await window.__TAURI__.core.invoke("save_agent_credential", {id, secret, accountSession});
       $("#agent-api-key").value = "";
       $("#agent-use-saved-key").checked = true;
       showResult($("#agent-run-result"), "Credential saved to the operating-system secure store. It was not written to an application file.", "success");
@@ -779,7 +941,7 @@
     }
     try {
       if (browserMode) throw new Error("Saved operating-system credentials are managed from the installed desktop application.");
-      await window.__TAURI__.core.invoke("delete_agent_credential", {id});
+      await window.__TAURI__.core.invoke("delete_agent_credential", {id, accountSession});
       $("#agent-use-saved-key").checked = false;
       showResult($("#agent-run-result"), "Saved credential deleted from the operating-system secure store.", "success");
     } catch (error) {
@@ -1684,7 +1846,6 @@
   if (browserMode) {
     initializeBrowserAuthentication();
   } else {
-    refreshClientWorkspaces();
-    refreshDashboard();
+    initializeDesktopAuthentication();
   }
 })();

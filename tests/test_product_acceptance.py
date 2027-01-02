@@ -15,6 +15,8 @@ from verity_engine.passport import build_passport, verify_passport
 from verity_engine.mcp_stdio import StdioMCPClient
 from verity_engine.access_control import AccessControlStore
 
+_ENGINE_DISPATCH = dispatch
+
 
 class ProductAcceptanceTest(unittest.TestCase):
     def test_integrated_product_workflows_evidence_regression_and_report_work_together(self):
@@ -64,6 +66,42 @@ class ProductAcceptanceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             database = root / "acceptance.sqlite3"
+            # All legacy end-to-end operations now run as a real signed-in
+            # customer owner. Resolve the default data directory on each call
+            # so the isolated agency-workspace section below gets its own
+            # customer identity rather than sharing another test installation.
+            from verity_engine.workspace_store import WorkspaceStore
+            raw_dispatch = _ENGINE_DISPATCH
+            owner_sessions = {}
+
+            def dispatch(request, **kwargs):
+                if kwargs.get("data_directory") is not None:
+                    return raw_dispatch(request, **kwargs)
+                customer_root = WorkspaceStore(None).root
+                root_key = str(customer_root)
+                token = owner_sessions.get(root_key)
+                if token is None:
+                    status = raw_dispatch({
+                        "id": "acceptance-owner-status", "action": "identity_status"
+                    }, data_directory=customer_root)
+                    if status["result"]["setup_required"]:
+                        setup = raw_dispatch({
+                            "id": "acceptance-owner-setup", "action": "create_first_owner",
+                            "username": "acceptance-owner",
+                            "password": "acceptance-owner-password-1",
+                        }, data_directory=customer_root)
+                        self.assertTrue(setup["ok"], setup)
+                    login = raw_dispatch({
+                        "id": "acceptance-owner-login", "action": "sign_in",
+                        "username": "acceptance-owner",
+                        "password": "acceptance-owner-password-1",
+                    }, data_directory=customer_root)
+                    self.assertTrue(login["ok"], login)
+                    token = login["result"]["session_token"]
+                    owner_sessions[root_key] = token
+                request["account_session"] = token
+                return raw_dispatch(request, data_directory=customer_root)
+
             created = dispatch({
                 "id": "create",
                 "action": "create_evidence_store",
@@ -1135,6 +1173,141 @@ for line in sys.stdin:
                 ["started"],
             )
 
+            # Desktop mode uses the same customer-local identity store,
+            # password recovery, session revocation, and workspace grants as
+            # customer-hosted browser mode.
+            desktop_data = root / "desktop-auth-data"
+            desktop_status = dispatch({
+                "id": "desktop-identity-status", "action": "identity_status"
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_status["ok"], desktop_status)
+            self.assertTrue(desktop_status["result"]["setup_required"])
+            unauthenticated_desktop = dispatch({
+                "id": "desktop-unauthenticated", "action": "list_workspaces"
+            }, data_directory=desktop_data)
+            self.assertEqual(
+                unauthenticated_desktop["error"]["code"], "permission_denied"
+            )
+            desktop_owner = dispatch({
+                "id": "desktop-create-owner", "action": "create_first_owner",
+                "username": "desktop-owner", "password": "desktop-owner-password-1",
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_owner["ok"], desktop_owner)
+            self.assertTrue(desktop_owner["result"]["recovery_code"])
+            desktop_login = dispatch({
+                "id": "desktop-owner-login", "action": "sign_in",
+                "username": "desktop-owner", "password": "desktop-owner-password-1",
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_login["ok"], desktop_login)
+            desktop_owner_token = desktop_login["result"]["session_token"]
+            desktop_rotation = dispatch({
+                "id": "desktop-recovery-rotate", "action": "rotate_owner_recovery_code",
+                "account_session": desktop_owner_token,
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_rotation["ok"], desktop_rotation)
+            stale_desktop_recovery = dispatch({
+                "id": "desktop-recovery-stale", "action": "recover_owner",
+                "recovery_code": desktop_owner["result"]["recovery_code"],
+                "new_password": "desktop-owner-stale-password-1",
+            }, data_directory=desktop_data)
+            self.assertEqual(stale_desktop_recovery["error"]["code"], "permission_denied")
+            desktop_recovered = dispatch({
+                "id": "desktop-recovery-valid", "action": "recover_owner",
+                "recovery_code": desktop_rotation["result"]["recovery_code"],
+                "new_password": "desktop-owner-recovered-password-1",
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_recovered["ok"], desktop_recovered)
+            with self.assertRaises(PermissionError):
+                AccessControlStore(desktop_data).resolve_session(desktop_owner_token)
+            desktop_owner_token = desktop_recovered["result"]["session_token"]
+            desktop_password_change = dispatch({
+                "id": "desktop-password-change", "action": "change_password",
+                "account_session": desktop_owner_token,
+                "current_password": "desktop-owner-recovered-password-1",
+                "new_password": "desktop-owner-final-password-1",
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_password_change["ok"], desktop_password_change)
+            desktop_owner_token = desktop_password_change["result"]["account_session"]
+
+            desktop_client_one = dispatch({
+                "id": "desktop-client-one", "action": "create_workspace",
+                "name": "Desktop Client One", "account_session": desktop_owner_token,
+            }, data_directory=desktop_data)
+            desktop_client_two = dispatch({
+                "id": "desktop-client-two", "action": "create_workspace",
+                "name": "Desktop Client Two", "account_session": desktop_owner_token,
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_client_one["ok"], desktop_client_one)
+            self.assertTrue(desktop_client_two["ok"], desktop_client_two)
+            desktop_identity = AccessControlStore(desktop_data)
+            desktop_tester = desktop_identity.create_user(
+                desktop_recovered["result"]["principal"]["user_id"],
+                "desktop-tester", "desktop-tester-password-1", "tester",
+            )
+            desktop_identity.set_workspace_access(
+                desktop_recovered["result"]["principal"]["user_id"],
+                desktop_tester["user_id"],
+                desktop_client_one["result"]["workspace_id"],
+                True,
+            )
+            desktop_tester_login = dispatch({
+                "id": "desktop-tester-login", "action": "sign_in",
+                "username": "desktop-tester", "password": "desktop-tester-password-1",
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_tester_login["ok"], desktop_tester_login)
+            desktop_tester_token = desktop_tester_login["result"]["session_token"]
+            desktop_visible = dispatch({
+                "id": "desktop-tester-visible", "action": "list_workspaces",
+                "account_session": desktop_tester_token,
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_visible["ok"], desktop_visible)
+            self.assertEqual(
+                [item["workspace_id"] for item in desktop_visible["result"]["workspaces"]],
+                [desktop_client_one["result"]["workspace_id"]],
+            )
+            desktop_tester_password_change = dispatch({
+                "id": "desktop-tester-password-change", "action": "change_password",
+                "account_session": desktop_tester_token,
+                "current_password": "desktop-tester-password-1",
+                "new_password": "desktop-tester-password-2",
+            }, data_directory=desktop_data)
+            self.assertTrue(
+                desktop_tester_password_change["ok"], desktop_tester_password_change
+            )
+            desktop_tester_token = desktop_tester_password_change["result"]["account_session"]
+            desktop_credential_access = dispatch({
+                "id": "desktop-credential-access", "action": "manage_credentials",
+                "account_session": desktop_tester_token,
+                "workspace_id": desktop_client_one["result"]["workspace_id"],
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_credential_access["ok"], desktop_credential_access)
+            desktop_credential_denied = dispatch({
+                "id": "desktop-credential-denied", "action": "manage_credentials",
+                "account_session": desktop_tester_token,
+                "workspace_id": desktop_client_two["result"]["workspace_id"],
+            }, data_directory=desktop_data)
+            self.assertEqual(
+                desktop_credential_denied["error"]["code"], "permission_denied"
+            )
+            desktop_cross_client = dispatch({
+                "id": "desktop-cross-client", "action": "list_evidence",
+                "account_session": desktop_tester_token,
+                "workspace_id": desktop_client_two["result"]["workspace_id"],
+                "database_path": desktop_client_two["result"]["database_path"],
+                "limit": 100,
+            }, data_directory=desktop_data)
+            self.assertEqual(desktop_cross_client["error"]["code"], "permission_denied")
+            desktop_signed_out = dispatch({
+                "id": "desktop-sign-out", "action": "sign_out",
+                "account_session": desktop_tester_token,
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_signed_out["ok"], desktop_signed_out)
+            desktop_after_signout = dispatch({
+                "id": "desktop-after-signout", "action": "list_workspaces",
+                "account_session": desktop_tester_token,
+            }, data_directory=desktop_data)
+            self.assertEqual(desktop_after_signout["error"]["code"], "permission_denied")
+
             # Exercise the browser host against the exact same engine dispatch
             # and evidence database used by desktop mode.
             import base64
@@ -1587,26 +1760,27 @@ for line in sys.stdin:
                 # Customer-owned identity, role grants, workspace isolation,
                 # session validation, revocation, and security audit are part
                 # of this same end-to-end product acceptance flow.
-                identity_status = dispatch({
+                identity_root = root / "identity-bootstrap"
+                identity_status = raw_dispatch({
                     "id": "identity-status-before-setup",
                     "action": "identity_status",
-                })
+                }, data_directory=identity_root)
                 self.assertTrue(identity_status["ok"], identity_status)
                 self.assertTrue(identity_status["result"]["setup_required"])
-                first_owner = dispatch({
+                first_owner = raw_dispatch({
                     "id": "identity-create-owner",
                     "action": "create_first_owner",
                     "username": "agency-owner",
                     "password": "owner-password-strong-1",
-                })
+                }, data_directory=identity_root)
                 self.assertTrue(first_owner["ok"], first_owner)
                 self.assertEqual(first_owner["result"]["role"], "owner")
-                duplicate_owner = dispatch({
+                duplicate_owner = raw_dispatch({
                     "id": "identity-create-second-owner",
                     "action": "create_first_owner",
                     "username": "second-owner",
                     "password": "another-password-strong-1",
-                })
+                }, data_directory=identity_root)
                 self.assertFalse(duplicate_owner["ok"])
                 self.assertEqual(duplicate_owner["error"]["code"], "permission_denied")
 
@@ -1661,7 +1835,7 @@ for line in sys.stdin:
                 self.assertNotIn(recovery_code, recovery_audit)
                 self.assertNotIn("owner-final-password-strong-1", recovery_audit)
 
-                owner = identity.authenticate("agency-owner", "owner-password-strong-1")
+                owner = identity.authenticate("acceptance-owner", "acceptance-owner-password-1")
                 tester = identity.create_user(
                     owner["user_id"], "client-tester", "tester-password-strong-1", "tester"
                 )
@@ -1745,7 +1919,7 @@ for line in sys.stdin:
                 identity.authorize(tester_principal, "run_agent_scenario", client_one_id)
                 with self.assertRaises(PermissionError):
                     identity.authorize(tester_principal, "list_evidence", client_two_id)
-                direct_engine_denial = dispatch({
+                direct_engine_denial = _ENGINE_DISPATCH({
                     "id": "identity-direct-engine-denial",
                     "action": "list_evidence",
                     "database_path": client_two["result"]["database_path"],
@@ -1867,7 +2041,7 @@ for line in sys.stdin:
                 self.assertTrue(Path(restored["result"]["previous_installation_path"]).is_dir())
                 restored_identity = AccessControlStore(restore_root)
                 restored_owner = restored_identity.authenticate(
-                    "agency-owner", "owner-password-strong-1"
+                    "acceptance-owner", "acceptance-owner-password-1"
                 )
                 self.assertEqual(restored_owner["role"], "owner")
                 self.assertEqual(
@@ -1886,6 +2060,154 @@ for line in sys.stdin:
                 )
                 with self.assertRaises(PermissionError):
                     restored_identity.resolve_session(tester_token)
+
+            # Customer-hosted mode is HTTPS-only, requires an explicit public
+            # hostname and a protected private key, and cannot be exposed before
+            # the customer has initialized its owner account locally.
+            import ipaddress
+            import os
+            import ssl
+            from datetime import datetime, timedelta, timezone
+            from cryptography import x509
+            from cryptography.hazmat.primitives import hashes, serialization
+            from cryptography.hazmat.primitives.asymmetric import rsa
+            from cryptography.x509.oid import NameOID
+            from verity_engine.web_server import _deployment_settings
+
+            with self.assertRaisesRegex(ValueError, "HTTPS"):
+                _deployment_settings("0.0.0.0", None, None, "verity.example.test")
+
+            tls_private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            tls_subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "verity.example.test")])
+            tls_now = datetime.now(timezone.utc).replace(tzinfo=None)
+            tls_certificate = (
+                x509.CertificateBuilder()
+                .subject_name(tls_subject)
+                .issuer_name(tls_subject)
+                .public_key(tls_private_key.public_key())
+                .serial_number(x509.random_serial_number())
+                .not_valid_before(tls_now - timedelta(minutes=1))
+                .not_valid_after(tls_now + timedelta(days=2))
+                .add_extension(
+                    x509.SubjectAlternativeName([
+                        x509.DNSName("verity.example.test"),
+                        x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
+                    ]),
+                    critical=False,
+                )
+                .sign(tls_private_key, hashes.SHA256())
+            )
+            tls_cert_path = root / "customer-host-cert.pem"
+            tls_key_path = root / "customer-host-key.pem"
+            tls_cert_path.write_bytes(tls_certificate.public_bytes(serialization.Encoding.PEM))
+            tls_key_path.write_bytes(tls_private_key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.TraditionalOpenSSL,
+                serialization.NoEncryption(),
+            ))
+            os.chmod(tls_key_path, 0o600)
+            remote_enabled, remote_hostname, remote_context = _deployment_settings(
+                "0.0.0.0", tls_cert_path, tls_key_path, "verity.example.test"
+            )
+            self.assertTrue(remote_enabled)
+            self.assertEqual(remote_hostname, "verity.example.test")
+            self.assertGreaterEqual(remote_context.minimum_version, ssl.TLSVersion.TLSv1_2)
+
+            os.chmod(tls_key_path, 0o644)
+            with self.assertRaisesRegex(ValueError, "mode 600"):
+                _deployment_settings(
+                    "0.0.0.0", tls_cert_path, tls_key_path, "verity.example.test"
+                )
+            os.chmod(tls_key_path, 0o600)
+
+            remote_uninitialized = root / "remote-uninitialized"
+            with self.assertRaisesRegex(ValueError, "first owner account"):
+                serve(
+                    host="0.0.0.0", port=8765, data_directory=remote_uninitialized,
+                    tls_cert=tls_cert_path, tls_key=tls_key_path,
+                    public_host="verity.example.test",
+                )
+
+            # Exercise the real HTTPS handler and verify that the same customer
+            # account session, workspace authorization, and engine dispatch are
+            # used over the network transport.
+            remote_http = ThreadingHTTPServer(
+                ("127.0.0.1", 0),
+                create_handler(
+                    ui_directory=Path("apps/desktop/ui").resolve(),
+                    data_directory=browser_data,
+                    session_token=browser_token,
+                    host="0.0.0.0",
+                    port=0,
+                    database_path=browser_data / "evidence.sqlite3",
+                    public_host="verity.example.test",
+                    secure_transport=True,
+                ),
+            )
+            remote_http.socket = remote_context.wrap_socket(remote_http.socket, server_side=True)
+            remote_http.daemon_threads = True
+            remote_thread = threading.Thread(target=remote_http.serve_forever, daemon=True)
+            remote_thread.start()
+            remote_origin = f"https://verity.example.test:{remote_http.server_port}"
+            remote_url = f"https://127.0.0.1:{remote_http.server_port}"
+            remote_ssl = ssl._create_unverified_context()
+            remote_opener = urllib.request.build_opener(
+                urllib.request.HTTPSHandler(context=remote_ssl)
+            )
+            remote_status_request = urllib.request.Request(
+                remote_url + "/api/auth/status",
+                headers={"Host": f"verity.example.test:{remote_http.server_port}"},
+            )
+            with remote_opener.open(remote_status_request, timeout=5) as response:
+                remote_status = json.loads(response.read().decode("utf-8"))
+                self.assertEqual(response.headers.get("Strict-Transport-Security"), "max-age=31536000")
+            self.assertFalse(remote_status["setup_required"])
+            self.assertTrue(remote_status["remote_access"])
+
+            remote_identity = AccessControlStore(browser_data)
+            remote_owner = remote_identity.authenticate(
+                "browser-owner", "browser-owner-recovered-password-1"
+            )
+            remote_account_token, _ = remote_identity.create_session(remote_owner["user_id"])
+            remote_health_request = urllib.request.Request(
+                remote_url + "/api/engine",
+                data=json.dumps({"id":"remote-health","action":"health"}).encode("utf-8"),
+                headers={
+                    "Host": f"verity.example.test:{remote_http.server_port}",
+                    "Origin": remote_origin,
+                    "Content-Type": "application/json",
+                    "X-Thorio-Session": browser_token,
+                    "X-Thorio-Account": remote_account_token,
+                    "X-Thorio-Request": "same-origin",
+                },
+                method="POST",
+            )
+            with remote_opener.open(remote_health_request, timeout=5) as response:
+                remote_health = json.loads(response.read().decode("utf-8"))
+            self.assertTrue(remote_health["ok"], remote_health)
+            self.assertEqual(remote_health["result"]["transport"], "customer-hosted-https")
+            self.assertTrue(remote_health["result"]["remote_access"])
+
+            invalid_remote_origin = urllib.request.Request(
+                remote_url + "/api/engine",
+                data=json.dumps({"id":"remote-origin-denied","action":"health"}).encode("utf-8"),
+                headers={
+                    "Host": f"verity.example.test:{remote_http.server_port}",
+                    "Origin": "http://attacker.example",
+                    "Content-Type": "application/json",
+                    "X-Thorio-Session": browser_token,
+                    "X-Thorio-Account": remote_account_token,
+                    "X-Thorio-Request": "same-origin",
+                },
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as denied_remote_origin:
+                remote_opener.open(invalid_remote_origin, timeout=5)
+            self.assertEqual(denied_remote_origin.exception.code, 403)
+            remote_identity.revoke_session(remote_account_token)
+            remote_http.shutdown()
+            remote_http.server_close()
+            remote_thread.join(timeout=5)
 
             with self.assertRaises(ValueError):
                 serve(host="0.0.0.0", port=8765, data_directory=browser_data)

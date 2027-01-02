@@ -13,13 +13,18 @@ The vault uses the MIT/Apache-2.0 licensed `keyring 4.2.0` crate. It does not
 write secrets to SQLite, application configuration, logs, reports, Evidence
 Passports, or any Thorio-hosted service.
 
+## Authorization boundary
+
+The desktop application requires a signed-in customer account before saving, retrieving, or deleting an operating-system credential. Saved credential access is checked through the shared engine authorization path. A tester must be operating in an assigned client workspace to use a saved credential for that workspace. Read-only reviewers cannot manage or retrieve saved credentials.
+
 ## Use
 
-1. Enter a short credential label and the API key.
-2. Select **Save securely** to store it in the OS credential store.
-3. Select **Use the saved operating-system credential** when running a
+1. Sign in to the customer installation.
+2. Enter a short credential label and the API key.
+3. Select **Save securely** to store it in the OS credential store.
+4. Select **Use the saved operating-system credential** when running a
    scenario.
-4. Use **Delete saved key** to remove the stored entry.
+5. Use **Delete saved key** to remove the stored entry.
 
 The credential label contains only ASCII letters, digits, dots, underscores,
 or hyphens. The secret itself is never used as an identifier.

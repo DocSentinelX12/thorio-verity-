@@ -22,6 +22,9 @@ _ROLES = {"owner", "administrator", "tester", "reviewer"}
 _ACTION_PERMISSIONS = {
     "health": "view",
     "list_security_audit": "view",
+    "rotate_owner_recovery_code": "manage_users",
+    "change_password": "view",
+    "manage_credentials": "configure",
     "list_workspaces": "view",
     "create_workspace": "manage_workspaces",
     "open_workspace": "view",
@@ -476,7 +479,7 @@ class AccessControlStore:
                     (user_id, workspace_id),
                 ).fetchone() is not None
             elif role not in {"owner", "administrator"}:
-                workspace_ok = action in {"health", "list_workspaces"}
+                workspace_ok = action in {"health", "list_workspaces", "change_password"}
             allowed = role_ok and workspace_ok
             self._audit(db, user_id, action, workspace_id, "allowed" if allowed else "denied")
             if not allowed:

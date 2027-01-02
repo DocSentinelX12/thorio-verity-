@@ -1,7 +1,7 @@
-"""Customer-controlled local browser host for the shared Thorio Verity engine.
+"""Customer-controlled browser host for the shared Thorio Verity engine.
 
-This server is intentionally loopback-only. It is not a remote multi-user
-service and must not be exposed to a LAN or the public internet.
+Loopback mode is local HTTP. Network mode requires customer-managed HTTPS,
+an initialized customer owner account, and the same customer-local authorization.
 """
 
 from __future__ import annotations
@@ -17,6 +17,9 @@ import secrets
 import sqlite3
 import tempfile
 import shutil
+import re
+import ssl
+import stat
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -183,11 +186,15 @@ def create_handler(
     host: str,
     port: int,
     database_path: Path,
+    public_host: str | None = None,
+    secure_transport: bool = False,
 ):
     access_store = AccessControlStore(data_directory)
+    expected_host = public_host or host
+    scheme = "https" if secure_transport else "http"
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "ThorioVerityLocal/0.2"
+        server_version = "ThorioVerity/0.3"
         sys_version = ""
 
         def log_message(self, _format: str, *_args: Any) -> None:
@@ -198,6 +205,8 @@ def create_handler(
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Cache-Control", "no-store")
+            if secure_transport:
+                self.send_header("Strict-Transport-Security", "max-age=31536000")
             self.send_header(
                 "Content-Security-Policy",
                 "default-src 'self'; script-src 'self'; style-src 'self'; "
@@ -213,14 +222,25 @@ def create_handler(
             self.end_headers()
             self.wfile.write(body)
 
-        def _host_allowed(self) -> bool:
+        def _expected_authority(self) -> str:
             actual_port = self.server.server_port
-            allowed_hosts = {f"{host}:{actual_port}", f"localhost:{actual_port}"}
+            default_port = 443 if secure_transport else 80
+            return expected_host if actual_port == default_port else f"{expected_host}:{actual_port}"
+
+        def _host_allowed(self) -> bool:
+            authority = self._expected_authority()
+            allowed_hosts = {authority}
+            if not secure_transport and expected_host == "127.0.0.1":
+                local_authority = "localhost" if self.server.server_port == 80 else f"localhost:{self.server.server_port}"
+                allowed_hosts.add(local_authority)
             return self.headers.get("Host", "") in allowed_hosts
 
         def _origin_allowed(self) -> bool:
-            actual_port = self.server.server_port
-            allowed_origins = {f"http://{host}:{actual_port}", f"http://localhost:{actual_port}"}
+            authority = self._expected_authority()
+            allowed_origins = {f"{scheme}://{authority}"}
+            if not secure_transport and expected_host == "127.0.0.1":
+                local_authority = "localhost" if self.server.server_port == 80 else f"localhost:{self.server.server_port}"
+                allowed_origins.add(f"http://{local_authority}")
             return self.headers.get("Origin", "") in allowed_origins
 
         def do_GET(self) -> None:
@@ -232,7 +252,7 @@ def create_handler(
                 status = {
                     "setup_required": not access_store.has_owner(),
                     "authentication": "customer-local",
-                    "remote_access": False,
+                    "remote_access": secure_transport,
                 }
                 self._send(200, json.dumps(status).encode("utf-8"), "application/json; charset=utf-8")
                 return
@@ -521,7 +541,10 @@ def create_handler(
                     if response.get("ok") and action == "health":
                         response["result"]["database_path"] = str(database_path)
                         response["result"]["version"] = __version__
-                        response["result"]["transport"] = "loopback-browser-http"
+                        response["result"]["transport"] = (
+                            "customer-hosted-https" if secure_transport else "loopback-browser-http"
+                        )
+                        response["result"]["remote_access"] = secure_transport
                         response["result"]["network_listener"] = True
                     if response.get("ok") and download_path is not None and action == "backup_installation":
                         if not download_path.is_file():
@@ -573,21 +596,65 @@ def create_handler(
     return Handler
 
 
+def _deployment_settings(
+    host: str,
+    tls_cert: Path | None,
+    tls_key: Path | None,
+    public_host: str | None,
+) -> tuple[bool, str, ssl.SSLContext | None]:
+    """Validate the listener boundary before opening a customer network socket."""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError as exc:
+        raise ValueError("host must be an IPv4 address such as 127.0.0.1 or 0.0.0.0") from exc
+    if address.version != 4:
+        raise ValueError("Use an IPv4 bind address for this release.")
+    local_mode = address.is_loopback and host == "127.0.0.1"
+
+    if tls_cert is None and tls_key is None:
+        if not local_mode or public_host is not None:
+            raise ValueError("Customer-hosted network access requires HTTPS with both --tls-cert and --tls-key.")
+        return False, "127.0.0.1", None
+    if tls_cert is None or tls_key is None:
+        raise ValueError("Both --tls-cert and --tls-key are required for HTTPS.")
+
+    display_host = public_host or ("127.0.0.1" if local_mode else "")
+    labels = display_host.split(".") if isinstance(display_host, str) else []
+    valid_hostname = bool(labels) and all(
+        re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", label)
+        for label in labels
+    )
+    if not display_host or len(display_host) > 253 or not valid_hostname:
+        raise ValueError("Set --public-host to the exact DNS name or IPv4 address customers will use.")
+    for path, label in ((tls_cert, "TLS certificate"), (tls_key, "TLS private key")):
+        if not path.is_file():
+            raise ValueError(f"The configured {label.lower()} file does not exist.")
+    if os.name != "nt":
+        key_mode = stat.S_IMODE(tls_key.stat().st_mode)
+        if key_mode & 0o077:
+            raise ValueError("The TLS private key must not be accessible by group or other users; set its permissions to mode 600.")
+
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(certfile=str(tls_cert), keyfile=str(tls_key))
+    return True, display_host, context
+
+
 def serve(
     *,
     host: str = "127.0.0.1",
     port: int = 8765,
     data_directory: Path | None = None,
     database_path: Path | None = None,
+    tls_cert: Path | None = None,
+    tls_key: Path | None = None,
+    public_host: str | None = None,
 ) -> None:
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError as exc:
-        raise ValueError("host must be a loopback IP address such as 127.0.0.1 or ::1") from exc
-    if not address.is_loopback or host != "127.0.0.1":
-        raise ValueError("Thorio Verity browser mode binds only to 127.0.0.1. Network binding is disabled.")
     if not 1 <= port <= 65535:
         raise ValueError("port must be between 1 and 65535")
+    secure_transport, display_host, tls_context = _deployment_settings(
+        host, tls_cert, tls_key, public_host
+    )
 
     import sys
     bundle_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
@@ -600,6 +667,11 @@ def serve(
         os.chmod(storage, 0o700)
     except OSError:
         pass
+    if secure_transport and not AccessControlStore(storage).has_owner():
+        raise ValueError(
+            "Before enabling customer-hosted access, create the first owner account while bound to 127.0.0.1. "
+            "Then restart with HTTPS using the same --data-directory."
+        )
     active_database = (database_path or (storage / "evidence.sqlite3")).expanduser()
     if not active_database.is_absolute():
         raise ValueError("database_path must be an absolute local path")
@@ -621,12 +693,21 @@ def serve(
             host=host,
             port=port,
             database_path=active_database,
+            public_host=display_host,
+            secure_transport=secure_transport,
         ),
     )
+    if tls_context is not None:
+        server.socket = tls_context.wrap_socket(server.socket, server_side=True)
     server.daemon_threads = True
-    print(f"Thorio Verity browser mode: http://{host}:{server.server_port}/")
-    print(f"Local evidence workspace: {active_database}")
-    print("Loopback-only service. Remote and LAN access are disabled.")
+    scheme = "https" if secure_transport else "http"
+    print(f"Thorio Verity browser mode: {scheme}://{display_host}:{server.server_port}/")
+    print(f"Customer-local data directory: {storage}")
+    print(f"Evidence workspace: {active_database}")
+    if secure_transport:
+        print("Customer-hosted HTTPS mode. Customer identity and workspace authorization are enabled.")
+    else:
+        print("Loopback-only service. Remote and LAN access are disabled.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -636,17 +717,25 @@ def serve(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run Thorio Verity in a customer-controlled local browser.")
-    parser.add_argument("--host", default="127.0.0.1", help="Loopback address only; network binding is rejected.")
+    parser = argparse.ArgumentParser(
+        description="Run the shared Thorio Verity application on customer-controlled infrastructure."
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="IPv4 bind address. Remote binds require HTTPS.")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--data-directory", type=Path, default=None)
     parser.add_argument("--database-path", type=Path, default=None)
+    parser.add_argument("--public-host", default=None, help="Exact DNS name or IPv4 address used by browsers for HTTPS.")
+    parser.add_argument("--tls-cert", type=Path, default=None, help="Customer-managed TLS certificate chain in PEM format.")
+    parser.add_argument("--tls-key", type=Path, default=None, help="Customer-managed TLS private key in PEM format; protect with mode 600.")
     args = parser.parse_args()
     serve(
         host=args.host,
         port=args.port,
         data_directory=args.data_directory,
         database_path=args.database_path,
+        tls_cert=args.tls_cert,
+        tls_key=args.tls_key,
+        public_host=args.public_host,
     )
 
 
