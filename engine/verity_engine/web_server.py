@@ -397,11 +397,26 @@ def create_handler(
                             "expires_at": expires_at,
                         }
                     elif target == "/api/auth/reset-password":
-                        actor = access_store.resolve_session(self.headers.get("X-Thorio-Account", ""))
-                        access_store.reset_password(
-                            actor["user_id"], request.get("user_id"),
-                            request.get("new_password"),
-                        )
+                        try:
+                            actor = access_store.resolve_session(
+                                self.headers.get("X-Thorio-Account", "")
+                            )
+                            if actor["role"] not in {"owner", "administrator"}:
+                                self._send(
+                                    403, b'{"ok":false,"error":{"code":"permission_denied"}}',
+                                    "application/json; charset=utf-8",
+                                )
+                                return
+                            access_store.reset_password(
+                                actor["user_id"], request.get("user_id"),
+                                request.get("new_password"),
+                            )
+                        except PermissionError:
+                            self._send(
+                                403, b'{"ok":false,"error":{"code":"permission_denied"}}',
+                                "application/json; charset=utf-8",
+                            )
+                            return
                         response = {"ok": True, "updated": True}
                     else:
                         account_token = self.headers.get("X-Thorio-Account", "")
