@@ -220,7 +220,7 @@ class EvidenceStore:
                     safe_decision["approval_reference"] = approval_reference
                 approval_actor_role = decision.get("approval_actor_role")
                 if approval_actor_role is not None:
-                    if approval_actor_role not in {"owner", "administrator"}:
+                    if approval_actor_role not in {"owner", "administrator", "tester"}:
                         raise ValueError(f"policy_decisions[{index}].approval_actor_role is invalid")
                     safe_decision["approval_actor_role"] = approval_actor_role
                 safe_decisions.append(safe_decision)
