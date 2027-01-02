@@ -496,6 +496,11 @@ def dispatch(
                 "adapter_type": "openai-compatible-chat",
                 "model": request.get("model"),
             }
+            scenario_agent_id = request.get("agent_id")
+            if scenario_agent_id is not None:
+                if not isinstance(scenario_agent_id, str) or not scenario_agent_id.strip() or len(scenario_agent_id) > 256:
+                    raise ValueError("agent_id must be bounded plain text")
+                agent_metadata["agent_id"] = scenario_agent_id
             for field in ("agent_name", "agent_version"):
                 value = request.get(field)
                 if value is not None:
@@ -503,6 +508,58 @@ def dispatch(
                         raise ValueError(f"{field} must be plain text of at most 256 characters")
                     agent_metadata["name" if field == "agent_name" else "version"] = value
             safe_agent_metadata = EvidenceStore._sanitize_agent_metadata(agent_metadata)
+            customer_policies = PolicyStore(database).list_policies()
+            scenario_context = {
+                "operation": "live_scenario",
+                "mode": "live",
+                "timeout_seconds": request.get("timeout_seconds", 45.0),
+            }
+            if scenario_agent_id is not None:
+                scenario_context["agent_id"] = scenario_agent_id
+            if workspace_id is not None:
+                scenario_context["workspace_id"] = workspace_id
+            scenario_decision = evaluate_assurance_policies(
+                customer_policies, scenario_context
+            )
+            scenario_policy_decisions = []
+            if scenario_decision.get("policy_versions"):
+                policy_entry = {
+                    "decision": scenario_decision["decision"],
+                    "reason_codes": scenario_decision["reason_codes"],
+                    "policy_versions": scenario_decision["policy_versions"],
+                    "operation": "live_scenario",
+                    "operation_id": str(request_id),
+                    "enforcement_outcome": (
+                        "blocked" if scenario_decision["decision"] in {"deny", "indeterminate"}
+                        else "allowed_and_executed"
+                    ),
+                }
+                if scenario_decision["decision"] == "require_approval":
+                    policy_entry["enforcement_outcome"] = "approved_and_executed"
+                    policy_entry["approval_reference"] = uuid.uuid4().hex
+                    policy_entry["approval_actor_role"] = principal["role"]
+                scenario_policy_decisions.append(policy_entry)
+            if scenario_decision["decision"] in {"deny", "indeterminate"}:
+                if "api_key" in request:
+                    request["api_key"] = None
+                blocked_result = {
+                    "scenario_id": scenario["id"],
+                    "passed": False,
+                    "checks": [{
+                        "index": 0, "type": "policy_decision",
+                        "expected": "Scenario policy permits execution",
+                        "passed": False,
+                    }],
+                    "agent": safe_agent_metadata,
+                }
+                if scenario_policy_decisions:
+                    blocked_result["policy_decisions"] = scenario_policy_decisions
+                blocked_evidence = EvidenceStore(database).append_run(blocked_result)
+                return {
+                    "id": request_id,
+                    "ok": True,
+                    "result": {"result": blocked_result, "evidence": blocked_evidence},
+                }
             api_key = request.get("api_key")
             try:
                 adapter = OpenAICompatibleAdapter(
@@ -520,6 +577,7 @@ def dispatch(
                 adapter,
                 EvidenceStore(database),
                 agent_metadata=safe_agent_metadata,
+                policy_decisions=scenario_policy_decisions,
             )
         elif action == "export_suite_snapshot":
             snapshot = request.get("snapshot")
