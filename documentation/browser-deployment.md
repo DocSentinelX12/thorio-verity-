@@ -24,12 +24,13 @@ A customer may run the same browser application and engine on infrastructure the
 ### Before enabling remote access
 
 1. Install Python 3.12 and the Thorio Verity source distribution on the customer-owned server.
-2. Choose a persistent data directory on a protected local disk. Restrict the directory to the service account.
-3. Start Thorio Verity locally, bound to `127.0.0.1`, using that same data directory.
-4. Open the local browser interface and create the first owner account. Save the one-time recovery code outside the server.
-5. Stop the local service.
-6. Obtain a valid TLS certificate and private key for the DNS name customers will use. Keep the private key readable only by the service account (mode 600 on POSIX systems).
-7. Start the service with HTTPS and the same persistent data directory.
+2. From the source root, install the pinned runtime/build dependencies with `python -m pip install --disable-pip-version-check -r requirements-desktop-build.txt`.
+3. Choose a persistent data directory on a protected local disk. Restrict the directory to the service account.
+4. Start Thorio Verity locally, bound to `127.0.0.1`, using that same data directory.
+5. Open the local browser interface and create the first owner account. Save the one-time recovery code outside the server.
+6. Stop the local service.
+7. Obtain a valid TLS certificate and private key for the DNS name customers will use. Keep the private key readable only by the service account (mode 600 on POSIX systems).
+8. Start the service with HTTPS and the same persistent data directory.
 
 Example:
 
