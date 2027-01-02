@@ -1212,6 +1212,27 @@ for line in sys.stdin:
                 self.assertTrue(setup_response["ok"], setup_response)
                 account_token = setup_response["account_session"]
                 self.assertEqual(setup_response["principal"]["role"], "owner")
+                initial_browser_recovery_code = setup_response["owner"]["recovery_code"]
+                rotated_recovery = browser_auth_post(
+                    "/api/auth/owner-recovery-code", {}, account=account_token
+                )
+                self.assertTrue(rotated_recovery["ok"], rotated_recovery)
+                stale_browser_recovery = browser_auth_post("/api/auth/recover-owner", {
+                    "recovery_code": initial_browser_recovery_code,
+                    "new_password": "browser-owner-stale-password-1",
+                }, account="")
+                self.assertFalse(stale_browser_recovery["ok"], stale_browser_recovery)
+                self.assertEqual(
+                    stale_browser_recovery["error"]["code"], "permission_denied"
+                )
+                browser_recovered = browser_auth_post("/api/auth/recover-owner", {
+                    "recovery_code": rotated_recovery["recovery_code"],
+                    "new_password": "browser-owner-recovered-password-1",
+                }, account="")
+                self.assertTrue(browser_recovered["ok"], browser_recovered)
+                self.assertEqual(browser_recovered["principal"]["role"], "owner")
+                self.assertTrue(browser_recovered["recovery_code"])
+                account_token = browser_recovered["account_session"]
                 browser_health = browser_post({"id": "browser-health", "action": "health"})
                 self.assertTrue(browser_health["ok"], browser_health)
                 self.assertEqual(browser_health["result"]["version"], __version__)
@@ -1401,6 +1422,9 @@ for line in sys.stdin:
                     "passphrase": browser_backup_passphrase,
                 })["result"]["valid"])
                 browser_owner_id = setup_response["principal"]["user_id"]
+                # Owner recovery revoked the original setup session. Keep the
+                # newly issued owner session for the administrator reset below.
+                browser_owner_account_token = account_token
                 browser_tester_response = browser_auth_post("/api/auth/users", {
                     "username": "browser-tester",
                     "password": "browser-tester-password-1",
@@ -1423,11 +1447,11 @@ for line in sys.stdin:
                         "new_password": "browser-tester-reset-password-2",
                     }, account=browser_tester_login["account_session"])
                 self.assertEqual(tester_reset_denied.exception.code, 403)
-                account_token = setup_response["account_session"]
+                account_token = browser_owner_account_token
                 browser_auth_post("/api/auth/reset-password", {
                     "user_id": browser_tester["user_id"],
                     "new_password": "browser-tester-reset-password-2",
-                }, account=setup_response["account_session"])
+                }, account=browser_owner_account_token)
                 account_token = browser_tester_login["account_session"]
                 # Health is intentionally available to every signed-in role, so it
                 # cannot prove session revocation. Resolve the exact pre-reset
@@ -1587,6 +1611,56 @@ for line in sys.stdin:
                 self.assertEqual(duplicate_owner["error"]["code"], "permission_denied")
 
                 identity = AccessControlStore(workspace_root)
+                recovery_identity = AccessControlStore(root / "owner-recovery")
+                recovery_setup = recovery_identity.create_first_owner(
+                    "recoverable-owner", "owner-initial-password-strong-1"
+                )
+                recovery_code = recovery_setup["recovery_code"]
+                self.assertGreaterEqual(len(recovery_code), 40)
+                recovery_session, _ = recovery_identity.create_session(
+                    recovery_setup["user_id"]
+                )
+                recovered_owner = recovery_identity.recover_owner(
+                    recovery_code, "owner-replacement-password-strong-1"
+                )
+                self.assertEqual(recovered_owner["principal"]["role"], "owner")
+                self.assertNotEqual(recovered_owner["recovery_code"], recovery_code)
+                with self.assertRaises(PermissionError):
+                    recovery_identity.resolve_session(recovery_session)
+                self.assertEqual(
+                    recovery_identity.authenticate(
+                        "recoverable-owner", "owner-replacement-password-strong-1"
+                    )["user_id"],
+                    recovery_setup["user_id"],
+                )
+                with self.assertRaises(PermissionError):
+                    recovery_identity.recover_owner(
+                        recovery_code, "owner-third-password-strong-1"
+                    )
+                second_recovery = recovery_identity.recover_owner(
+                    recovered_owner["recovery_code"], "owner-final-password-strong-1"
+                )
+                self.assertEqual(second_recovery["principal"]["user_id"], recovery_setup["user_id"])
+                with self.assertRaises(PermissionError):
+                    recovery_identity.rotate_owner_recovery_code("not-the-owner")
+                rotated_code = recovery_identity.rotate_owner_recovery_code(
+                    recovery_setup["user_id"]
+                )
+                with self.assertRaises(PermissionError):
+                    recovery_identity.recover_owner(
+                        second_recovery["recovery_code"], "owner-stale-code-password-1"
+                    )
+                third_recovery = recovery_identity.recover_owner(
+                    rotated_code, "owner-rotated-code-password-1"
+                )
+                self.assertEqual(third_recovery["principal"]["user_id"], recovery_setup["user_id"])
+                recovery_audit = json.dumps(
+                    recovery_identity.list_security_audit(recovery_setup["user_id"])
+                )
+                self.assertIn("recover_owner", recovery_audit)
+                self.assertNotIn(recovery_code, recovery_audit)
+                self.assertNotIn("owner-final-password-strong-1", recovery_audit)
+
                 owner = identity.authenticate("agency-owner", "owner-password-strong-1")
                 tester = identity.create_user(
                     owner["user_id"], "client-tester", "tester-password-strong-1", "tester"

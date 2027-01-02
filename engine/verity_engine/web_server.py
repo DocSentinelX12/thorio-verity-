@@ -282,7 +282,7 @@ def create_handler(
 
         def do_POST(self) -> None:
             target = urlsplit(self.path).path
-            if target not in {"/api/engine", "/api/auth/setup", "/api/auth/login", "/api/auth/logout", "/api/auth/users", "/api/auth/workspace-access", "/api/auth/disable-user", "/api/auth/change-password", "/api/auth/reset-password", "/api/backup/restore", "/api/backup/verify"}:
+            if target not in {"/api/engine", "/api/auth/setup", "/api/auth/login", "/api/auth/recover-owner", "/api/auth/owner-recovery-code", "/api/auth/logout", "/api/auth/users", "/api/auth/workspace-access", "/api/auth/disable-user", "/api/auth/change-password", "/api/auth/reset-password", "/api/backup/restore", "/api/backup/verify"}:
                 self._send(404, b"Not found", "text/plain; charset=utf-8")
                 return
             if not self._host_allowed():
@@ -364,6 +364,29 @@ def create_handler(
                         account_token, expires_at = access_store.create_session(principal["user_id"])
                         response = {"ok": True, "principal": principal,
                                     "account_session": account_token, "expires_at": expires_at}
+                    elif target == "/api/auth/recover-owner":
+                        recovered = access_store.recover_owner(
+                            request.get("recovery_code"), request.get("new_password")
+                        )
+                        principal = recovered["principal"]
+                        account_token, expires_at = access_store.create_session(principal["user_id"])
+                        response = {
+                            "ok": True, "principal": principal,
+                            "account_session": account_token, "expires_at": expires_at,
+                            "recovery_code": recovered["recovery_code"],
+                        }
+                    elif target == "/api/auth/owner-recovery-code":
+                        actor = access_store.resolve_session(
+                            self.headers.get("X-Thorio-Account", "")
+                        )
+                        if actor["role"] != "owner":
+                            self._send(
+                                403, b'{"ok":false,"error":{"code":"permission_denied"}}',
+                                "application/json; charset=utf-8",
+                            )
+                            return
+                        recovery_code = access_store.rotate_owner_recovery_code(actor["user_id"])
+                        response = {"ok": True, "recovery_code": recovery_code}
                     elif target == "/api/auth/users":
                         actor = access_store.resolve_session(self.headers.get("X-Thorio-Account", ""))
                         user = access_store.create_user(

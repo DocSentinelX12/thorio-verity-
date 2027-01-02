@@ -105,6 +105,11 @@ class AccessControlStore:
                     revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1))
                 );
                 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+                CREATE TABLE IF NOT EXISTS owner_recovery (
+                    user_id TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+                    code_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS login_attempts (
                     username_key TEXT NOT NULL,
                     attempted_at TEXT NOT NULL
@@ -171,6 +176,8 @@ class AccessControlStore:
         username = self._username(username)
         salt, digest = self._password(password)
         user_id = secrets.token_hex(16)
+        recovery_code = secrets.token_urlsafe(32)
+        recovery_hash = hashlib.sha256(recovery_code.encode("ascii")).hexdigest()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
@@ -179,8 +186,70 @@ class AccessControlStore:
                 "INSERT INTO users(user_id,username,password_salt,password_hash,role,created_at) VALUES(?,?,?,?,?,?)",
                 (user_id, username, salt, digest, "owner", _stamp(_now())),
             )
+            db.execute(
+                "INSERT INTO owner_recovery(user_id,code_hash,created_at) VALUES(?,?,?)",
+                (user_id, recovery_hash, _stamp(_now())),
+            )
             self._audit(db, user_id, "create_first_owner", None, "allowed")
-        return {"user_id": user_id, "username": username, "role": "owner"}
+        return {
+            "user_id": user_id, "username": username, "role": "owner",
+            "recovery_code": recovery_code,
+        }
+
+    def recover_owner(self, recovery_code: str, new_password: str) -> dict[str, Any]:
+        """Recover the sole owner using a one-time customer-held offline code."""
+        if not isinstance(recovery_code, str) or not 32 <= len(recovery_code) <= 256:
+            raise PermissionError("owner recovery failed")
+        new_salt, new_digest = self._password(new_password)
+        supplied_hash = hashlib.sha256(recovery_code.encode("utf-8")).hexdigest()
+        replacement_code = secrets.token_urlsafe(32)
+        replacement_hash = hashlib.sha256(replacement_code.encode("ascii")).hexdigest()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT u.user_id,u.username,u.disabled,r.code_hash
+                   FROM owner_recovery r JOIN users u ON u.user_id=r.user_id
+                   WHERE u.role='owner'"""
+            ).fetchone()
+            if (
+                row is None or row["disabled"]
+                or not hmac.compare_digest(supplied_hash, row["code_hash"])
+            ):
+                self._audit(db, None, "recover_owner", None, "denied")
+                db.commit()
+                raise PermissionError("owner recovery failed")
+            db.execute(
+                "UPDATE users SET password_salt=?,password_hash=? WHERE user_id=?",
+                (new_salt, new_digest, row["user_id"]),
+            )
+            db.execute(
+                "UPDATE sessions SET revoked=1 WHERE user_id=?", (row["user_id"],)
+            )
+            db.execute(
+                "UPDATE owner_recovery SET code_hash=?,created_at=? WHERE user_id=?",
+                (replacement_hash, _stamp(_now()), row["user_id"]),
+            )
+            self._audit(db, row["user_id"], "recover_owner", row["user_id"], "allowed")
+            principal = {
+                "user_id": row["user_id"], "username": row["username"], "role": "owner"
+            }
+        return {"principal": principal, "recovery_code": replacement_code}
+
+    def rotate_owner_recovery_code(self, actor_id: str) -> str:
+        """Issue a new owner recovery code to an authenticated owner."""
+        recovery_code = secrets.token_urlsafe(32)
+        recovery_hash = hashlib.sha256(recovery_code.encode("ascii")).hexdigest()
+        with self._connect() as db:
+            self._require_role(db, actor_id, {"owner"})
+            db.execute(
+                """INSERT INTO owner_recovery(user_id,code_hash,created_at)
+                   VALUES(?,?,?)
+                   ON CONFLICT(user_id) DO UPDATE SET
+                     code_hash=excluded.code_hash,created_at=excluded.created_at""",
+                (actor_id, recovery_hash, _stamp(_now())),
+            )
+            self._audit(db, actor_id, "rotate_owner_recovery_code", actor_id, "allowed")
+        return recovery_code
 
     def create_user(self, actor_id: str, username: str, password: str, role: str) -> dict[str, str]:
         username = self._username(username)
