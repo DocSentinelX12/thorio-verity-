@@ -626,7 +626,7 @@
     if (!accountSession) return;
     try {
       if (browserMode) await customerAuthPost("/api/auth/logout", {});
-      else await engineRequest("sign_out", {session_token:accountSession});
+      else await engineRequest("sign_out");
     } finally {
       accountSession = "";
       currentWorkspaceId = "";
@@ -746,7 +746,7 @@
   async function engineRequest(action, fields = {}) {
     requestId += 1;
     const request = {id: (browserMode ? "browser-" : "desktop-") + requestId, action, ...fields};
-    if (!browserMode && accountSession && !["identity_status","create_first_owner","sign_in","sign_out","recover_owner","health"].includes(action)) {
+    if (!browserMode && accountSession && !["identity_status","create_first_owner","sign_in","recover_owner","health"].includes(action)) {
       request.account_session = accountSession;
     }
     if (currentWorkspaceId && !["open_workspace","create_workspace","list_workspaces","health","identity_status","create_first_owner","sign_in","sign_out","recover_owner"].includes(action)) {
