@@ -139,7 +139,7 @@ class ProductAcceptanceTest(unittest.TestCase):
                     "version": 1,
                     "name": "Bad number",
                     "enabled": True,
-                    "rules": [{"type": "business_constraint", "field": "mode",
+                    "rules": [{"type": "business_constraint", "field": "timeout_seconds",
                                "operator": "greater_than", "value": "not numeric"}],
                 })
             sanitized = evaluate_assurance_policies(
