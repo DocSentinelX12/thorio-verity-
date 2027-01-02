@@ -222,18 +222,25 @@ def create_handler(
             self.end_headers()
             self.wfile.write(body)
 
-        def _host_allowed(self) -> bool:
+        def _expected_authority(self) -> str:
             actual_port = self.server.server_port
-            allowed_hosts = {f"{expected_host}:{actual_port}"}
+            default_port = 443 if secure_transport else 80
+            return expected_host if actual_port == default_port else f"{expected_host}:{actual_port}"
+
+        def _host_allowed(self) -> bool:
+            authority = self._expected_authority()
+            allowed_hosts = {authority}
             if not secure_transport and expected_host == "127.0.0.1":
-                allowed_hosts.add(f"localhost:{actual_port}")
+                local_authority = "localhost" if self.server.server_port == 80 else f"localhost:{self.server.server_port}"
+                allowed_hosts.add(local_authority)
             return self.headers.get("Host", "") in allowed_hosts
 
         def _origin_allowed(self) -> bool:
-            actual_port = self.server.server_port
-            allowed_origins = {f"{scheme}://{expected_host}:{actual_port}"}
+            authority = self._expected_authority()
+            allowed_origins = {f"{scheme}://{authority}"}
             if not secure_transport and expected_host == "127.0.0.1":
-                allowed_origins.add(f"http://localhost:{actual_port}")
+                local_authority = "localhost" if self.server.server_port == 80 else f"localhost:{self.server.server_port}"
+                allowed_origins.add(f"http://{local_authority}")
             return self.headers.get("Origin", "") in allowed_origins
 
         def do_GET(self) -> None:
@@ -612,9 +619,12 @@ def _deployment_settings(
         raise ValueError("Both --tls-cert and --tls-key are required for HTTPS.")
 
     display_host = public_host or ("127.0.0.1" if local_mode else "")
-    if not display_host or len(display_host) > 253 or not re.fullmatch(
-        r"[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?", display_host
-    ) or ".." in display_host or "://" in display_host or "/" in display_host:
+    labels = display_host.split(".") if isinstance(display_host, str) else []
+    valid_hostname = bool(labels) and all(
+        re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", label)
+        for label in labels
+    )
+    if not display_host or len(display_host) > 253 or not valid_hostname:
         raise ValueError("Set --public-host to the exact DNS name or IPv4 address customers will use.")
     for path, label in ((tls_cert, "TLS certificate"), (tls_key, "TLS private key")):
         if not path.is_file():
