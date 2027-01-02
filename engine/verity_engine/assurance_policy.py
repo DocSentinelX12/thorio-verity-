@@ -39,11 +39,12 @@ def _validate_business_value(field: str, operator: str, value: Any) -> Any:
 
     def valid_scalar(item: Any) -> bool:
         if numeric_field:
-            return (
-                not isinstance(item, bool)
-                and isinstance(item, (int, float))
-                and math.isfinite(item)
-            )
+            if isinstance(item, bool) or not isinstance(item, (int, float)):
+                return False
+            try:
+                return math.isfinite(item)
+            except OverflowError:
+                return False
         return isinstance(item, str)
 
     if ordered and not numeric_field:
@@ -168,7 +169,12 @@ def _business_constraint(rule: Mapping[str, Any], context: Mapping[str, Any]) ->
     operator = rule["operator"]
     numeric_field = field in {"workflow_step_count", "timeout_seconds"}
     if numeric_field:
-        if isinstance(actual, bool) or not isinstance(actual, (int, float)) or not math.isfinite(actual):
+        if isinstance(actual, bool) or not isinstance(actual, (int, float)):
+            return "indeterminate"
+        try:
+            if not math.isfinite(actual):
+                return "indeterminate"
+        except OverflowError:
             return "indeterminate"
     elif not isinstance(actual, str):
         return "indeterminate"
