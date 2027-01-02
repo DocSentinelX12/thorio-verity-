@@ -67,4 +67,5 @@ def run_agent_suite(
         "passed_count": sum(1 for result in results if result["passed"]),
         "failed_count": sum(1 for result in results if not result["passed"]),
         "results": results,
+        "policy_decisions": list(policy_decisions or []),
     }
