@@ -1414,6 +1414,13 @@
       $("#agent-profile-endpoint").value = profile.base_url || "";
       $("#agent-profile-model").value = profile.model || "";
       $("#agent-profile-credential").value = profile.credential_id || "";
+      $("#suite-agent-id").value = profile.agent_id;
+      $("#agent-name").value = profile.display_name;
+      $("#agent-version").value = profile.version;
+      $("#agent-base-url").value = profile.base_url || "";
+      $("#agent-model").value = profile.model || "";
+      $("#agent-credential-id").value = profile.credential_id || "";
+      $("#agent-use-saved-key").checked = Boolean(profile.credential_id);
       showResult($("#agent-profile-result"),
         "Loaded " + profile.agent_id + " version " + profile.version
         + ". Enter a new version label before saving changes.", "success");
