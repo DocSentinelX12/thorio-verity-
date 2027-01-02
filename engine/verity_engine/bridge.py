@@ -977,7 +977,7 @@ def dispatch(
                     if tool_decision.get("policy_versions"):
                         _persist_policy_preflight(
                             database, tool_decision, "live_tool_call",
-                            workflow["id"] + ":" + tool_name,
+                            workflow["id"][:64] + ":" + uuid.uuid4().hex,
                             tool_name=tool_name,
                             approval_reference=approval_reference,
                             approval_actor_role=principal["role"] if approved else None,
