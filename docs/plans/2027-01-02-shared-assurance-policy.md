@@ -55,7 +55,7 @@ Use SQLite tables in the existing customer-selected evidence database, with immu
 The initial rule schema is:
 - `tool_allowlist`: a unique explicit list of validated tool names.
 - `approval_required`: an operation selector for `live_workflow` or `live_tool_call`.
-- `business_constraint`: a context field, one of `operation`, `mode`, `tool_name`, `agent_id`, or `workflow_id`, an operator, and a typed expected value. Supported operators are `equals`, `not_equals`, `in`, `not_in`, `less_than`, `less_than_or_equal`, `greater_than`, and `greater_than_or_equal`. Ordered comparisons accept finite numeric values only; missing fields, incompatible types, or unsupported operators are indeterminate.
+- `business_constraint`: a context field, one of `operation`, `mode`, `tool_name`, `agent_id`, `workflow_id`, `workflow_step_count`, or `timeout_seconds`, an operator, and a typed expected value. Supported operators are `equals`, `not_equals`, `in`, `not_in`, `less_than`, `less_than_or_equal`, `greater_than`, and `greater_than_or_equal`. Ordered comparisons accept finite numeric values only; missing fields, incompatible types, or unsupported operators are indeterminate.
 - `execution_restriction`: whether live side effects are permitted for the applicable operation. Simulation contexts never gain live permission from a policy.
 
 Rules are evaluated only against trusted application context and explicit operation metadata, never agent-generated assertions of identity or authorization. Scope fields are matched only when the corresponding trusted context is available. A policy whose scope cannot be determined is indeterminate rather than silently skipped.
