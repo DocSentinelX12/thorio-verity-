@@ -210,6 +210,37 @@ class ProductAcceptanceTest(unittest.TestCase):
             owner = identity.create_first_owner(
                 "policy-owner", "policy-owner-password-1"
             )
+            saved_ui_policy = dispatch(
+                {
+                    "id": "policy-ui-save",
+                    "action": "save_assurance_policy",
+                    "database_path": str(execution_database),
+                    "policy": {
+                        "policy_id": "ui-policy-check",
+                        "name": "Policy UI integration check",
+                        "enabled": False,
+                        "rules": [{"type": "approval_required", "operation": "live_workflow"}],
+                    },
+                },
+                principal=owner,
+                access_store=identity,
+            )
+            self.assertTrue(saved_ui_policy["ok"], saved_ui_policy)
+            self.assertEqual(saved_ui_policy["result"]["policy"]["version"], 1)
+            listed_ui_policies = dispatch(
+                {
+                    "id": "policy-ui-list",
+                    "action": "list_assurance_policies",
+                    "database_path": str(execution_database),
+                },
+                principal=owner,
+                access_store=identity,
+            )
+            self.assertTrue(listed_ui_policies["ok"], listed_ui_policies)
+            self.assertEqual(
+                listed_ui_policies["result"]["policies"][0]["policy_id"],
+                "ui-policy-check",
+            )
             workflow_fixture = {
                 "id": "policy-gated-workflow",
                 "steps": [
