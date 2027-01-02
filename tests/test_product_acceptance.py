@@ -1227,6 +1227,20 @@ for line in sys.stdin:
                 [item["workspace_id"] for item in desktop_visible["result"]["workspaces"]],
                 [desktop_client_one["result"]["workspace_id"]],
             )
+            desktop_credential_access = dispatch({
+                "id": "desktop-credential-access", "action": "manage_credentials",
+                "account_session": desktop_tester_token,
+                "workspace_id": desktop_client_one["result"]["workspace_id"],
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_credential_access["ok"], desktop_credential_access)
+            desktop_credential_denied = dispatch({
+                "id": "desktop-credential-denied", "action": "manage_credentials",
+                "account_session": desktop_tester_token,
+                "workspace_id": desktop_client_two["result"]["workspace_id"],
+            }, data_directory=desktop_data)
+            self.assertEqual(
+                desktop_credential_denied["error"]["code"], "permission_denied"
+            )
             desktop_cross_client = dispatch({
                 "id": "desktop-cross-client", "action": "list_evidence",
                 "account_session": desktop_tester_token,
