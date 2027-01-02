@@ -353,6 +353,7 @@ class ProductAcceptanceTest(unittest.TestCase):
             )
             self.assertTrue(policy_report["ok"], policy_report)
             self.assertIn("Assurance policy decisions", policy_report_path.read_text(encoding="utf-8"))
+            self.assertIn("approved by owner", policy_report_path.read_text(encoding="utf-8"))
 
             execution_policies.save_policy({
                 "policy_id": "tool-allowlist",
