@@ -81,9 +81,11 @@ git commit -m "feat: add versioned local assurance policies"
 
 **Files:**
 - Modify: `engine/verity_engine/workflow.py`
-- Modify: `engine/verity_engine/mcp_protocol.py`
-- Modify: `engine/verity_engine/tool_audit.py`
 - Modify: `engine/verity_engine/bridge.py`
+- Modify: `engine/verity_engine/openai_compatible.py`
+- Modify: `engine/verity_engine/execution.py`
+- Modify: `engine/verity_engine/suite.py`
+- Modify: `engine/verity_engine/access_control.py`
 - Modify: `tests/test_product_acceptance.py`
 
 **Interfaces:**
@@ -93,7 +95,7 @@ git commit -m "feat: add versioned local assurance policies"
 
 - [ ] **Step 1: Add integrated failure-path assertions**
 
-In the existing acceptance method, exercise a denied tool, an indeterminate decision caused by absent context, an approval-required live operation without approval, a matching scoped approval, a stale approval bound to a different policy version, and a policy update while a workflow is running. Assert that denied/indeterminate/stale-approval paths never invoke the fixture tool executor or agent action they protect.
+In the existing acceptance method, exercise denied scenario, suite, workflow, and MCP operations; allow, deny, approval, and indeterminate decisions; immutable policy version updates; and a failure to persist preflight evidence. Assert that denied operations and evidence-persistence failures never invoke the fixture tool executor or agent adapter.
 
 - [ ] **Step 2: Verify the relevant acceptance failure**
 
@@ -103,7 +105,7 @@ Expected: new integration assertions fail because workflow execution does not ye
 
 - [ ] **Step 3: Enforce before side effects**
 
-Resolve policy context in trusted bridge code after existing account/workspace authorization. Capture exact policy versions for the run. Evaluate immediately before each protected operation. Stop before calling the agent/tool executor for deny or indeterminate. For approval-required operations, require an explicit authenticated operator confirmation bound to operation ID, workflow ID, policy IDs/versions, and action context. A missing, declined, expired, or mismatched approval is a permission failure. Approval cannot be reused for another action or a later policy version.
+Resolve policy context in trusted bridge code after existing account/workspace authorization. Capture exact policy versions for the run. Evaluate immediately before each protected operation. Stop before calling the agent/tool executor for deny or indeterminate. For approval-required operations, use the existing authenticated operator confirmation and bind its evidence reference to the operation ID, policy IDs/versions, and action context. Workflow tool approvals are scoped to the exact declared tool name. Approval is not reusable across another operation or policy version. Missing confirmation stops execution.
 
 Preserve current workflow prevalidation, MCP allowlists, operator confirmation, timeouts, and no-auto-retry semantics. Keep existing workflows without custom policies on their current restrictive authorization path; no policy configuration must not grant new permissions.
 
@@ -131,7 +133,7 @@ git commit -m "feat: enforce assurance policies before execution"
 - Modify: `engine/verity_engine/passport.py`
 - Modify: `engine/verity_engine/reports.py`
 - Modify: `engine/verity_engine/bridge.py`
-- Modify: `apps/desktop/ui/app.js`\n- Modify: `apps/desktop/ui/index.html`\n- Modify: `apps/desktop/ui/styles.css`
+- Modify: `apps/desktop/ui/app.js`\n- Modify: `apps/desktop/ui/index.html`\n- Modify: `engine/verity_engine/web_server.py`
 - Modify: `documentation/workflow-engine.md`
 - Create: `documentation/assurance-policies.md`
 - Test: extend `tests/test_product_acceptance.py`
@@ -152,7 +154,7 @@ Expected: assertions fail where the current evidence sanitizer, Passport, or rep
 
 - [ ] **Step 3: Integrate evidence and presentation**
 
-Extend the existing sanitized evidence schema without breaking older records. Include policy decisions in the existing hash-chained run payload, Passport, and HTML report. Present explicit statuses for denied, approval pending/declined/expired, indeterminate, allowed-and-executed, and allowed-but-not-executed. Add policy management to the existing application/workspace flow rather than a disconnected utility or separate app. Both desktop and browser clients call the same bridge/API contract.
+Extend the existing sanitized evidence schema without breaking older records. Include policy decisions in the existing hash-chained run payload, Passport, and HTML report. Present explicit statuses for denied, approval missing, indeterminate, allowed-and-executed, and allowed-but-not-executed. Persist each applicable allow/approval decision before the protected side effect; if this preflight evidence write fails, do not invoke the agent or tool. Add policy management to the existing application/workspace flow rather than a disconnected utility or separate app. Both desktop and browser clients call the same bridge/API contract.
 
 - [ ] **Step 4: Verify end-to-end evidence and UI contract**
 
