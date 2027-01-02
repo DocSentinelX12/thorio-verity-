@@ -26,10 +26,78 @@ class ProductAcceptanceTest(unittest.TestCase):
             validate_policy_document,
         )
         from verity_engine.policy_store import PolicyStore
+        from verity_engine.agent_store import AgentProfileStore
 
         with tempfile.TemporaryDirectory() as policy_directory:
             policy_database = Path(policy_directory) / "policy.sqlite3"
             policy_store = PolicyStore(policy_database)
+            # Persistent multi-agent registry: each stable identity owns an
+            # independent immutable sequence of configuration versions.
+            agent_store = AgentProfileStore(policy_database)
+            support_v1 = agent_store.save_profile({
+                "agent_id": "support-agent",
+                "display_name": "Customer Support",
+                "version": "1.0",
+                "adapter_type": "openai-compatible-chat",
+                "provider": "Customer endpoint",
+                "base_url": "https://agent.example/v1",
+                "model": "support-model",
+                "credential_id": "support-agent-key",
+                "configuration_fingerprint": "a" * 64,
+            })
+            finance_v1 = agent_store.save_profile({
+                "agent_id": "finance-agent",
+                "display_name": "Finance Assistant",
+                "version": "1.0",
+                "adapter_type": "openai-compatible-chat",
+                "provider": "Customer endpoint",
+                "base_url": "https://finance.example/v1",
+                "model": "finance-model",
+            })
+            support_v2 = agent_store.save_profile({
+                "agent_id": "support-agent",
+                "display_name": "Customer Support",
+                "version": "1.1",
+                "adapter_type": "openai-compatible-chat",
+                "provider": "Customer endpoint",
+                "base_url": "https://agent.example/v1",
+                "model": "support-model-v2",
+                "credential_id": "support-agent-key",
+                "configuration_fingerprint": "b" * 64,
+            })
+            self.assertEqual(support_v1["revision"], 1)
+            self.assertEqual(support_v2["revision"], 2)
+            self.assertEqual(finance_v1["revision"], 1)
+            self.assertEqual(
+                [item["agent_id"] for item in agent_store.list_profiles()],
+                ["finance-agent", "support-agent"],
+            )
+            self.assertEqual(
+                agent_store.get_profile("support-agent", "1.0")["model"],
+                "support-model",
+            )
+            self.assertEqual(
+                [item["version"] for item in agent_store.list_versions("support-agent")],
+                ["1.1", "1.0"],
+            )
+            with self.assertRaises(FileExistsError):
+                agent_store.save_profile({
+                    "agent_id": "support-agent",
+                    "display_name": "Overwritten identity",
+                    "version": "1.0",
+                    "adapter_type": "openai-compatible-chat",
+                })
+            with self.assertRaises(ValueError):
+                agent_store.save_profile({
+                    "agent_id": "secret-agent",
+                    "display_name": "Must not store a secret",
+                    "version": "1.0",
+                    "adapter_type": "openai-compatible-chat",
+                    "api_key": "never-persist-this-secret",
+                })
+            isolated_database = Path(policy_directory) / "isolated.sqlite3"
+            EvidenceStore(isolated_database)
+            self.assertEqual(AgentProfileStore(isolated_database).list_profiles(), [])
             initial_policy = {
                 "policy_id": "agency-refund-controls",
                 "name": "Agency refund controls",
