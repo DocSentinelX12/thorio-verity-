@@ -293,7 +293,7 @@ class ProductAcceptanceTest(unittest.TestCase):
                     access_store=identity,
                 )
             self.assertFalse(unrecorded_workflow["ok"])
-            self.assertEqual(adapter_prompts, adapter_prompts[:prompt_count_before_evidence_failure])
+            self.assertEqual(len(adapter_prompts), prompt_count_before_evidence_failure)
 
             with patch("verity_engine.bridge.OpenAICompatibleAdapter", PolicyFixtureAdapter):
                 approved_workflow = dispatch(
