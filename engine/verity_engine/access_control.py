@@ -24,6 +24,7 @@ _ACTION_PERMISSIONS = {
     "list_security_audit": "view",
     "rotate_owner_recovery_code": "manage_users",
     "change_password": "view",
+    "manage_credentials": "configure",
     "list_workspaces": "view",
     "create_workspace": "manage_workspaces",
     "open_workspace": "view",
