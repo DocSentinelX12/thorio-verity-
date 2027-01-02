@@ -1103,6 +1103,12 @@ def dispatch(
                         "enforcement_outcome": outcome,
                         **approval_fields,
                     })
+                    _persist_policy_preflight(
+                        database, policy_decision, "live_tool_call", str(request_id),
+                        tool_name=tool_name,
+                        approval_reference=approval_fields.get("approval_reference"),
+                        approval_actor_role=approval_fields.get("approval_actor_role"),
+                    )
             client = StdioMCPClient(
                 command=request.get("command"),
                 env=request.get("env", {}),
