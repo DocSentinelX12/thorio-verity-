@@ -529,9 +529,12 @@ def run_workflow(
                 )
                 if not isinstance(tool_result, dict):
                     raise ValueError("MCP adapter returned an invalid tool result")
-            except Exception:
+            except Exception as exc:
                 event["status"] = "failed"
-                event["tool_calls"] = [{"name": step["tool_name"], "status": "unknown"}]
+                event["tool_calls"] = [{
+                    "name": step["tool_name"],
+                    "status": "failed" if isinstance(exc, PermissionError) else "unknown",
+                }]
                 passed = False
                 evidence_checks.append({
                     "index": len(evidence_checks), "type": "workflow_tool",
