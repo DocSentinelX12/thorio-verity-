@@ -14,6 +14,8 @@ def run_agent_suite(
     scenarios: Sequence[dict[str, Any]],
     agent: Callable[[str], str],
     evidence_store: EvidenceStore,
+    *,
+    policy_decisions: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run a complete validated suite and return a version-labelled snapshot.
 
@@ -43,7 +45,8 @@ def run_agent_suite(
             "adapter_type": profile.adapter_type,
         }
         execution = execute_and_record(
-            scenario, agent, evidence_store, agent_metadata=metadata
+            scenario, agent, evidence_store, agent_metadata=metadata,
+            policy_decisions=policy_decisions,
         )
         evidence = execution["evidence"]
         results.append({
