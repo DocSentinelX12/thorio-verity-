@@ -88,6 +88,22 @@ The local engine validates the complete workflow before invoking an agent or too
 - Tool-enabled agent conversations are limited to 5 model tool rounds and 10 total tool calls per agent step. Tool calls execute sequentially, with no automatic tool retry. Workflow MCP session discovery is limited to 5 tool-list pages.
 - Raw prompts, agent responses, tool arguments, and tool outputs are not included in the evidence record by default. The workflow timeline records only each invoked tool name and its completion status.
 
+## Customer assurance policy enforcement
+
+The shared local assurance-policy evaluator runs at the authenticated engine boundary before a live workflow starts and before each direct or workflow MCP tool call. Customer policies are stored as immutable versions in the selected evidence SQLite database. The workflow and direct MCP execution paths use the same evaluator and decision semantics.
+
+The supported policy rule types are documented in [Customer Assurance Policies](assurance-policies.md):
+- Explicit tool allowlists that can only narrow the existing MCP allowlist.
+- Scoped operator approval for live workflows or specifically declared live tool calls.
+- Deterministic business constraints over trusted operation, mode, tool, agent, and workflow context.
+- Restrictions that prohibit live execution.
+
+Only an allow decision proceeds without an approval gate. Deny and indeterminate stop the protected operation before the adapter or tool executor is called. Approval-required operations proceed only with the authenticated operator's explicit confirmation, bound to the workflow/tool and policy versions. Existing explicit workflow confirmation and MCP authorization remain required when no customer policy applies.
+
+A blocked workflow receives a failed evidence record without invoking its agent. A blocked direct MCP call receives a failed evidence record without starting the MCP client. Policy decisions and their exact policy versions are included in the existing hash-chained evidence, Evidence Passport, and HTML report. Policy versions are immutable; an active run retains the version snapshot it evaluated.
+
+Policy evaluation is local and deterministic. Missing context, unsupported rules, or incompatible types are indeterminate rather than passing. No policy match does not grant permission or replace existing account, workspace, confirmation, or tool allowlist checks.
+
 ## Evidence
 
 One workflow produces one run in the existing SQLite evidence history. The record includes the workflow ID, aggregate outcome, ordered assertion results, agent metadata, a sanitized ordered workflow timeline, and the existing hash-chain integrity data. The timeline retains step IDs, step types, outcomes, branch paths, retry counts, and model-selected MCP tool names/statuses only. It excludes tool arguments and returned data. The desktop Evidence History, Evidence Passport export, and HTML report screens use this same record.
