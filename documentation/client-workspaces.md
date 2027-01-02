@@ -15,7 +15,7 @@ Thorio Verity now provides a local agency workspace foundation through the share
 
 Browser-mode customer accounts can change their own password from the Account security panel after signing in. The current password is required, the replacement must meet the account password length policy, and a successful change revokes all existing sessions for that account. The current browser session is then replaced with a newly issued session. Password changes are recorded in the customer security audit history without recording password values.
 
-If a user forgets their password, this self-service flow cannot recover it. An administrator-managed password reset is a separate administrative recovery capability and is not provided by this change.
+A customer owner or administrator can reset a non-owner team member's password from Team accounts and client access. The reset revokes all sessions for that account and records a secret-free security audit event. The administrator must share the temporary password through a separate secure channel; the team member should change it after signing in. Administrators cannot reset the owner account, and users cannot reset their own password through this administrative action. A forgotten owner password still requires a customer-controlled installation recovery procedure and cannot be reset through the browser interface.
 
 ## Security and current boundary
 

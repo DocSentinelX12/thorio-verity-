@@ -256,6 +256,27 @@ class AccessControlStore:
             db.execute("UPDATE sessions SET revoked=1 WHERE user_id=?", (user_id,))
             self._audit(db, user_id, "change_password", None, "allowed")
 
+    def reset_password(self, actor_id: str, user_id: str, new_password: str) -> None:
+        """Let an authenticated customer administrator reset a team member password."""
+        with self._connect() as db:
+            self._require_role(db, actor_id, {"owner", "administrator"})
+            target = db.execute(
+                "SELECT role FROM users WHERE user_id=?", (user_id,)
+            ).fetchone()
+            if target is None:
+                raise FileNotFoundError("account was not found")
+            if actor_id == user_id:
+                raise PermissionError("use the self-service password change for your own account")
+            if target["role"] == "owner":
+                raise PermissionError("the owner account cannot be reset by a team administrator")
+            new_salt, new_digest = self._password(new_password)
+            db.execute(
+                "UPDATE users SET password_salt=?,password_hash=? WHERE user_id=?",
+                (new_salt, new_digest, user_id),
+            )
+            db.execute("UPDATE sessions SET revoked=1 WHERE user_id=?", (user_id,))
+            self._audit(db, actor_id, "reset_team_password", user_id, "allowed")
+
     def create_session(self, user_id: str) -> tuple[str, str]:
         token = secrets.token_urlsafe(32)
         token_hash = hashlib.sha256(token.encode("ascii")).hexdigest()

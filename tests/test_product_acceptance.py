@@ -1165,7 +1165,7 @@ for line in sys.stdin:
 
             account_token = ""
 
-            def browser_auth_post(route, payload):
+            def browser_auth_post(route, payload, *, account=None):
                 request_body = json.dumps(payload).encode("utf-8")
                 request = urllib.request.Request(
                     browser_origin + route,
@@ -1174,7 +1174,7 @@ for line in sys.stdin:
                         "Content-Type": "application/json",
                         "Origin": browser_origin,
                         "X-Thorio-Session": browser_token,
-                        "X-Thorio-Account": account_token,
+                        "X-Thorio-Account": account if account is not None else account_token,
                         "X-Thorio-Request": "same-origin",
                     },
                     method="POST",
@@ -1417,6 +1417,30 @@ for line in sys.stdin:
                     "password": "browser-tester-password-1",
                 })
                 account_token = browser_tester_login["account_session"]
+                with self.assertRaises(urllib.error.HTTPError) as tester_reset_denied:
+                    browser_auth_post("/api/auth/reset-password", {
+                        "user_id": browser_tester["user_id"],
+                        "new_password": "browser-tester-reset-password-2",
+                    }, account=browser_tester_login["account_session"])
+                self.assertEqual(tester_reset_denied.exception.code, 403)
+                account_token = setup_response["account_session"]
+                browser_auth_post("/api/auth/reset-password", {
+                    "user_id": browser_tester["user_id"],
+                    "new_password": "browser-tester-reset-password-2",
+                }, account=setup_response["account_session"])
+                account_token = browser_tester_login["account_session"]
+                # Health is intentionally available to every signed-in role, so it
+                # cannot prove session revocation. Resolve the exact pre-reset
+                # browser session against the same customer account store instead.
+                with self.assertRaises(PermissionError):
+                    AccessControlStore(browser_data).resolve_session(
+                        browser_tester_login["account_session"]
+                    )
+                browser_tester_login = browser_auth_post("/api/auth/login", {
+                    "username": "browser-tester",
+                    "password": "browser-tester-reset-password-2",
+                })
+                account_token = browser_tester_login["account_session"]
                 denied_browser_restore = urllib.request.Request(
                     browser_origin + "/api/backup/restore",
                     data=browser_backup_path.read_bytes(),
@@ -1591,6 +1615,43 @@ for line in sys.stdin:
                 )
                 with self.assertRaises(PermissionError):
                     identity.authenticate("password-change-user", "initial-password-strong-1")
+
+                reset_user = identity.create_user(
+                    owner["user_id"], "resettable-member", "member-old-password-strong-1", "tester"
+                )
+                reset_session, _ = identity.create_session(reset_user["user_id"])
+                account_admin = identity.create_user(
+                    owner["user_id"], "account-admin", "account-admin-password-strong-1", "administrator"
+                )
+                with self.assertRaises(PermissionError):
+                    identity.reset_password(
+                        tester["user_id"], reset_user["user_id"],
+                        "member-new-password-strong-1",
+                    )
+                with self.assertRaises(PermissionError):
+                    identity.reset_password(
+                        account_admin["user_id"], owner["user_id"],
+                        "owner-new-password-strong-1",
+                    )
+                identity.reset_password(
+                    owner["user_id"], reset_user["user_id"],
+                    "member-new-password-strong-1",
+                )
+                with self.assertRaises(PermissionError):
+                    identity.resolve_session(reset_session)
+                self.assertEqual(
+                    identity.authenticate(
+                        "resettable-member", "member-new-password-strong-1"
+                    )["user_id"],
+                    reset_user["user_id"],
+                )
+                with self.assertRaises(PermissionError):
+                    identity.authenticate(
+                        "resettable-member", "member-old-password-strong-1"
+                    )
+                audit_text = json.dumps(identity.list_security_audit(owner["user_id"]))
+                self.assertIn("reset_team_password", audit_text)
+                self.assertNotIn("member-new-password-strong-1", audit_text)
                 tester_token, _ = identity.create_session(tester["user_id"])
                 reviewer_token, _ = identity.create_session(reviewer["user_id"])
                 tester_principal = identity.resolve_session(tester_token)
