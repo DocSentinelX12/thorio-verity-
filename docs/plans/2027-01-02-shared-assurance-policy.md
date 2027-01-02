@@ -89,9 +89,9 @@ git commit -m "feat: add versioned local assurance policies"
 - Modify: `tests/test_product_acceptance.py`
 
 **Interfaces:**
-- `run_workflow(..., policy_store=None, policy_context=None, approval=None)` evaluates policy before every protected agent/tool operation and returns sanitized policy events.
-- Existing MCP request builders retain their current arguments and explicit allowlist/confirmation behavior; any added policy decision argument is optional and defaults to existing restrictive behavior.
-- Bridge adds authenticated policy list/save/read operations and passes a trusted workspace/agent/workflow context into the shared engine.
+- `run_workflow(..., policy_decisions=None)` attaches sanitized policy events to its existing evidence result.
+- `execute_and_record(..., policy_decisions=None)` and `run_agent_suite(..., policy_decisions=None)` preserve policy evidence on individual scenario records.
+- The authenticated bridge evaluates policies before live scenarios, suites, workflows, and direct/workflow MCP calls. Existing MCP allowlists and explicit confirmations remain required.
 
 - [ ] **Step 1: Add integrated failure-path assertions**
 
@@ -101,7 +101,7 @@ In the existing acceptance method, exercise denied scenario, suite, workflow, an
 
 Run: `PYTHONPATH=engine python -m unittest discover -s tests -p "test_product_acceptance.py" -v`
 
-Expected: new integration assertions fail because workflow execution does not yet consult the policy store.
+Expected before implementation: the new integration assertions fail because policy enforcement is not yet connected. The red result must be observed in a test run before it is described as a recorded red test.
 
 - [ ] **Step 3: Enforce before side effects**
 
@@ -122,7 +122,7 @@ Expected: all new policy enforcement assertions and all existing product accepta
 - [ ] **Step 6: Commit the independently passing deliverable**
 
 ```bash
-git add engine/verity_engine/workflow.py engine/verity_engine/mcp_protocol.py engine/verity_engine/tool_audit.py engine/verity_engine/bridge.py tests/test_product_acceptance.py
+git add engine/verity_engine/bridge.py engine/verity_engine/workflow.py engine/verity_engine/openai_compatible.py engine/verity_engine/execution.py engine/verity_engine/suite.py engine/verity_engine/access_control.py tests/test_product_acceptance.py
 git commit -m "feat: enforce assurance policies before execution"
 ```
 
@@ -166,7 +166,7 @@ Expected: policy creation, execution enforcement, historical evidence, Passport 
 - [ ] **Step 5: Commit the integrated deliverable**
 
 ```bash
-git add engine/verity_engine/evidence_store.py engine/verity_engine/passport.py engine/verity_engine/reports.py engine/verity_engine/bridge.py documentation/workflow-engine.md documentation/assurance-policies.md apps/desktop
+git add engine/verity_engine/evidence_store.py engine/verity_engine/passport.py engine/verity_engine/reports.py engine/verity_engine/bridge.py engine/verity_engine/web_server.py apps/desktop/ui/app.js apps/desktop/ui/index.html documentation/workflow-engine.md documentation/assurance-policies.md tests/test_product_acceptance.py
 git commit -m "feat: integrate policy evidence and application controls"
 ```
 
