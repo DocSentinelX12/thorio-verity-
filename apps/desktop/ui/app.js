@@ -925,7 +925,7 @@
     }
     try {
       if (browserMode) throw new Error("Browser mode does not save API keys. Enter a temporary key for a single run; Thorio Verity will not store it.");
-      await window.__TAURI__.core.invoke("save_agent_credential", {id, secret});
+      await window.__TAURI__.core.invoke("save_agent_credential", {id, secret, accountSession});
       $("#agent-api-key").value = "";
       $("#agent-use-saved-key").checked = true;
       showResult($("#agent-run-result"), "Credential saved to the operating-system secure store. It was not written to an application file.", "success");
@@ -941,7 +941,7 @@
     }
     try {
       if (browserMode) throw new Error("Saved operating-system credentials are managed from the installed desktop application.");
-      await window.__TAURI__.core.invoke("delete_agent_credential", {id});
+      await window.__TAURI__.core.invoke("delete_agent_credential", {id, accountSession});
       $("#agent-use-saved-key").checked = false;
       showResult($("#agent-run-result"), "Saved credential deleted from the operating-system secure store.", "success");
     } catch (error) {
