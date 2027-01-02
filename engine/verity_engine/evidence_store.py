@@ -166,7 +166,7 @@ class EvidenceStore:
                 if decision_name not in {"allow", "deny", "require_approval", "indeterminate"}:
                     raise ValueError(f"policy_decisions[{index}].decision is invalid")
                 operation = decision.get("operation")
-                if operation not in {"live_workflow", "live_tool_call"}:
+                if operation not in {"live_workflow", "live_tool_call", "live_scenario", "live_suite"}:
                     raise ValueError(f"policy_decisions[{index}].operation is invalid")
                 workflow_id = decision.get("workflow_id")
                 if not isinstance(workflow_id, str) or not workflow_id or len(workflow_id) > 128:
