@@ -120,7 +120,7 @@ def validate_policy_document(
                 raise ValueError("tool allowlist must not be empty")
             safe_rules.append({"type": kind, "allowed_tools": sorted(names)})
         elif kind == "approval_required":
-            if set(rule) != {"type", "operation"} or rule.get("operation") not in _APPROVAL_OPERATIONS:
+            if (set(rule) != {"type", "operation"} or not isinstance(rule.get("operation"), str) or rule.get("operation") not in _APPROVAL_OPERATIONS):
                 raise ValueError(f"policy rules[{index}] has an unsupported approval operation")
             safe_rules.append({"type": kind, "operation": rule["operation"]})
         elif kind == "business_constraint":
@@ -167,7 +167,7 @@ def _business_constraint(rule: Mapping[str, Any], context: Mapping[str, Any]) ->
     actual = context[field]
     expected = rule["value"]
     operator = rule["operator"]
-    numeric_field = field in {"workflow_step_count", "timeout_seconds"}
+    numeric_field = field in {"workflow_step_count", "timeout_seconds", "scenario_count"}
     if numeric_field:
         if isinstance(actual, bool) or not isinstance(actual, (int, float)):
             return "indeterminate"
