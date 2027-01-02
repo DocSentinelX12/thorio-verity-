@@ -1010,7 +1010,7 @@
         scenario,
         base_url:$("#agent-base-url").value.trim(),
         model:$("#agent-model").value.trim(),
-        agent_id:$("#suite-agent-id").value.trim() || ($("#agent-name").value.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64) || "agent"),
+        agent_id:$("#suite-agent-id").value.trim() || undefined,
         agent_name:$("#agent-name").value.trim() || null,
         agent_version:$("#agent-version").value.trim() || null,
         evidence_database_path:databasePath,
