@@ -17,6 +17,7 @@ _BUSINESS_OPERATORS = {
     "less_than", "less_than_or_equal", "greater_than", "greater_than_or_equal",
 }
 _APPROVAL_OPERATIONS = {"live_workflow", "live_tool_call", "live_scenario", "live_suite"}
+_SUPPORTED_OPERATIONS = _APPROVAL_OPERATIONS | {"tool_call"}
 _MAX_RULES = 100
 _MAX_POLICIES = 100
 
@@ -210,17 +211,40 @@ def evaluate_assurance_policies(
     This is an additional policy gate, not a replacement for account,
     workspace, operator-confirmation, or explicit MCP tool authorization.
     """
-    if not isinstance(policies, (list, tuple)):
-        raise ValueError("policies must be a list or tuple")
+    if not isinstance(policies, (list, tuple)) or len(policies) > _MAX_POLICIES:
+        raise ValueError("policies must be a list or tuple of at most 100 entries")
     if not isinstance(context, Mapping):
         raise ValueError("policy context must be an object")
 
+    normalized_policies = [validate_policy_document(policy) for policy in policies]
+    enabled_policies = [policy for policy in normalized_policies if policy["enabled"]]
+    if not enabled_policies:
+        return {
+            "decision": "allow",
+            "reason_codes": ["no_applicable_policy"],
+            "policy_versions": [],
+            "explanation": "No additional customer policy applies; existing authorization gates remain required.",
+        }
+
+    operation = context.get("operation")
+    mode = context.get("mode")
+    if (
+        not isinstance(operation, str) or operation not in _SUPPORTED_OPERATIONS
+        or not isinstance(mode, str) or mode not in {"live", "simulation"}
+    ):
+        return {
+            "decision": "indeterminate",
+            "reason_codes": ["execution_context_invalid"],
+            "policy_versions": [
+                {"policy_id": policy["policy_id"], "version": policy["version"]}
+                for policy in enabled_policies
+            ],
+            "explanation": "Required operation or execution-mode context is missing or invalid.",
+        }
+
     applicable: list[dict[str, Any]] = []
     scope_indeterminate: list[dict[str, Any]] = []
-    for raw_policy in policies:
-        policy = validate_policy_document(raw_policy)
-        if not policy["enabled"]:
-            continue
+    for policy in enabled_policies:
         scope_matches = True
         missing_scope_context = False
         for field, expected in policy["scope"].items():
@@ -250,7 +274,6 @@ def evaluate_assurance_policies(
         {"policy_id": p["policy_id"], "version": p["version"]}
         for p in scope_indeterminate + applicable
     ]
-    operation = context.get("operation")
     for policy in applicable:
         for rule in policy["rules"]:
             kind = rule["type"]
