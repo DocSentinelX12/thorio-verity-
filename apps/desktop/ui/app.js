@@ -51,6 +51,8 @@
       $("#account-sign-out").hidden = false;
       const accountSecurityPanel = $("#account-security-panel");
       if (accountSecurityPanel) accountSecurityPanel.hidden = false;
+      const ownerRecoveryPanel = $("#owner-recovery-panel");
+      if (ownerRecoveryPanel) ownerRecoveryPanel.hidden = accountRole !== "owner";
       await refreshClientWorkspaces();
       await refreshDashboard();
       if (["owner","administrator"].includes(accountRole)) await refreshTeamAccess();
@@ -180,6 +182,46 @@
           await finishAuthenticatedApp();
         } catch (authError) {
           $("#account-recovery-error").textContent = authError.message || "Could not open the workspace.";
+        }
+      });
+      $("#owner-recovery-generate").addEventListener("click", async () => {
+        const button = $("#owner-recovery-generate");
+        const status = $("#owner-recovery-status");
+        button.disabled = true;
+        status.textContent = "Generating a new one-time code...";
+        try {
+          const response = await fetch("/api/auth/owner-recovery-code", {
+            method:"POST",
+            headers:{
+              "Content-Type":"application/json",
+              "X-Thorio-Session":browserSession,
+              "X-Thorio-Request":"same-origin",
+              "X-Thorio-Account":accountSession
+            },
+            body:"{}",
+            credentials:"same-origin",
+            cache:"no-store",
+            redirect:"error"
+          });
+          const payload = await response.json();
+          if (!response.ok || payload.ok !== true || !payload.recovery_code) {
+            throw new Error(payload.error?.message || "Could not create an owner recovery code.");
+          }
+          $("#owner-recovery-code").textContent = payload.recovery_code;
+          $("#owner-recovery-output").hidden = false;
+          status.textContent = "New code created. Save it now. The previous code no longer works.";
+        } catch (recoveryError) {
+          status.textContent = recoveryError.message || "Could not create an owner recovery code.";
+        } finally {
+          button.disabled = false;
+        }
+      });
+      $("#owner-recovery-copy").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText($("#owner-recovery-code").textContent);
+          $("#owner-recovery-copy").textContent = "Copied";
+        } catch {
+          $("#owner-recovery-status").textContent = "Select the code above to copy it.";
         }
       });
     } catch (authError) {
