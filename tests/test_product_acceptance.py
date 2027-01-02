@@ -2041,7 +2041,7 @@ for line in sys.stdin:
                 self.assertTrue(Path(restored["result"]["previous_installation_path"]).is_dir())
                 restored_identity = AccessControlStore(restore_root)
                 restored_owner = restored_identity.authenticate(
-                    "agency-owner", "owner-password-strong-1"
+                    "acceptance-owner", "acceptance-owner-password-1"
                 )
                 self.assertEqual(restored_owner["role"], "owner")
                 self.assertEqual(
