@@ -158,7 +158,7 @@ class EvidenceStore:
                 allowed_decision_fields = {
                     "decision", "reason_codes", "policy_versions", "operation",
                     "operation_id", "tool_name", "enforcement_outcome",
-                    "approval_reference", "approval_actor_role",
+                    "approval_reference", "approval_actor_role", "approval_actor_id",
                 }
                 if not isinstance(decision, dict) or set(decision) - allowed_decision_fields:
                     raise ValueError(f"policy_decisions[{index}] contains unsupported fields")
@@ -223,6 +223,11 @@ class EvidenceStore:
                     if not isinstance(approval_actor_role, str) or approval_actor_role not in {"owner", "administrator", "tester"}:
                         raise ValueError(f"policy_decisions[{index}].approval_actor_role is invalid")
                     safe_decision["approval_actor_role"] = approval_actor_role
+                approval_actor_id = decision.get("approval_actor_id")
+                if approval_actor_id is not None:
+                    if not isinstance(approval_actor_id, str) or not approval_actor_id or len(approval_actor_id) > 128:
+                        raise ValueError(f"policy_decisions[{index}].approval_actor_id is invalid")
+                    safe_decision["approval_actor_id"] = approval_actor_id
                 safe_decisions.append(safe_decision)
             safe_result["policy_decisions"] = safe_decisions
         if "workflow_steps" in result:
