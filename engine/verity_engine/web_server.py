@@ -1,7 +1,7 @@
-"""Customer-controlled local browser host for the shared Thorio Verity engine.
+"""Customer-controlled browser host for the shared Thorio Verity engine.
 
-This server is intentionally loopback-only. It is not a remote multi-user
-service and must not be exposed to a LAN or the public internet.
+Loopback mode is local HTTP. Network mode requires customer-managed HTTPS,
+an initialized customer owner account, and the same customer-local authorization.
 """
 
 from __future__ import annotations
@@ -194,7 +194,7 @@ def create_handler(
     scheme = "https" if secure_transport else "http"
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "ThorioVerityLocal/0.2"
+        server_version = "ThorioVerity/0.3"
         sys_version = ""
 
         def log_message(self, _format: str, *_args: Any) -> None:
