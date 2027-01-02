@@ -132,6 +132,47 @@ def _existing_database(path_value: Any) -> Path:
     return _absolute_file(path_value, "evidence database")
 
 
+def _persist_policy_preflight(
+    database: str | Path,
+    decision: dict[str, Any],
+    operation: str,
+    operation_id: str,
+    *,
+    tool_name: str | None = None,
+    approval_reference: str | None = None,
+    approval_actor_role: str | None = None,
+) -> dict[str, Any] | None:
+    """Durably record policy authorization before any protected side effect."""
+    if not decision.get("policy_versions"):
+        return None
+    entry: dict[str, Any] = {
+        "decision": decision["decision"],
+        "reason_codes": decision["reason_codes"],
+        "policy_versions": decision["policy_versions"],
+        "operation": operation,
+        "operation_id": operation_id,
+        "enforcement_outcome": "allowed_but_not_executed",
+    }
+    if tool_name is not None:
+        entry["tool_name"] = tool_name
+    if approval_reference is not None:
+        entry["approval_reference"] = approval_reference
+    if approval_actor_role is not None:
+        entry["approval_actor_role"] = approval_actor_role
+    EvidenceStore(database).append_run({
+        "scenario_id": "policy-preflight-" + uuid.uuid4().hex,
+        "passed": True,
+        "checks": [{
+            "index": 0,
+            "type": "policy_preflight",
+            "expected": "Policy authorization durably recorded before execution",
+            "passed": True,
+        }],
+        "policy_decisions": [entry],
+    })
+    return entry
+
+
 def dispatch(
     request: Any, *, principal: dict[str, str] | None = None,
     access_store: AccessControlStore | None = None,
