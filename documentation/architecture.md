@@ -128,7 +128,11 @@ Every new capability must integrate with the existing product rather than becomi
 
 ## 9. Current implementation boundary
 
-The development branch adds a loopback-only browser service that serves the existing desktop frontend and routes requests to the same engine dispatch and evidence/reporting code. This is local browser access only; it is not remote multi-user hosting. Its implementation and limitations are documented in browser-deployment.md.
+The current development branch requires customer-local account sign-in for protected desktop engine operations and uses the same identity store, roles, workspace grants, and shared engine authorization as browser deployments. Native credential-vault operations are also gated by the signed-in customer session.
+
+Local browser mode binds only to loopback. Customer-hosted browser mode is available through direct HTTPS termination with a customer-managed certificate, explicit public hostname, protected private key, and owner account initialized locally before remote binding. Its deployment and operational limitations are documented in browser-deployment.md.
+
+The published v0.2.0 installers predate these changes. They must not be described as containing desktop account sign-in or remote customer-hosted HTTPS mode until a new verified release is published.
 
 The published v0.2.0 release contains the integrated bounded workflow editor and execution path, alongside the desktop capabilities in v0.1.0. The earlier v0.1.0 release remains available and does not include the newer workflow functionality.
 
