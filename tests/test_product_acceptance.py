@@ -1587,6 +1587,43 @@ for line in sys.stdin:
                 self.assertEqual(duplicate_owner["error"]["code"], "permission_denied")
 
                 identity = AccessControlStore(workspace_root)
+                recovery_identity = AccessControlStore(root / "owner-recovery")
+                recovery_setup = recovery_identity.create_first_owner(
+                    "recoverable-owner", "owner-initial-password-strong-1"
+                )
+                recovery_code = recovery_setup["recovery_code"]
+                self.assertGreaterEqual(len(recovery_code), 40)
+                recovery_session, _ = recovery_identity.create_session(
+                    recovery_setup["user_id"]
+                )
+                recovered_owner = recovery_identity.recover_owner(
+                    recovery_code, "owner-replacement-password-strong-1"
+                )
+                self.assertEqual(recovered_owner["principal"]["role"], "owner")
+                self.assertNotEqual(recovered_owner["recovery_code"], recovery_code)
+                with self.assertRaises(PermissionError):
+                    recovery_identity.resolve_session(recovery_session)
+                self.assertEqual(
+                    recovery_identity.authenticate(
+                        "recoverable-owner", "owner-replacement-password-strong-1"
+                    )["user_id"],
+                    recovery_setup["user_id"],
+                )
+                with self.assertRaises(PermissionError):
+                    recovery_identity.recover_owner(
+                        recovery_code, "owner-third-password-strong-1"
+                    )
+                second_recovery = recovery_identity.recover_owner(
+                    recovered_owner["recovery_code"], "owner-final-password-strong-1"
+                )
+                self.assertEqual(second_recovery["principal"]["user_id"], recovery_setup["user_id"])
+                recovery_audit = json.dumps(
+                    recovery_identity.list_security_audit(recovery_setup["user_id"])
+                )
+                self.assertIn("recover_owner", recovery_audit)
+                self.assertNotIn(recovery_code, recovery_audit)
+                self.assertNotIn("owner-final-password-strong-1", recovery_audit)
+
                 owner = identity.authenticate("agency-owner", "owner-password-strong-1")
                 tester = identity.create_user(
                     owner["user_id"], "client-tester", "tester-password-strong-1", "tester"
