@@ -344,7 +344,11 @@ class ProductAcceptanceTest(unittest.TestCase):
                     scenario_calls.append(prompt)
                     return "done"
 
-            blocked_scenario = dispatch(
+            def policy_blocked_dispatch(request):
+                with patch("verity_engine.bridge.OpenAICompatibleAdapter", NeverCallAgent):
+                    return dispatch(request, principal=owner, access_store=identity)
+
+            blocked_scenario = policy_blocked_dispatch(
                 {
                     "id": "policy-blocked-scenario",
                     "action": "run_agent_scenario",
@@ -361,8 +365,6 @@ class ProductAcceptanceTest(unittest.TestCase):
                     "evidence_database_path": str(execution_database),
                     "user_confirmed": True,
                 },
-                principal=owner,
-                access_store=identity,
             )
             self.assertTrue(blocked_scenario["ok"], blocked_scenario)
             self.assertFalse(blocked_scenario["result"]["result"]["passed"])
@@ -372,7 +374,7 @@ class ProductAcceptanceTest(unittest.TestCase):
             )
             self.assertEqual(scenario_calls, [])
 
-            blocked_suite = dispatch(
+            blocked_suite = policy_blocked_dispatch(
                 {
                     "id": "policy-blocked-suite",
                     "action": "run_agent_suite",
@@ -394,8 +396,6 @@ class ProductAcceptanceTest(unittest.TestCase):
                     "evidence_database_path": str(execution_database),
                     "user_confirmed": True,
                 },
-                principal=owner,
-                access_store=identity,
             )
             self.assertTrue(blocked_suite["ok"], blocked_suite)
             self.assertFalse(blocked_suite["result"]["suite_complete"])
