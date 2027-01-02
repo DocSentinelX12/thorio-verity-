@@ -66,7 +66,7 @@ Evaluate all applicable rules. Deny wins over all other outcomes; otherwise inde
 
 - [ ] **Step 5: Verify the focused acceptance pass**
 
-Run: `cd engine && python -m unittest discover -s ../tests -p "test_product_acceptance.py" -v`
+Run: `PYTHONPATH=engine python -m unittest discover -s tests -p "test_product_acceptance.py" -v`
 
 Expected: the policy document, immutable version, rule evaluation, precedence, missing-context, invalid-document, and redaction assertions pass.
 
@@ -97,7 +97,7 @@ In the existing acceptance method, exercise a denied tool, an indeterminate deci
 
 - [ ] **Step 2: Verify the relevant acceptance failure**
 
-Run: `cd engine && python -m unittest discover -s ../tests -p "test_product_acceptance.py" -v`
+Run: `PYTHONPATH=engine python -m unittest discover -s tests -p "test_product_acceptance.py" -v`
 
 Expected: new integration assertions fail because workflow execution does not yet consult the policy store.
 
@@ -113,7 +113,7 @@ Add a sanitized `policy_decisions` section to the workflow result and evidence r
 
 - [ ] **Step 5: Verify focused and integrated acceptance**
 
-Run: `cd engine && python -m unittest discover -s ../tests -p "test_product_acceptance.py" -v`
+Run: `PYTHONPATH=engine python -m unittest discover -s tests -p "test_product_acceptance.py" -v`
 
 Expected: all new policy enforcement assertions and all existing product acceptance assertions pass. Existing MCP authorization tests remain unchanged and pass through the workflow's normal CI acceptance/build checks.
 
@@ -146,7 +146,7 @@ Assert that the exact evaluated policy versions and sanitized decision outcomes 
 
 - [ ] **Step 2: Verify the relevant acceptance failure**
 
-Run: `cd engine && python -m unittest discover -s ../tests -p "test_product_acceptance.py" -v`
+Run: `PYTHONPATH=engine python -m unittest discover -s tests -p "test_product_acceptance.py" -v`
 
 Expected: assertions fail where the current evidence sanitizer, Passport, or report schema omits policy decisions.
 
@@ -156,7 +156,7 @@ Extend the existing sanitized evidence schema without breaking older records. In
 
 - [ ] **Step 4: Verify end-to-end evidence and UI contract**
 
-Run: `cd engine && python -m unittest discover -s ../tests -p "test_product_acceptance.py" -v`
+Run: `PYTHONPATH=engine python -m unittest discover -s tests -p "test_product_acceptance.py" -v`
 
 Expected: policy creation, execution enforcement, historical evidence, Passport verification, and report output all pass through the single acceptance test. Verify the desktop frontend build/type-check command from the existing package scripts.
 
@@ -178,7 +178,7 @@ git commit -m "feat: integrate policy evidence and application controls"
 
 - [ ] **Step 1: Run the consolidated acceptance and relevant regression checks**
 
-Run: `cd engine && python -m unittest discover -s ../tests -p "test_product_acceptance.py" -v`
+Run: `PYTHONPATH=engine python -m unittest discover -s tests -p "test_product_acceptance.py" -v`
 
 Expected: one consolidated end-to-end acceptance test passes. Run existing affected MCP, evidence, workflow, Passport, and report test modules without changing their assertions.
 
