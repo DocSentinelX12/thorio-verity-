@@ -38,6 +38,39 @@
     const submit = $("#account-submit");
     const password = $("#account-password");
     const error = $("#account-error");
+    const recoveryToggle = $("#account-recover-toggle");
+    const recoveryForm = $("#account-recovery-form");
+    const recoveryResult = $("#account-recovery-result");
+
+    async function finishAuthenticatedApp() {
+      gate.hidden = true;
+      const teamPanel = $("#team-access-panel");
+      if (teamPanel) teamPanel.hidden = !["owner","administrator"].includes(accountRole);
+      const createWorkspacePanel = $("#create-workspace-panel");
+      if (createWorkspacePanel) createWorkspacePanel.hidden = !["owner","administrator"].includes(accountRole);
+      $("#account-sign-out").hidden = false;
+      const accountSecurityPanel = $("#account-security-panel");
+      if (accountSecurityPanel) accountSecurityPanel.hidden = false;
+      await refreshClientWorkspaces();
+      await refreshDashboard();
+      if (["owner","administrator"].includes(accountRole)) await refreshTeamAccess();
+      const auditPanel = $("#security-audit-panel");
+      if (auditPanel) auditPanel.hidden = !["owner","administrator"].includes(accountRole);
+      const backupPanel = $("#installation-backup-panel");
+      if (backupPanel) backupPanel.hidden = !["owner","administrator"].includes(accountRole);
+      if (["owner","administrator"].includes(accountRole)) await refreshSecurityAudit();
+    }
+
+    function showRecoveryCode(code) {
+      $("#account-recovery-code").textContent = code;
+      form.hidden = true;
+      recoveryForm.hidden = true;
+      recoveryToggle.hidden = true;
+      recoveryResult.hidden = false;
+      title.textContent = "Save your owner recovery code";
+      description.textContent = "Keep this one-time code somewhere private and separate from this computer.";
+    }
+
     try {
       const statusResponse = await fetch("/api/auth/status", {cache:"no-store",credentials:"same-origin"});
       if (!statusResponse.ok) throw new Error("Could not check customer account setup.");
@@ -49,7 +82,9 @@
         : "Sign in with an account created by your customer administrator.";
       submit.textContent = setupRequired ? "Create administrator" : "Sign in";
       password.autocomplete = setupRequired ? "new-password" : "current-password";
+      recoveryToggle.hidden = setupRequired;
       gate.hidden = false;
+
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
         submit.disabled = true;
@@ -76,26 +111,75 @@
           accountSession = payload.account_session;
           accountRole = payload.principal.role;
           password.value = "";
-          gate.hidden = true;
-          const teamPanel = $("#team-access-panel");
-          if (teamPanel) teamPanel.hidden = !["owner","administrator"].includes(accountRole);
-          const createWorkspacePanel = $("#create-workspace-panel");
-          if (createWorkspacePanel) createWorkspacePanel.hidden = !["owner","administrator"].includes(accountRole);
-          $("#account-sign-out").hidden = false;
-          const accountSecurityPanel = $("#account-security-panel");
-          if (accountSecurityPanel) accountSecurityPanel.hidden = false;
-          await refreshClientWorkspaces();
-          await refreshDashboard();
-          if (["owner","administrator"].includes(accountRole)) await refreshTeamAccess();
-          const auditPanel = $("#security-audit-panel");
-          if (auditPanel) auditPanel.hidden = !["owner","administrator"].includes(accountRole);
-          const recoveryPanel = $("#installation-backup-panel");
-          if (recoveryPanel) recoveryPanel.hidden = !["owner","administrator"].includes(accountRole);
-          if (["owner","administrator"].includes(accountRole)) await refreshSecurityAudit();
+          if (setupRequired) {
+            if (!payload.owner?.recovery_code) throw new Error("The owner recovery code was not created. Contact your installation administrator before continuing.");
+            showRecoveryCode(payload.owner.recovery_code);
+            return;
+          }
+          await finishAuthenticatedApp();
         } catch (authError) {
           error.textContent = authError.message || "Sign-in failed.";
         } finally {
           submit.disabled = false;
+        }
+      });
+
+      recoveryToggle.addEventListener("click", () => {
+        form.hidden = true;
+        recoveryToggle.hidden = true;
+        recoveryForm.hidden = false;
+        title.textContent = "Recover owner account";
+        description.textContent = "Use the one-time recovery code saved during initial owner setup.";
+      });
+
+      recoveryForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const recoverySubmit = $("#account-recovery-submit");
+        recoverySubmit.disabled = true;
+        $("#account-recovery-error").textContent = "";
+        try {
+          const response = await fetch("/api/auth/recover-owner", {
+            method:"POST",
+            headers:{
+              "Content-Type":"application/json",
+              "X-Thorio-Session":browserSession,
+              "X-Thorio-Request":"same-origin"
+            },
+            body:JSON.stringify({
+              recovery_code:$("#account-recovery-input").value.trim(),
+              new_password:$("#account-recovery-password").value
+            }),
+            credentials:"same-origin",
+            cache:"no-store",
+            redirect:"error"
+          });
+          const payload = await response.json();
+          if (!response.ok || payload.ok !== true) throw new Error(payload.error?.message || "Owner recovery failed.");
+          accountSession = payload.account_session;
+          accountRole = payload.principal.role;
+          $("#account-recovery-input").value = "";
+          $("#account-recovery-password").value = "";
+          showRecoveryCode(payload.recovery_code);
+        } catch (authError) {
+          $("#account-recovery-error").textContent = authError.message || "Owner recovery failed.";
+        } finally {
+          recoverySubmit.disabled = false;
+        }
+      });
+
+      $("#account-recovery-copy").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText($("#account-recovery-code").textContent);
+          $("#account-recovery-copy").textContent = "Copied";
+        } catch {
+          $("#account-recovery-copy").textContent = "Select the code above to copy it";
+        }
+      });
+      $("#account-recovery-continue").addEventListener("click", async () => {
+        try {
+          await finishAuthenticatedApp();
+        } catch (authError) {
+          $("#account-recovery-error").textContent = authError.message || "Could not open the workspace.";
         }
       });
     } catch (authError) {
@@ -103,6 +187,7 @@
       error.textContent = authError.message || "Customer account setup is unavailable.";
     }
   }
+
   async function refreshTeamAccess() {
     if (!browserMode || !["owner","administrator"].includes(accountRole)) return;
     const usersResponse = await fetch("/api/auth/users", {
