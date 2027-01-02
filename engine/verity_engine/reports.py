@@ -307,6 +307,17 @@ def build_html_report(
                 detail += " · tool " + decision["tool_name"]
             if decision.get("reason_codes"):
                 detail += " · " + ", ".join(decision["reason_codes"])
+            if decision.get("policy_versions"):
+                detail += " · policies " + ", ".join(
+                    item["policy_id"] + " v" + str(item["version"])
+                    for item in decision["policy_versions"]
+                )
+            if decision.get("approval_actor_role"):
+                detail += " · approved by " + decision["approval_actor_role"]
+                if decision.get("approval_actor_id"):
+                    detail += " (" + decision["approval_actor_id"] + ")"
+            if decision.get("approval_reference"):
+                detail += " · approval ref " + decision["approval_reference"]
             policy_rows.append(
                 "<li><span>" + html.escape(detail, quote=True) + "</span></li>"
             )
