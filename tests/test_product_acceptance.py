@@ -392,6 +392,44 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertEqual(tool_called, [])
 
             execution_policies.save_policy({
+                "policy_id": "tool-approval",
+                "name": "Require approval for every live tool call",
+                "enabled": True,
+                "rules": [{"type": "approval_required", "operation": "live_tool_call"}],
+            })
+            with patch("verity_engine.bridge.StdioMCPClient", NeverCallMCP):
+                approved_tool = dispatch(
+                    {
+                        "id": "policy-approved-tool",
+                        "action": "call_mcp_tool",
+                        "command": ["fixture-mcp"],
+                        "env": {},
+                        "tool_name": "read_customer",
+                        "arguments": {},
+                        "allowed_tools": ["read_customer"],
+                        "user_confirmed": True,
+                        "evidence_database_path": str(execution_database),
+                    },
+                    principal=owner,
+                    access_store=identity,
+                )
+            self.assertTrue(approved_tool["ok"], approved_tool)
+            self.assertEqual(len(tool_called), 1)
+            tool_approval_records = [
+                item for item in execution_evidence.list_runs()
+                if any(
+                    decision.get("operation") == "live_tool_call"
+                    and decision.get("enforcement_outcome") == "approved_and_executed"
+                    for decision in item["result"].get("policy_decisions", [])
+                )
+            ]
+            self.assertTrue(tool_approval_records)
+            tool_approval = tool_approval_records[-1]["result"]["policy_decisions"][0]
+            self.assertEqual(tool_approval["approval_actor_role"], "owner")
+            self.assertTrue(tool_approval["approval_actor_id"])
+            self.assertTrue(tool_approval["approval_reference"])
+
+            execution_policies.save_policy({
                 "policy_id": "block-live-agent-tests",
                 "name": "Block live agent test execution",
                 "enabled": True,
