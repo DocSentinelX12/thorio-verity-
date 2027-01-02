@@ -764,9 +764,9 @@
         let binary = "";
         new Uint8Array(buffer).forEach((byte) => { binary += String.fromCharCode(byte); });
         request.browser_upload = {name:file.name,content_base64:btoa(binary)};
-        if (["list_evidence","verify_evidence","backup_evidence_store","export_passport","export_report"].includes(action)) {
+        if (["list_evidence","verify_evidence","backup_evidence_store","export_passport","export_report","list_assurance_policies","get_assurance_policy","save_assurance_policy"].includes(action)) {
           request.database_path = "browser-upload";
-        } else if (["evaluate_response","run_agent_scenario","run_agent_suite","run_agent_workflow"].includes(action)) {
+        } else if (["evaluate_response","run_agent_scenario","run_agent_suite","run_agent_workflow","call_mcp_tool"].includes(action)) {
           request.evidence_database_path = "browser-upload";
         }
       }
@@ -1508,6 +1508,7 @@
         arguments:argumentsValue,
         allowed_tools:[tool_name],
         user_confirmed:true,
+        evidence_database_path:browserMode ? "browser-default" : (currentDatabase || $("#agent-evidence-database").value.trim() || undefined),
         timeout_seconds:60
       });
       showResult($("#mcp-call-result"), pretty(result), result.is_error ? "error" : "success");
