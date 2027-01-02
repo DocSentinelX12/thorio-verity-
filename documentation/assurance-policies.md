@@ -78,7 +78,7 @@ The existing authenticated operator confirmation is captured as a scoped approva
 }
 ```
 
-Supported context fields are `operation`, `mode`, `tool_name`, `agent_id`, and `workflow_id`. Supported operators are `equals`, `not_equals`, `in`, `not_in`, `less_than`, `less_than_or_equal`, `greater_than`, and `greater_than_or_equal`. Ordered comparisons require finite numeric values. Missing fields or incompatible types produce an indeterminate result, not a pass.
+Supported context fields are `operation`, `mode`, `tool_name`, `agent_id`, `workflow_id`, `workflow_step_count`, and `timeout_seconds`. The last two are numeric fields supplied by the trusted engine; ordered comparisons are supported only for these numeric fields. Supported operators are `equals`, `not_equals`, `in`, `not_in`, `less_than`, `less_than_or_equal`, `greater_than`, and `greater_than_or_equal`. Ordered comparisons require finite numeric values. Missing fields or incompatible types produce an indeterminate result, not a pass.
 
 ### Live execution restriction
 
