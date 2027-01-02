@@ -2030,7 +2030,7 @@ for line in sys.stdin:
 
             tls_private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
             tls_subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "verity.example.test")])
-            tls_now = datetime.now(timezone.utc)
+            tls_now = datetime.now(timezone.utc).replace(tzinfo=None)
             tls_certificate = (
                 x509.CertificateBuilder()
                 .subject_name(tls_subject)
