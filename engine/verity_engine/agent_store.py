@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import sqlite3
 from datetime import datetime, timezone
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +56,7 @@ class AgentProfileStore:
                 "ON agent_profile_versions(agent_id, revision DESC)"
             )
 
+    @contextmanager
     def _connect(self):
         database = sqlite3.connect(self.database_path, timeout=10)
         database.row_factory = sqlite3.Row
