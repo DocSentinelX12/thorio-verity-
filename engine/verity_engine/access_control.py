@@ -216,6 +216,7 @@ class AccessControlStore:
                 or not hmac.compare_digest(supplied_hash, row["code_hash"])
             ):
                 self._audit(db, None, "recover_owner", None, "denied")
+                db.commit()
                 raise PermissionError("owner recovery failed")
             db.execute(
                 "UPDATE users SET password_salt=?,password_hash=? WHERE user_id=?",
