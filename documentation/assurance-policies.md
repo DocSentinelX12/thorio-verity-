@@ -18,7 +18,7 @@ A policy document contains:
 - `scope`: optional exact workspace, agent, or workflow identifiers.
 - `rules`: one or more supported deterministic rules.
 
-The engine assigns the version number when saving. Direct validation and stored policy snapshots include a positive integer `version`.
+The engine assigns the version number when saving. Direct validation and stored policy snapshots include a positive integer `version`. Each customer evidence database supports up to 100 policies, with up to 100 rules per policy.
 
 Example:
 
