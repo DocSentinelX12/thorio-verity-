@@ -99,6 +99,16 @@
             <button class="primary-button" type="submit">Update password</button>
           </form>
           <div id="password-change-result" class="result-box" role="status" aria-live="polite">Password has not been changed.</div>
+          <div class="team-form">
+            <strong>Owner account recovery</strong>
+            <p class="muted small">Create or replace the one-time recovery code. Save it somewhere private and separate from this computer. Replacing it invalidates the previous code.</p>
+            <button id="owner-recovery-generate" class="subtle-button" type="button">Generate recovery code</button>
+            <div id="owner-recovery-output" hidden>
+              <code id="owner-recovery-code" class="recovery-code"></code>
+              <button id="owner-recovery-copy" class="subtle-button" type="button">Copy recovery code</button>
+            </div>
+            <div id="owner-recovery-status" class="result-box" role="status" aria-live="polite">No recovery code has been generated in this session.</div>
+          </div>
         </div>
         <div class="two-column">
           <article class="panel"><div class="panel-heading"><div><div class="eyebrow">GET STARTED</div><h3>Build your first test</h3></div><span class="panel-symbol">✳</span></div><p class="muted">Start with a scenario that describes an input and the behavior your agent must demonstrate.</p><button class="text-button" data-go="scenarios">Create a scenario <span>→</span></button></article>
