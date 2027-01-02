@@ -85,7 +85,7 @@ def _validate_record(record: Any) -> dict[str, Any]:
             "scenario_id": scenario_id,
             "passed": passed,
             "checks": [
-                {"index": 0, "type": "validation", "expected": "valid", "passed": True}
+                {"index": 0, "type": "validation", "expected": "valid", "passed": passed}
             ],
             "policy_decisions": result["policy_decisions"],
         })
