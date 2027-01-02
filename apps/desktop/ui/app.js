@@ -749,7 +749,7 @@
     if (!browserMode && accountSession && !["identity_status","create_first_owner","sign_in","recover_owner","health"].includes(action)) {
       request.account_session = accountSession;
     }
-    if (currentWorkspaceId && !["open_workspace","create_workspace","list_workspaces","health","identity_status","create_first_owner","sign_in","sign_out","recover_owner","list_assurance_policies","get_assurance_policy","save_assurance_policy"].includes(action)) {
+    if (currentWorkspaceId && !["open_workspace","create_workspace","list_workspaces","health","identity_status","create_first_owner","sign_in","sign_out","recover_owner"].includes(action)) {
       request.workspace_id = currentWorkspaceId;
     }
     if (browserMode && request.credential_id) {
