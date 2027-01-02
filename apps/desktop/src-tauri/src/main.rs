@@ -214,7 +214,9 @@ fn authorize_credential_access(
         }),
     )?;
     if response.get("ok") != Some(&Value::Bool(true)) {
-        return Err("Customer account is not authorized to manage saved credentials.".to_string());
+        return Err(
+            "Customer account is not authorized to manage saved credentials.".to_string(),
+        );
     }
     Ok(())
 }
