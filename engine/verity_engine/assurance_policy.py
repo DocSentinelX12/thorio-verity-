@@ -11,7 +11,7 @@ from .policy import validate_tool_allowlist
 
 _POLICY_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 _SCOPE_FIELDS = {"workspace_id", "agent_id", "workflow_id"}
-_CONTEXT_FIELDS = {"operation", "mode", "tool_name", "agent_id", "workflow_id"}
+_CONTEXT_FIELDS = {"operation", "mode", "tool_name", "agent_id", "workflow_id", "workflow_step_count", "timeout_seconds"}
 _BUSINESS_OPERATORS = {
     "equals", "not_equals", "in", "not_in",
     "less_than", "less_than_or_equal", "greater_than", "greater_than_or_equal",
@@ -31,23 +31,31 @@ def _plain_text(value: Any, field: str, maximum: int) -> str:
     return value.strip()
 
 
-def _validate_business_value(operator: str, value: Any) -> Any:
-    if operator in {"less_than", "less_than_or_equal", "greater_than", "greater_than_or_equal"}:
-        if (
-            isinstance(value, bool)
-            or not isinstance(value, (int, float))
-            or not math.isfinite(value)
-        ):
-            raise ValueError("ordered business constraints require a finite numeric value")
-        return value
+def _validate_business_value(field: str, operator: str, value: Any) -> Any:
+    numeric_field = field in {"workflow_step_count", "timeout_seconds"}
+    ordered = operator in {
+        "less_than", "less_than_or_equal", "greater_than", "greater_than_or_equal"
+    }
+
+    def valid_scalar(item: Any) -> bool:
+        if numeric_field:
+            return (
+                not isinstance(item, bool)
+                and isinstance(item, (int, float))
+                and math.isfinite(item)
+            )
+        return isinstance(item, str)
+
+    if ordered and not numeric_field:
+        raise ValueError("ordered business constraints require a numeric context field")
     if operator in {"in", "not_in"}:
         if not isinstance(value, list) or not value or len(value) > 100:
             raise ValueError("membership business constraints require a non-empty list")
-        if any(item is None or isinstance(item, (dict, list)) for item in value):
-            raise ValueError("business constraint values must be scalar")
+        if not all(valid_scalar(item) for item in value):
+            raise ValueError("business constraint values must match the selected context field type")
         return list(value)
-    if value is None or isinstance(value, (dict, list)):
-        raise ValueError("business constraint value must be scalar")
+    if not valid_scalar(value):
+        raise ValueError("business constraint value must match the selected context field type")
     return value
 
 
@@ -118,9 +126,9 @@ def validate_policy_document(
             if set(rule) != {"type", "field", "operator", "value"}:
                 raise ValueError(f"policy rules[{index}] has unsupported business constraint fields")
             field, operator = rule.get("field"), rule.get("operator")
-            if field not in _CONTEXT_FIELDS or operator not in _BUSINESS_OPERATORS:
+            if not isinstance(field, str) or field not in _CONTEXT_FIELDS or not isinstance(operator, str) or operator not in _BUSINESS_OPERATORS:
                 raise ValueError(f"policy rules[{index}] has an unsupported business constraint")
-            value = _validate_business_value(operator, rule.get("value"))
+            value = _validate_business_value(field, operator, rule.get("value"))
             safe_rules.append({
                 "type": kind, "field": field, "operator": operator, "value": value,
             })
@@ -158,6 +166,12 @@ def _business_constraint(rule: Mapping[str, Any], context: Mapping[str, Any]) ->
     actual = context[field]
     expected = rule["value"]
     operator = rule["operator"]
+    numeric_field = field in {"workflow_step_count", "timeout_seconds"}
+    if numeric_field:
+        if isinstance(actual, bool) or not isinstance(actual, (int, float)) or not math.isfinite(actual):
+            return "indeterminate"
+    elif not isinstance(actual, str):
+        return "indeterminate"
     if operator in {"in", "not_in"}:
         if not all(_same_type(actual, item) for item in expected):
             return "indeterminate"
