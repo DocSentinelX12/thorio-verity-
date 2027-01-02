@@ -1422,6 +1422,9 @@ for line in sys.stdin:
                     "passphrase": browser_backup_passphrase,
                 })["result"]["valid"])
                 browser_owner_id = setup_response["principal"]["user_id"]
+                # Owner recovery revoked the original setup session. Keep the
+                # newly issued owner session for the administrator reset below.
+                browser_owner_account_token = account_token
                 browser_tester_response = browser_auth_post("/api/auth/users", {
                     "username": "browser-tester",
                     "password": "browser-tester-password-1",
@@ -1444,11 +1447,11 @@ for line in sys.stdin:
                         "new_password": "browser-tester-reset-password-2",
                     }, account=browser_tester_login["account_session"])
                 self.assertEqual(tester_reset_denied.exception.code, 403)
-                account_token = setup_response["account_session"]
+                account_token = browser_owner_account_token
                 browser_auth_post("/api/auth/reset-password", {
                     "user_id": browser_tester["user_id"],
                     "new_password": "browser-tester-reset-password-2",
-                }, account=setup_response["account_session"])
+                }, account=browser_owner_account_token)
                 account_token = browser_tester_login["account_session"]
                 # Health is intentionally available to every signed-in role, so it
                 # cannot prove session revocation. Resolve the exact pre-reset
