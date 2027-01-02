@@ -569,7 +569,7 @@ def dispatch(
                     "reason_codes": scenario_decision["reason_codes"],
                     "policy_versions": scenario_decision["policy_versions"],
                     "operation": "live_scenario",
-                    "operation_id": str(request_id),
+                    "operation_id": str(request_id)[:128],
                     "enforcement_outcome": (
                         "blocked" if scenario_decision["decision"] in {"deny", "indeterminate"}
                         else "allowed_and_executed"
@@ -581,7 +581,7 @@ def dispatch(
                     policy_entry["approval_actor_role"] = principal["role"]
                 if scenario_decision["decision"] not in {"deny", "indeterminate"} and scenario_decision.get("policy_versions"):
                     _persist_policy_preflight(
-                        database, scenario_decision, "live_scenario", str(request_id),
+                        database, scenario_decision, "live_scenario", str(request_id)[:128],
                         approval_reference=policy_entry.get("approval_reference"),
                         approval_actor_role=policy_entry.get("approval_actor_role"),
                     )
@@ -702,7 +702,7 @@ def dispatch(
                     "reason_codes": suite_decision["reason_codes"],
                     "policy_versions": suite_decision["policy_versions"],
                     "operation": "live_suite",
-                    "operation_id": str(request_id),
+                    "operation_id": str(request_id)[:128],
                     "enforcement_outcome": (
                         "blocked" if suite_decision["decision"] in {"deny", "indeterminate"}
                         else "allowed_and_executed"
@@ -714,7 +714,7 @@ def dispatch(
                     policy_entry["approval_actor_role"] = principal["role"]
                 if suite_decision["decision"] not in {"deny", "indeterminate"} and suite_decision.get("policy_versions"):
                     _persist_policy_preflight(
-                        database, suite_decision, "live_suite", str(request_id),
+                        database, suite_decision, "live_suite", str(request_id)[:128],
                         approval_reference=policy_entry.get("approval_reference"),
                         approval_actor_role=policy_entry.get("approval_actor_role"),
                     )
@@ -1047,7 +1047,7 @@ def dispatch(
                             "reason_codes": policy_decision["reason_codes"],
                             "policy_versions": policy_decision["policy_versions"],
                             "operation": "live_tool_call",
-                            "operation_id": str(request_id),
+                            "operation_id": str(request_id)[:128],
                             "tool_name": tool_name,
                             "enforcement_outcome": "blocked",
                         })
@@ -1078,7 +1078,7 @@ def dispatch(
                                     "reason_codes": policy_decision["reason_codes"],
                                     "policy_versions": policy_decision["policy_versions"],
                                     "operation": "live_tool_call",
-                                    "operation_id": str(request_id),
+                                    "operation_id": str(request_id)[:128],
                                     "tool_name": tool_name,
                                     "enforcement_outcome": "approval_missing",
                                 }],
@@ -1098,13 +1098,13 @@ def dispatch(
                         "reason_codes": policy_decision["reason_codes"],
                         "policy_versions": policy_decision["policy_versions"],
                         "operation": "live_tool_call",
-                        "operation_id": str(request_id),
+                        "operation_id": str(request_id)[:128],
                         "tool_name": tool_name,
                         "enforcement_outcome": outcome,
                         **approval_fields,
                     })
                     _persist_policy_preflight(
-                        database, policy_decision, "live_tool_call", str(request_id),
+                        database, policy_decision, "live_tool_call", str(request_id)[:128],
                         tool_name=tool_name,
                         approval_reference=approval_fields.get("approval_reference"),
                         approval_actor_role=approval_fields.get("approval_actor_role"),
