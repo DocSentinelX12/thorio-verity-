@@ -72,6 +72,34 @@ class ProductAcceptanceTest(unittest.TestCase):
                 )["decision"],
                 "require_approval",
             )
+            scenario_approval_policy = validate_policy_document({
+                "policy_id": "scenario-approval",
+                "version": 1,
+                "name": "Scenario approval",
+                "enabled": True,
+                "rules": [{"type": "approval_required", "operation": "live_scenario"}],
+            })
+            suite_approval_policy = validate_policy_document({
+                "policy_id": "suite-approval",
+                "version": 1,
+                "name": "Suite approval",
+                "enabled": True,
+                "rules": [{"type": "approval_required", "operation": "live_suite"}],
+            })
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [scenario_approval_policy],
+                    {"operation": "live_scenario", "mode": "live"},
+                )["decision"],
+                "require_approval",
+            )
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [suite_approval_policy],
+                    {"operation": "live_suite", "mode": "live", "scenario_count": 2},
+                )["decision"],
+                "require_approval",
+            )
             missing_context_policy = validate_policy_document({
                 "policy_id": "missing-context",
                 "version": 1,
