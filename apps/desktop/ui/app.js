@@ -543,7 +543,7 @@
         : await engineRequest("change_password", {
             current_password:currentPassword, new_password:newPassword
           });
-      accountSession = browserMode ? result.account_session : result.account_session;
+      accountSession = result.account_session;
       form.reset();
       showResult($("#password-change-result"), "Password updated. Other active sessions have been signed out.", "success");
     } catch (error) {
