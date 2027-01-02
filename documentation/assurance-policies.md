@@ -105,7 +105,7 @@ No applicable customer policy does not grant new permissions. The existing expli
 
 ## Evidence, privacy, and limitations
 
-Policy decisions record the operation, stable reason codes, policy identifiers and versions, enforcement outcome, and approval reference/role when applicable. Applicable allow/approval decisions are first written as a preflight evidence record before the protected agent or tool is invoked. If that durable write fails, the action is not attempted. A later execution record records whether the permitted operation ran. The evidence chain, Evidence Passport, and HTML report include the sanitized decision. Policy edits never rewrite old evidence.
+Policy decisions record the operation, stable reason codes, policy identifiers and versions, enforcement outcome, and approval reference, authenticated customer-local actor ID, and role when applicable. Applicable allow/approval decisions are first written as a preflight evidence record before the protected agent or tool is invoked. If that durable write fails, the action is not attempted. A later execution record records whether the permitted operation ran. The evidence chain, Evidence Passport, and HTML report include the sanitized decision. Policy edits never rewrite old evidence.
 
 Credentials, API keys, raw prompts, tool arguments, and full tool outputs are not copied into policy decision records. Policy documents remain in the selected customer database and are not sent to Thorio.
 
