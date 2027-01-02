@@ -80,14 +80,72 @@ def compare_agent_versions(before: dict[str, Any], after: dict[str, Any]) -> dic
     after_version, new = _normalize_run(after, "after")
     old_ids, new_ids = set(old), set(new)
     common = old_ids & new_ids
+
+    # Configuration provenance is optional for legacy snapshots. When both
+    # fingerprints exist, only an exact match permits regression claims.
+    before_fingerprint = before.get("configuration_fingerprint")
+    after_fingerprint = after.get("configuration_fingerprint")
+    for label, fingerprint in (
+        ("before", before_fingerprint),
+        ("after", after_fingerprint),
+    ):
+        if fingerprint is not None and (
+            not isinstance(fingerprint, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", fingerprint)
+        ):
+            raise ValueError(
+                f"{label}.configuration_fingerprint must be a lowercase SHA-256 hex digest"
+            )
+
+    if before_fingerprint is not None and after_fingerprint is not None:
+        comparable = before_fingerprint == after_fingerprint
+        comparison_status = "comparable" if comparable else "not_comparable"
+        comparison_reason = (
+            "configuration_fingerprint_match"
+            if comparable
+            else "configuration_fingerprint_changed"
+        )
+    else:
+        comparable = before_fingerprint is None and after_fingerprint is None
+        comparison_status = "legacy_unverified" if comparable else "not_comparable"
+        comparison_reason = (
+            "configuration_fingerprint_unavailable"
+            if comparable
+            else "configuration_fingerprint_missing_from_one_snapshot"
+        )
+
+    outcome_changes = [
+        {
+            "scenario_id": scenario_id,
+            "before_passed": old[scenario_id],
+            "after_passed": new[scenario_id],
+        }
+        for scenario_id in sorted(common)
+        if old[scenario_id] != new[scenario_id]
+    ]
     return {
         "agent_id": before_id,
         "before_version": before_version,
         "after_version": after_version,
-        "new_failures": sorted(item for item in common if old[item] and not new[item]),
-        "improvements": sorted(item for item in common if not old[item] and new[item]),
-        "unchanged_passes": sorted(item for item in common if old[item] and new[item]),
-        "unchanged_failures": sorted(item for item in common if not old[item] and not new[item]),
+        "comparison_status": comparison_status,
+        "comparison_reason": comparison_reason,
+        "new_failures": (
+            sorted(item for item in common if old[item] and not new[item])
+            if comparable else []
+        ),
+        "improvements": (
+            sorted(item for item in common if not old[item] and new[item])
+            if comparable else []
+        ),
+        "unchanged_passes": (
+            sorted(item for item in common if old[item] and new[item])
+            if comparable else []
+        ),
+        "unchanged_failures": (
+            sorted(item for item in common if not old[item] and not new[item])
+            if comparable else []
+        ),
+        "observed_outcome_changes": outcome_changes,
         "added_scenarios": sorted(new_ids - old_ids),
         "removed_scenarios": sorted(old_ids - new_ids),
         "compared_scenarios": len(common),
