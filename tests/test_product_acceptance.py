@@ -271,6 +271,30 @@ class ProductAcceptanceTest(unittest.TestCase):
                     {"type": "approval_required", "operation": "live_workflow"},
                 ],
             })
+            prompt_count_before_evidence_failure = len(adapter_prompts)
+            with patch(
+                "verity_engine.bridge.EvidenceStore.append_run",
+                side_effect=OSError("simulated evidence persistence failure"),
+            ):
+                unrecorded_workflow = dispatch(
+                    {
+                        "id": "policy-evidence-failure",
+                        "action": "run_agent_workflow",
+                        "workflow": workflow_fixture,
+                        "agent_id": "acceptance-agent",
+                        "agent_name": "Acceptance Agent",
+                        "agent_version": "1.0",
+                        "base_url": "https://provider.example/v1",
+                        "model": "fixture-model",
+                        "evidence_database_path": str(execution_database),
+                        "user_confirmed": True,
+                    },
+                    principal=owner,
+                    access_store=identity,
+                )
+            self.assertFalse(unrecorded_workflow["ok"])
+            self.assertEqual(adapter_prompts, adapter_prompts[:prompt_count_before_evidence_failure])
+
             with patch("verity_engine.bridge.OpenAICompatibleAdapter", PolicyFixtureAdapter):
                 approved_workflow = dispatch(
                     {
