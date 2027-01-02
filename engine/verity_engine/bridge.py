@@ -45,7 +45,7 @@ _ACTION_FIELDS = {
     "list_security_audit": {"id", "action", "limit"},
     "create_first_owner": {"id", "action", "username", "password"},
     "sign_in": {"id", "action", "username", "password"},
-    "sign_out": {"id", "action", "session_token"},
+    "sign_out": {"id", "action"},
     "recover_owner": {"id", "action", "recovery_code", "new_password"},
     "rotate_owner_recovery_code": {"id", "action"},
     "change_password": {"id", "action", "current_password", "new_password"},
@@ -199,7 +199,9 @@ def dispatch(
             result = {"principal": principal, "session_token": token, "expires_at": expires_at}
         elif action == "sign_out":
             identity = AccessControlStore(WorkspaceStore(data_directory).root)
-            identity.revoke_session(request.get("session_token", ""))
+            if not isinstance(desktop_session_token, str) or not desktop_session_token:
+                raise PermissionError("customer sign-in is required")
+            identity.revoke_session(desktop_session_token)
             result = {"signed_out": True}
         elif action == "recover_owner":
             identity = AccessControlStore(WorkspaceStore(data_directory).root)
