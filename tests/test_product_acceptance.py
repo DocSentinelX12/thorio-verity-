@@ -21,6 +21,128 @@ _ENGINE_DISPATCH = dispatch
 class ProductAcceptanceTest(unittest.TestCase):
     def test_integrated_product_workflows_evidence_regression_and_report_work_together(self):
         from verity_engine import __version__
+        from verity_engine.assurance_policy import (
+            evaluate_assurance_policies,
+            validate_policy_document,
+        )
+        from verity_engine.policy_store import PolicyStore
+
+        with tempfile.TemporaryDirectory() as policy_directory:
+            policy_database = Path(policy_directory) / "policy.sqlite3"
+            policy_store = PolicyStore(policy_database)
+            initial_policy = {
+                "policy_id": "agency-refund-controls",
+                "name": "Agency refund controls",
+                "enabled": True,
+                "scope": {"agent_id": "acceptance-agent"},
+                "rules": [
+                    {"type": "tool_allowlist", "allowed_tools": ["lookup_refund"]},
+                    {"type": "business_constraint", "field": "mode",
+                     "operator": "equals", "value": "simulation"},
+                ],
+            }
+            first_policy = policy_store.save_policy(initial_policy)
+            self.assertEqual(first_policy["version"], 1)
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [first_policy],
+                    {"agent_id": "acceptance-agent", "mode": "simulation",
+                     "operation": "tool_call", "tool_name": "lookup_refund"},
+                )["decision"],
+                "allow",
+            )
+            denied_policy = evaluate_assurance_policies(
+                [first_policy],
+                {"agent_id": "acceptance-agent", "mode": "simulation",
+                 "operation": "tool_call", "tool_name": "delete_customer"},
+            )
+            self.assertEqual(denied_policy["decision"], "deny")
+            self.assertIn("tool_not_allowlisted", denied_policy["reason_codes"])
+            approval_policy = validate_policy_document({
+                "policy_id": "live-approval",
+                "version": 1,
+                "name": "Live approval",
+                "enabled": True,
+                "rules": [{"type": "approval_required", "operation": "live_workflow"}],
+            })
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [approval_policy],
+                    {"operation": "live_workflow", "mode": "live"},
+                )["decision"],
+                "require_approval",
+            )
+            missing_context_policy = validate_policy_document({
+                "policy_id": "missing-context",
+                "version": 1,
+                "name": "Missing context",
+                "enabled": True,
+                "scope": {"agent_id": "acceptance-agent"},
+                "rules": [{"type": "business_constraint", "field": "mode",
+                           "operator": "equals", "value": "simulation"}],
+            })
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [missing_context_policy], {"mode": "simulation"}
+                )["decision"],
+                "indeterminate",
+            )
+            restriction_policy = validate_policy_document({
+                "policy_id": "simulation-only",
+                "version": 1,
+                "name": "Simulation only",
+                "enabled": True,
+                "rules": [{"type": "execution_restriction", "allow_live": False}],
+            })
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [restriction_policy], {"operation": "live_workflow", "mode": "live"}
+                )["decision"],
+                "deny",
+            )
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [restriction_policy], {"operation": "live_workflow", "mode": "simulation"}
+                )["decision"],
+                "allow",
+            )
+            second_policy = policy_store.save_policy({
+                **initial_policy,
+                "name": "Agency refund controls updated",
+            })
+            self.assertEqual(second_policy["version"], 2)
+            self.assertEqual(
+                policy_store.get_policy("agency-refund-controls", version=1)["name"],
+                "Agency refund controls",
+            )
+            self.assertEqual(
+                policy_store.get_policy("agency-refund-controls")["version"], 2
+            )
+            with self.assertRaises(ValueError):
+                policy_store.save_policy({
+                    **initial_policy,
+                    "rules": [{"type": "unknown_rule"}],
+                })
+            self.assertEqual(
+                policy_store.get_policy("agency-refund-controls")["version"], 2
+            )
+            with self.assertRaises(ValueError):
+                validate_policy_document({
+                    "policy_id": "bad-number",
+                    "version": 1,
+                    "name": "Bad number",
+                    "enabled": True,
+                    "rules": [{"type": "business_constraint", "field": "mode",
+                               "operator": "greater_than", "value": "not numeric"}],
+                })
+            sanitized = evaluate_assurance_policies(
+                [first_policy],
+                {"agent_id": "acceptance-agent", "mode": "simulation",
+                 "operation": "tool_call", "tool_name": "lookup_refund",
+                 "api_key": "never-store-this-secret"},
+            )
+            self.assertNotIn("never-store-this-secret", json.dumps(sanitized))
+            self.assertNotIn("api_key", json.dumps(sanitized))
 
         tauri_config = json.loads(
             Path("apps/desktop/src-tauri/tauri.conf.json").read_text(encoding="utf-8")
