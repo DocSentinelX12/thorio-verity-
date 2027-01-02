@@ -17,7 +17,7 @@ A feature is not complete if it only works in isolation or bypasses this shared 
 
 ## 2. One engine, multiple customer-controlled deployment modes
 
-The desktop installation and any future customer-hosted deployment are deployment modes of the same product, not different products.
+The desktop installation, local browser mode, and customer-hosted HTTPS deployment are deployment modes of the same product, not different products.
 
 - Desktop mode runs the shared engine locally, requires customer-local account sign-in for protected operations, and stores project data and evidence locally.
 - Local browser mode serves the same frontend and engine from the customer's computer. It binds only to loopback and uses the same bridge dispatch, customer identity store, workspace grants, database, workflows, and reports as desktop mode.
