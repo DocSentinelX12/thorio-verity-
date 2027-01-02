@@ -632,7 +632,7 @@ def _deployment_settings(
     if os.name != "nt":
         key_mode = stat.S_IMODE(tls_key.stat().st_mode)
         if key_mode & 0o077:
-            raise ValueError("The TLS private key must not be accessible by group or other users; set its permissions to 600.")
+            raise ValueError("The TLS private key must not be accessible by group or other users; set its permissions to mode 600.")
 
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
