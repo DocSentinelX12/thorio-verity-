@@ -364,6 +364,17 @@ def create_handler(
                         account_token, expires_at = access_store.create_session(principal["user_id"])
                         response = {"ok": True, "principal": principal,
                                     "account_session": account_token, "expires_at": expires_at}
+                    elif target == "/api/auth/recover-owner":
+                        recovered = access_store.recover_owner(
+                            request.get("recovery_code"), request.get("new_password")
+                        )
+                        principal = recovered["principal"]
+                        account_token, expires_at = access_store.create_session(principal["user_id"])
+                        response = {
+                            "ok": True, "principal": principal,
+                            "account_session": account_token, "expires_at": expires_at,
+                            "recovery_code": recovered["recovery_code"],
+                        }
                     elif target == "/api/auth/users":
                         actor = access_store.resolve_session(self.headers.get("X-Thorio-Account", ""))
                         user = access_store.create_user(
