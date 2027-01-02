@@ -826,7 +826,7 @@ def dispatch(
                 def record_policy_decision(
                     decision: dict[str, Any], operation: str, *,
                     outcome: str, tool_name: str | None = None,
-                    approved: bool = False,
+                    approved: bool = False, approval_reference: str | None = None,
                 ) -> None:
                     if not decision.get("policy_versions"):
                         return
@@ -841,7 +841,7 @@ def dispatch(
                     if tool_name is not None:
                         entry["tool_name"] = tool_name
                     if approved:
-                        entry["approval_reference"] = uuid.uuid4().hex
+                        entry["approval_reference"] = approval_reference or uuid.uuid4().hex
                         entry["approval_actor_role"] = principal["role"]
                     policy_decisions.append(entry)
 
@@ -961,6 +961,8 @@ def dispatch(
                             outcome="blocked", tool_name=tool_name,
                         )
                         raise PermissionError("customer assurance policy blocked this tool call")
+                    approved = False
+                    approval_reference = None
                     if tool_decision["decision"] == "require_approval":
                         # The operator confirmed this complete workflow, and
                         # this exact tool name was declared in its definition.
@@ -970,23 +972,38 @@ def dispatch(
                                 outcome="approval_missing", tool_name=tool_name,
                             )
                             raise PermissionError("this tool call requires explicit scoped approval")
+                        approved = True
+                        approval_reference = uuid.uuid4().hex
+                    if tool_decision.get("policy_versions"):
+                        _persist_policy_preflight(
+                            database, tool_decision, "live_tool_call",
+                            workflow["id"] + ":" + tool_name,
+                            tool_name=tool_name,
+                            approval_reference=approval_reference,
+                            approval_actor_role=principal["role"] if approved else None,
+                        )
+                    try:
+                        session = ensure_workflow_mcp_session()
+                        result = session.call_tool_in_session(
+                            tool_name,
+                            arguments,
+                            allowlisted_tools=allowed_tools,
+                            user_confirmed=True,
+                        )
+                    except Exception:
                         record_policy_decision(
                             tool_decision, "live_tool_call",
-                            outcome="approved_and_executed",
-                            tool_name=tool_name, approved=True,
+                            outcome="allowed_but_not_executed", tool_name=tool_name,
+                            approved=approved, approval_reference=approval_reference,
                         )
-                    else:
-                        record_policy_decision(
-                            tool_decision, "live_tool_call",
-                            outcome="allowed_and_executed", tool_name=tool_name,
-                        )
-                    session = ensure_workflow_mcp_session()
-                    return session.call_tool_in_session(
-                        tool_name,
-                        arguments,
-                        allowlisted_tools=allowed_tools,
-                        user_confirmed=True,
+                        raise
+                    record_policy_decision(
+                        tool_decision, "live_tool_call",
+                        outcome="approved_and_executed" if approved else "allowed_and_executed",
+                        tool_name=tool_name, approved=approved,
+                        approval_reference=approval_reference,
                     )
+                    return result
 
                 result = run_workflow(
                     workflow,
