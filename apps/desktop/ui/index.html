@@ -23,6 +23,22 @@
         <button id="account-submit" class="primary-button" type="submit">Create administrator</button>
         <p id="account-error" class="auth-error" role="alert"></p>
       </form>
+      <button id="account-recover-toggle" class="subtle-button" type="button">Recover owner account</button>
+      <form id="account-recovery-form" hidden>
+        <label for="account-recovery-input">One-time owner recovery code</label>
+        <input id="account-recovery-input" autocomplete="off" spellcheck="false" required>
+        <label for="account-recovery-password">New owner password</label>
+        <input id="account-recovery-password" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
+        <button id="account-recovery-submit" class="primary-button" type="submit">Reset owner password</button>
+        <p id="account-recovery-error" class="auth-error" role="alert"></p>
+      </form>
+      <div id="account-recovery-result" hidden>
+        <h2>Save your owner recovery code</h2>
+        <p class="muted small">This code is shown only once. Store it somewhere private and separate from this computer. It can reset the owner password if you are locked out.</p>
+        <code id="account-recovery-code" class="recovery-code"></code>
+        <button id="account-recovery-copy" class="subtle-button" type="button">Copy recovery code</button>
+        <button id="account-recovery-continue" class="primary-button" type="button">I've saved it, continue</button>
+      </div>
       <p class="muted small">Passwords must be at least 12 characters. Thorio does not receive or store your account details.</p>
     </div>
   </section>
