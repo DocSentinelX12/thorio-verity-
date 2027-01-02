@@ -1429,9 +1429,13 @@ for line in sys.stdin:
                     "new_password": "browser-tester-reset-password-2",
                 }, account=setup_response["account_session"])
                 account_token = browser_tester_login["account_session"]
-                with self.assertRaises(urllib.error.HTTPError) as reset_session_denied:
-                    browser_post({"id": "browser-reset-session-denied", "action": "health"})
-                self.assertEqual(reset_session_denied.exception.code, 403)
+                # Health is intentionally available to every signed-in role, so it
+                # cannot prove session revocation. Resolve the exact pre-reset
+                # browser session against the same customer account store instead.
+                with self.assertRaises(PermissionError):
+                    AccessControlStore(browser_data).resolve_session(
+                        browser_tester_login["account_session"]
+                    )
                 browser_tester_login = browser_auth_post("/api/auth/login", {
                     "username": "browser-tester",
                     "password": "browser-tester-reset-password-2",
