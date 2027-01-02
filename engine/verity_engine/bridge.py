@@ -897,6 +897,13 @@ def dispatch(
                         workflow_decision, "live_workflow",
                         outcome="allowed_and_executed",
                     )
+                if policy_decisions:
+                    preflight_entry = policy_decisions[-1]
+                    _persist_policy_preflight(
+                        database, workflow_decision, "live_workflow", workflow["id"],
+                        approval_reference=preflight_entry.get("approval_reference"),
+                        approval_actor_role=preflight_entry.get("approval_actor_role"),
+                    )
 
                 def ensure_workflow_mcp_session() -> StdioMCPClient:
                     if mcp_settings is None:
