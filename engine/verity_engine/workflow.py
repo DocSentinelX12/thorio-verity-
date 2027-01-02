@@ -356,6 +356,7 @@ def run_workflow(
     agent_metadata: dict[str, str],
     tool_executor: Callable[[str, dict[str, Any], list[str]], dict[str, Any]] | None = None,
     agent_timeout_seconds: float = 45.0,
+    policy_decisions: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Execute one workflow and append one sanitized record to the shared store."""
     validate_workflow(workflow, agent_timeout_seconds=agent_timeout_seconds)
@@ -637,12 +638,14 @@ def run_workflow(
         "checks": evidence_checks,
         "agent": agent_metadata,
         "workflow_steps": events,
+        **({"policy_decisions": policy_decisions} if policy_decisions else {}),
     })
     return {
         "workflow_id": workflow["id"],
         "workflow_complete": complete,
         "passed": passed,
         "steps": events,
+        "policy_decisions": list(policy_decisions or []),
         "evidence": {
             "run_id": evidence["run_id"],
             "record_hash": evidence["record_hash"],
