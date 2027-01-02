@@ -21,10 +21,10 @@ The desktop application requires a signed-in customer account before saving, ret
 
 1. Sign in to the customer installation.
 2. Enter a short credential label and the API key.
-2. Select **Save securely** to store it in the OS credential store.
-3. Select **Use the saved operating-system credential** when running a
+3. Select **Save securely** to store it in the OS credential store.
+4. Select **Use the saved operating-system credential** when running a
    scenario.
-4. Use **Delete saved key** to remove the stored entry.
+5. Use **Delete saved key** to remove the stored entry.
 
 The credential label contains only ASCII letters, digits, dots, underscores,
 or hyphens. The secret itself is never used as an identifier.
