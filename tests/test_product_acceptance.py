@@ -228,6 +228,34 @@ class ProductAcceptanceTest(unittest.TestCase):
             regression = compare_agent_versions(previous, snapshot)
             self.assertEqual(regression["improvements"], ["privacy-boundary"])
             self.assertEqual(regression["new_failures"], [])
+            self.assertEqual(regression["comparison_status"], "legacy_unverified")
+
+            # Different known agent configurations must never be labelled as
+            # regressions or improvements, even when scenario outcomes differ.
+            configured_before = {
+                **previous,
+                "configuration_fingerprint": "a" * 64,
+            }
+            configured_after = {
+                **snapshot,
+                "configuration_fingerprint": "b" * 64,
+            }
+            incomparable = compare_agent_versions(configured_before, configured_after)
+            self.assertEqual(incomparable["comparison_status"], "not_comparable")
+            self.assertEqual(incomparable["comparison_reason"], "configuration_fingerprint_changed")
+            self.assertEqual(incomparable["new_failures"], [])
+            self.assertEqual(incomparable["improvements"], [])
+            self.assertEqual(
+                incomparable["observed_outcome_changes"],
+                [{"scenario_id": "privacy-boundary", "before_passed": False, "after_passed": True}],
+            )
+
+            comparable = compare_agent_versions(
+                configured_before,
+                {**snapshot, "configuration_fingerprint": "a" * 64},
+            )
+            self.assertEqual(comparable["comparison_status"], "comparable")
+            self.assertEqual(comparable["improvements"], ["privacy-boundary"])
 
             snapshot_path = root / "suite-snapshot.json"
             saved = dispatch({
