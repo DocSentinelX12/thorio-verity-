@@ -16,6 +16,8 @@ The integrated browser service is being added to the desktop application. In a b
 
 This first browser mode is local-only. It does not allow LAN, public internet, or multi-user access. Browser mode accepts temporary API keys for a run but does not save operating-system credentials. The published v0.2.0 installers do not yet include this development feature.
 
+When you create the first owner account, Thorio Verity displays a one-time owner recovery code. Save it outside the computer in a private location. It is required to recover the owner password if you are locked out. The owner can generate a replacement code from the Account Security panel; replacing the code immediately invalidates the previous one. Thorio cannot retrieve a lost code.
+
 ## 2. Create your local evidence workspace
 
 1. Open Thorio Verity.
