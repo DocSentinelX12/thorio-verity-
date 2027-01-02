@@ -34,6 +34,7 @@ from .tool_audit import evaluate_tool_usage_policy
 from .trace_io import load_otlp_json
 from .passport import verify_passport, write_passport
 from .workflow import run_workflow, validate_workflow
+from .policy_store import PolicyStore
 
 _MAX_REQUEST_BYTES = 1024 * 1024
 _MAX_RESPONSE_BYTES = 5 * 1024 * 1024
@@ -43,6 +44,9 @@ _ACTION_FIELDS = {
     "health": {"id", "action"},
     "identity_status": {"id", "action"},
     "list_security_audit": {"id", "action", "limit"},
+    "list_assurance_policies": {"id", "action", "database_path"},
+    "get_assurance_policy": {"id", "action", "database_path", "policy_id", "version"},
+    "save_assurance_policy": {"id", "action", "database_path", "policy"},
     "create_first_owner": {"id", "action", "username", "password"},
     "sign_in": {"id", "action", "username", "password"},
     "sign_out": {"id", "action"},
@@ -182,12 +186,25 @@ def dispatch(
             "list_evidence", "verify_evidence", "backup_evidence_store",
             "export_passport", "export_report", "evaluate_response",
             "run_agent_scenario", "run_agent_suite", "run_agent_workflow",
+            "list_assurance_policies", "get_assurance_policy", "save_assurance_policy",
         }:
             selected = WorkspaceStore(data_directory).open_workspace(workspace_id)
             for database_field in ("database_path", "evidence_database_path"):
                 if database_field in request:
                     request[database_field] = selected["database_path"]
-        if action == "list_security_audit":
+        if action == "list_assurance_policies":
+            database = _existing_database(request.get("database_path"))
+            result = {"policies": PolicyStore(database).list_policies()}
+        elif action == "get_assurance_policy":
+            database = _existing_database(request.get("database_path"))
+            policy = PolicyStore(database).get_policy(
+                request.get("policy_id"), version=request.get("version")
+            )
+            result = {"policy": policy}
+        elif action == "save_assurance_policy":
+            database = _existing_database(request.get("database_path"))
+            result = {"policy": PolicyStore(database).save_policy(request.get("policy"))}
+        elif action == "list_security_audit":
             if principal is None or access_store is None:
                 raise PermissionError("customer administrator authentication is required")
             result = {"events": access_store.list_security_audit(
