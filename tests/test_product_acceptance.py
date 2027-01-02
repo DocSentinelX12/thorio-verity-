@@ -1784,7 +1784,7 @@ for line in sys.stdin:
                 self.assertFalse(duplicate_owner["ok"])
                 self.assertEqual(duplicate_owner["error"]["code"], "permission_denied")
 
-                identity = AccessControlStore(workspace_root)
+                identity = AccessControlStore(identity_root)
                 recovery_identity = AccessControlStore(root / "owner-recovery")
                 recovery_setup = recovery_identity.create_first_owner(
                     "recoverable-owner", "owner-initial-password-strong-1"
