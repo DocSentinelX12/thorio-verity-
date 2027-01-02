@@ -157,7 +157,7 @@ class EvidenceStore:
             for index, decision in enumerate(decisions):
                 allowed_decision_fields = {
                     "decision", "reason_codes", "policy_versions", "operation",
-                    "workflow_id", "tool_name", "enforcement_outcome",
+                    "operation_id", "tool_name", "enforcement_outcome",
                     "approval_reference", "approval_actor_role",
                 }
                 if not isinstance(decision, dict) or set(decision) - allowed_decision_fields:
@@ -168,9 +168,9 @@ class EvidenceStore:
                 operation = decision.get("operation")
                 if operation not in {"live_workflow", "live_tool_call", "live_scenario", "live_suite"}:
                     raise ValueError(f"policy_decisions[{index}].operation is invalid")
-                workflow_id = decision.get("workflow_id")
-                if not isinstance(workflow_id, str) or not workflow_id or len(workflow_id) > 128:
-                    raise ValueError(f"policy_decisions[{index}].workflow_id is invalid")
+                operation_id = decision.get("operation_id")
+                if not isinstance(operation_id, str) or not operation_id or len(operation_id) > 128:
+                    raise ValueError(f"policy_decisions[{index}].operation_id is invalid")
                 reason_codes = decision.get("reason_codes")
                 if (
                     not isinstance(reason_codes, list) or len(reason_codes) > 100
@@ -208,7 +208,7 @@ class EvidenceStore:
                     "reason_codes": sorted(set(reason_codes)),
                     "policy_versions": safe_versions,
                     "operation": operation,
-                    "workflow_id": workflow_id,
+                    "operation_id": operation_id,
                     "enforcement_outcome": outcome,
                 }
                 if tool_name is not None:
