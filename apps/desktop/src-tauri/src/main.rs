@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
@@ -199,15 +199,49 @@ fn pick_save_file(kind: String) -> Result<Option<String>, String> {
         .map(|path| path.to_string_lossy().into_owned()))
 }
 
+fn authorize_credential_access(
+    app: AppHandle,
+    account_session: &str,
+    workspace_id: Option<Value>,
+) -> Result<(), String> {
+    let response = engine_request(
+        app,
+        json!({
+            "id": "credential-access-check",
+            "action": "manage_credentials",
+            "account_session": account_session,
+            "workspace_id": workspace_id,
+        }),
+    )?;
+    if response.get("ok") != Some(&Value::Bool(true)) {
+        return Err("Customer account is not authorized to manage saved credentials.".to_string());
+    }
+    Ok(())
+}
+
 #[tauri::command]
-fn save_agent_credential(id: String, mut secret: String) -> Result<(), String> {
+fn save_agent_credential(
+    app: AppHandle,
+    id: String,
+    mut secret: String,
+    account_session: String,
+) -> Result<(), String> {
+    if let Err(error) = authorize_credential_access(app, &account_session, None) {
+        secret.zeroize();
+        return Err(error);
+    }
     let result = credential_vault::save(&id, &secret);
     secret.zeroize();
     result
 }
 
 #[tauri::command]
-fn delete_agent_credential(id: String) -> Result<(), String> {
+fn delete_agent_credential(
+    app: AppHandle,
+    id: String,
+    account_session: String,
+) -> Result<(), String> {
+    authorize_credential_access(app, &account_session, None)?;
     credential_vault::delete(&id)
 }
 
@@ -228,6 +262,12 @@ fn engine_request(app: AppHandle, mut request: Value) -> Result<Value, String> {
             .transpose()?;
 
         if let Some(credential_id) = credential_id {
+            let session = request
+                .get("account_session")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "Customer sign-in is required before using a saved credential.".to_string())?;
+            let workspace_id = request.get("workspace_id").cloned();
+            authorize_credential_access(app.clone(), session, workspace_id)?;
             let has_temporary_key = request.get("api_key").map_or(false, |value| {
                 if value.is_null() {
                     false
