@@ -22,6 +22,9 @@ _ROLES = {"owner", "administrator", "tester", "reviewer"}
 _ACTION_PERMISSIONS = {
     "health": "view",
     "list_security_audit": "view",
+    "list_assurance_policies": "view",
+    "get_assurance_policy": "view",
+    "save_assurance_policy": "manage_assurance_policies",
     "rotate_owner_recovery_code": "manage_users",
     "change_password": "view",
     "manage_credentials": "configure",
