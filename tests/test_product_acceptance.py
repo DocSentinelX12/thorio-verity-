@@ -144,6 +144,146 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertNotIn("never-store-this-secret", json.dumps(sanitized))
             self.assertNotIn("api_key", json.dumps(sanitized))
 
+            # Exercise the authenticated bridge boundary: denied live workflows
+            # and direct MCP calls must not reach their external adapters.
+            execution_database = Path(policy_directory) / "execution.sqlite3"
+            execution_evidence = EvidenceStore(execution_database)
+            execution_policies = PolicyStore(execution_database)
+            identity = AccessControlStore(Path(policy_directory) / "identity")
+            owner = identity.create_first_owner(
+                "policy-owner", "policy-owner-password-1"
+            )
+            workflow_fixture = {
+                "id": "policy-gated-workflow",
+                "steps": [
+                    {
+                        "id": "agent-step", "type": "agent",
+                        "input": "Complete the task.",
+                        "checks": [{"type": "contains", "value": "done"}],
+                        "next": "finish",
+                    },
+                    {"id": "finish", "type": "end"},
+                ],
+            }
+            adapter_prompts = []
+
+            class PolicyFixtureAdapter:
+                def __init__(self, *, base_url, model, api_key=None, timeout_seconds=45.0):
+                    pass
+
+                def run(self, prompt):
+                    adapter_prompts.append(prompt)
+                    return "done"
+
+            execution_policies.save_policy({
+                "policy_id": "live-execution",
+                "name": "Block live execution",
+                "enabled": True,
+                "rules": [{"type": "execution_restriction", "allow_live": False}],
+            })
+            denied_workflow = dispatch(
+                {
+                    "id": "policy-denied-workflow",
+                    "action": "run_agent_workflow",
+                    "workflow": workflow_fixture,
+                    "agent_id": "acceptance-agent",
+                    "agent_name": "Acceptance Agent",
+                    "agent_version": "1.0",
+                    "base_url": "https://provider.example/v1",
+                    "model": "fixture-model",
+                    "evidence_database_path": str(execution_database),
+                    "user_confirmed": True,
+                },
+                principal=owner,
+                access_store=identity,
+            )
+            self.assertTrue(denied_workflow["ok"], denied_workflow)
+            self.assertFalse(denied_workflow["result"]["passed"])
+            self.assertEqual(adapter_prompts, [])
+            self.assertEqual(
+                denied_workflow["result"]["policy_decisions"][0]["enforcement_outcome"],
+                "blocked",
+            )
+
+            execution_policies.save_policy({
+                "policy_id": "live-execution",
+                "name": "Require approval for live execution",
+                "enabled": True,
+                "rules": [
+                    {"type": "execution_restriction", "allow_live": True},
+                    {"type": "approval_required", "operation": "live_workflow"},
+                ],
+            })
+            with patch("verity_engine.bridge.OpenAICompatibleAdapter", PolicyFixtureAdapter):
+                approved_workflow = dispatch(
+                    {
+                        "id": "policy-approved-workflow",
+                        "action": "run_agent_workflow",
+                        "workflow": workflow_fixture,
+                        "agent_id": "acceptance-agent",
+                        "agent_name": "Acceptance Agent",
+                        "agent_version": "1.0",
+                        "base_url": "https://provider.example/v1",
+                        "model": "fixture-model",
+                        "evidence_database_path": str(execution_database),
+                        "user_confirmed": True,
+                    },
+                    principal=owner,
+                    access_store=identity,
+                )
+            self.assertTrue(approved_workflow["ok"], approved_workflow)
+            self.assertTrue(approved_workflow["result"]["passed"])
+            self.assertEqual(adapter_prompts, ["Complete the task."])
+            approval_record = approved_workflow["result"]["policy_decisions"][0]
+            self.assertEqual(approval_record["enforcement_outcome"], "approved_and_executed")
+            self.assertEqual(approval_record["approval_actor_role"], "owner")
+            self.assertTrue(approval_record["approval_reference"])
+            approved_evidence = execution_evidence.get_run(
+                approved_workflow["result"]["evidence"]["run_id"]
+            )
+            self.assertEqual(
+                approved_evidence["result"]["policy_decisions"][0]["enforcement_outcome"],
+                "approved_and_executed",
+            )
+            passport = build_passport(approved_evidence)
+            self.assertTrue(verify_passport(passport)["valid"])
+
+            execution_policies.save_policy({
+                "policy_id": "tool-allowlist",
+                "name": "Only permit approved MCP tools",
+                "enabled": True,
+                "rules": [{"type": "tool_allowlist", "allowed_tools": ["read_customer"]}],
+            })
+            tool_called = []
+
+            class NeverCallMCP:
+                def __init__(self, **kwargs):
+                    pass
+
+                def call_tool(self, *args, **kwargs):
+                    tool_called.append(args)
+                    return {"is_error": False, "content": []}
+
+            with patch("verity_engine.bridge.StdioMCPClient", NeverCallMCP):
+                denied_tool = dispatch(
+                    {
+                        "id": "policy-denied-tool",
+                        "action": "call_mcp_tool",
+                        "command": ["fixture-mcp"],
+                        "env": {},
+                        "tool_name": "delete_customer",
+                        "arguments": {},
+                        "allowed_tools": ["delete_customer"],
+                        "user_confirmed": True,
+                        "evidence_database_path": str(execution_database),
+                    },
+                    principal=owner,
+                    access_store=identity,
+                )
+            self.assertFalse(denied_tool["ok"])
+            self.assertEqual(denied_tool["error"]["code"], "permission_denied")
+            self.assertEqual(tool_called, [])
+
         tauri_config = json.loads(
             Path("apps/desktop/src-tauri/tauri.conf.json").read_text(encoding="utf-8")
         )
