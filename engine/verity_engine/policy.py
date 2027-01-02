@@ -40,3 +40,18 @@ def evaluate_tool_allowlist(tool_name: Any, allowed_tools: Any) -> dict[str, Any
         "reason": "tool_allowlisted",
         "tool_name": name,
     }
+
+
+
+def validate_policy_document(document: Any, *, assigned_version: int | None = None) -> dict[str, Any]:
+    """Compatibility export for the shared assurance policy document validator."""
+    from .assurance_policy import validate_policy_document as validate
+
+    return validate(document, assigned_version=assigned_version)
+
+
+def evaluate_assurance_policies(policies: Any, context: Any) -> dict[str, Any]:
+    """Compatibility export for the shared deterministic policy evaluator."""
+    from .assurance_policy import evaluate_assurance_policies as evaluate
+
+    return evaluate(policies, context)
