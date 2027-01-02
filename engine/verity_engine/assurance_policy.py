@@ -17,7 +17,8 @@ _BUSINESS_OPERATORS = {
     "less_than", "less_than_or_equal", "greater_than", "greater_than_or_equal",
 }
 _APPROVAL_OPERATIONS = {"live_workflow", "live_tool_call", "live_scenario", "live_suite"}
-_MAX_RULES = 100\n_MAX_POLICIES = 100
+_MAX_RULES = 100
+_MAX_POLICIES = 100
 
 
 def _plain_text(value: Any, field: str, maximum: int) -> str:
