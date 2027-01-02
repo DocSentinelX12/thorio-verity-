@@ -1217,11 +1217,14 @@ for line in sys.stdin:
                     "/api/auth/owner-recovery-code", {}, account=account_token
                 )
                 self.assertTrue(rotated_recovery["ok"], rotated_recovery)
-                with self.assertRaises(urllib.error.HTTPError):
-                    browser_auth_post("/api/auth/recover-owner", {
-                        "recovery_code": initial_browser_recovery_code,
-                        "new_password": "browser-owner-stale-password-1",
-                    }, account="")
+                stale_browser_recovery = browser_auth_post("/api/auth/recover-owner", {
+                    "recovery_code": initial_browser_recovery_code,
+                    "new_password": "browser-owner-stale-password-1",
+                }, account="")
+                self.assertFalse(stale_browser_recovery["ok"], stale_browser_recovery)
+                self.assertEqual(
+                    stale_browser_recovery["error"]["code"], "permission_denied"
+                )
                 browser_recovered = browser_auth_post("/api/auth/recover-owner", {
                     "recovery_code": rotated_recovery["recovery_code"],
                     "new_password": "browser-owner-recovered-password-1",
