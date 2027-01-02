@@ -64,6 +64,12 @@ class PolicyStore:
                 "SELECT MAX(version) AS latest FROM assurance_policy_versions WHERE policy_id = ?",
                 (policy_id,),
             ).fetchone()
+            if row["latest"] is None:
+                count = connection.execute(
+                    "SELECT COUNT(DISTINCT policy_id) AS total FROM assurance_policy_versions"
+                ).fetchone()["total"]
+                if count >= 100:
+                    raise ValueError("customer installation supports at most 100 assurance policies")
             next_version = (row["latest"] or 0) + 1
             normalized = validate_policy_document(
                 document, assigned_version=next_version
