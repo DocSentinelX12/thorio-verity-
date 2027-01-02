@@ -845,6 +845,25 @@ def dispatch(
                     raise PermissionError("customer assurance policy blocked this tool call")
                 if policy_decision["decision"] == "require_approval":
                     if request.get("user_confirmed") is not True or principal is None:
+                        if policy_decision.get("policy_versions"):
+                            EvidenceStore(database).append_run({
+                                "scenario_id": "mcp-policy-" + uuid.uuid4().hex,
+                                "passed": False,
+                                "checks": [{
+                                    "index": 0, "type": "policy_decision",
+                                    "expected": "MCP tool call has explicit operator approval",
+                                    "passed": False,
+                                }],
+                                "policy_decisions": [{
+                                    "decision": policy_decision["decision"],
+                                    "reason_codes": policy_decision["reason_codes"],
+                                    "policy_versions": policy_decision["policy_versions"],
+                                    "operation": "live_tool_call",
+                                    "workflow_id": str(request_id),
+                                    "tool_name": tool_name,
+                                    "enforcement_outcome": "approval_missing",
+                                }],
+                            })
                         raise PermissionError("this tool call requires explicit authenticated operator approval")
                     outcome = "approved_and_executed"
                     approval_fields = {
