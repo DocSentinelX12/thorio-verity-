@@ -579,11 +579,11 @@ def dispatch(
                     policy_entry["enforcement_outcome"] = "approved_and_executed"
                     policy_entry["approval_reference"] = uuid.uuid4().hex
                     policy_entry["approval_actor_role"] = principal["role"]
-                if scenario_decision["decision"] not in {"deny", "indeterminate"}:
+                if scenario_decision["decision"] not in {"deny", "indeterminate"} and scenario_policy_decisions:
                     _persist_policy_preflight(
                         database, scenario_decision, "live_scenario", str(request_id),
-                        approval_reference=policy_entry.get("approval_reference"),
-                        approval_actor_role=policy_entry.get("approval_actor_role"),
+                        approval_reference=scenario_policy_decisions[-1].get("approval_reference"),
+                        approval_actor_role=scenario_policy_decisions[-1].get("approval_actor_role"),
                     )
                 scenario_policy_decisions.append(policy_entry)
             if scenario_decision["decision"] in {"deny", "indeterminate"}:
@@ -712,11 +712,11 @@ def dispatch(
                     policy_entry["enforcement_outcome"] = "approved_and_executed"
                     policy_entry["approval_reference"] = uuid.uuid4().hex
                     policy_entry["approval_actor_role"] = principal["role"]
-                if suite_decision["decision"] not in {"deny", "indeterminate"}:
+                if suite_decision["decision"] not in {"deny", "indeterminate"} and suite_policy_decisions:
                     _persist_policy_preflight(
                         database, suite_decision, "live_suite", str(request_id),
-                        approval_reference=policy_entry.get("approval_reference"),
-                        approval_actor_role=policy_entry.get("approval_actor_role"),
+                        approval_reference=suite_policy_decisions[-1].get("approval_reference"),
+                        approval_actor_role=suite_policy_decisions[-1].get("approval_actor_role"),
                     )
                 suite_policy_decisions.append(policy_entry)
             if suite_decision["decision"] in {"deny", "indeterminate"}:
