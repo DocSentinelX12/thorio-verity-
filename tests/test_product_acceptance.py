@@ -64,6 +64,44 @@ class ProductAcceptanceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             database = root / "acceptance.sqlite3"
+            # All legacy end-to-end operations now run as a real signed-in
+            # customer owner. Resolve the default data directory on each call
+            # so the isolated agency-workspace section below gets its own
+            # customer identity rather than sharing another test installation.
+            from verity_engine.workspace_store import WorkspaceStore
+            raw_dispatch = dispatch
+            owner_sessions = {}
+
+            def dispatch(request, **kwargs):
+                if kwargs.get("data_directory") is not None:
+                    return raw_dispatch(request, **kwargs)
+                customer_root = WorkspaceStore(None).root
+                root_key = str(customer_root)
+                token = owner_sessions.get(root_key)
+                if token is None:
+                    status = raw_dispatch({
+                        "id": "acceptance-owner-status", "action": "identity_status"
+                    }, data_directory=customer_root)
+                    if status["result"]["setup_required"]:
+                        setup = raw_dispatch({
+                            "id": "acceptance-owner-setup", "action": "create_first_owner",
+                            "username": "acceptance-owner",
+                            "password": "acceptance-owner-password-1",
+                        }, data_directory=customer_root)
+                        self.assertTrue(setup["ok"], setup)
+                    login = raw_dispatch({
+                        "id": "acceptance-owner-login", "action": "sign_in",
+                        "username": "acceptance-owner",
+                        "password": "acceptance-owner-password-1",
+                    }, data_directory=customer_root)
+                    self.assertTrue(login["ok"], login)
+                    token = login["result"]["session_token"]
+                    owner_sessions[root_key] = token
+                return raw_dispatch(
+                    {**request, "account_session": token},
+                    data_directory=customer_root,
+                )
+
             created = dispatch({
                 "id": "create",
                 "action": "create_evidence_store",
@@ -1722,26 +1760,27 @@ for line in sys.stdin:
                 # Customer-owned identity, role grants, workspace isolation,
                 # session validation, revocation, and security audit are part
                 # of this same end-to-end product acceptance flow.
-                identity_status = dispatch({
+                identity_root = root / "identity-bootstrap"
+                identity_status = raw_dispatch({
                     "id": "identity-status-before-setup",
                     "action": "identity_status",
-                })
+                }, data_directory=identity_root)
                 self.assertTrue(identity_status["ok"], identity_status)
                 self.assertTrue(identity_status["result"]["setup_required"])
-                first_owner = dispatch({
+                first_owner = raw_dispatch({
                     "id": "identity-create-owner",
                     "action": "create_first_owner",
                     "username": "agency-owner",
                     "password": "owner-password-strong-1",
-                })
+                }, data_directory=identity_root)
                 self.assertTrue(first_owner["ok"], first_owner)
                 self.assertEqual(first_owner["result"]["role"], "owner")
-                duplicate_owner = dispatch({
+                duplicate_owner = raw_dispatch({
                     "id": "identity-create-second-owner",
                     "action": "create_first_owner",
                     "username": "second-owner",
                     "password": "another-password-strong-1",
-                })
+                }, data_directory=identity_root)
                 self.assertFalse(duplicate_owner["ok"])
                 self.assertEqual(duplicate_owner["error"]["code"], "permission_denied")
 
