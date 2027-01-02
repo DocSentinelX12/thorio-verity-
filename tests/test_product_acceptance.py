@@ -1135,6 +1135,117 @@ for line in sys.stdin:
                 ["started"],
             )
 
+            # Desktop mode uses the same customer-local identity store,
+            # password recovery, session revocation, and workspace grants as
+            # customer-hosted browser mode.
+            desktop_data = root / "desktop-auth-data"
+            desktop_status = dispatch({
+                "id": "desktop-identity-status", "action": "identity_status"
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_status["ok"], desktop_status)
+            self.assertTrue(desktop_status["result"]["setup_required"])
+            unauthenticated_desktop = dispatch({
+                "id": "desktop-unauthenticated", "action": "list_workspaces"
+            }, data_directory=desktop_data)
+            self.assertEqual(
+                unauthenticated_desktop["error"]["code"], "permission_denied"
+            )
+            desktop_owner = dispatch({
+                "id": "desktop-create-owner", "action": "create_first_owner",
+                "username": "desktop-owner", "password": "desktop-owner-password-1",
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_owner["ok"], desktop_owner)
+            self.assertTrue(desktop_owner["result"]["recovery_code"])
+            desktop_login = dispatch({
+                "id": "desktop-owner-login", "action": "sign_in",
+                "username": "desktop-owner", "password": "desktop-owner-password-1",
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_login["ok"], desktop_login)
+            desktop_owner_token = desktop_login["result"]["session_token"]
+            desktop_rotation = dispatch({
+                "id": "desktop-recovery-rotate", "action": "rotate_owner_recovery_code",
+                "account_session": desktop_owner_token,
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_rotation["ok"], desktop_rotation)
+            stale_desktop_recovery = dispatch({
+                "id": "desktop-recovery-stale", "action": "recover_owner",
+                "recovery_code": desktop_owner["result"]["recovery_code"],
+                "new_password": "desktop-owner-stale-password-1",
+            }, data_directory=desktop_data)
+            self.assertEqual(stale_desktop_recovery["error"]["code"], "permission_denied")
+            desktop_recovered = dispatch({
+                "id": "desktop-recovery-valid", "action": "recover_owner",
+                "recovery_code": desktop_rotation["result"]["recovery_code"],
+                "new_password": "desktop-owner-recovered-password-1",
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_recovered["ok"], desktop_recovered)
+            with self.assertRaises(PermissionError):
+                AccessControlStore(desktop_data).resolve_session(desktop_owner_token)
+            desktop_owner_token = desktop_recovered["result"]["session_token"]
+            desktop_password_change = dispatch({
+                "id": "desktop-password-change", "action": "change_password",
+                "account_session": desktop_owner_token,
+                "current_password": "desktop-owner-recovered-password-1",
+                "new_password": "desktop-owner-final-password-1",
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_password_change["ok"], desktop_password_change)
+            desktop_owner_token = desktop_password_change["result"]["account_session"]
+
+            desktop_client_one = dispatch({
+                "id": "desktop-client-one", "action": "create_workspace",
+                "name": "Desktop Client One", "account_session": desktop_owner_token,
+            }, data_directory=desktop_data)
+            desktop_client_two = dispatch({
+                "id": "desktop-client-two", "action": "create_workspace",
+                "name": "Desktop Client Two", "account_session": desktop_owner_token,
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_client_one["ok"], desktop_client_one)
+            self.assertTrue(desktop_client_two["ok"], desktop_client_two)
+            desktop_identity = AccessControlStore(desktop_data)
+            desktop_tester = desktop_identity.create_user(
+                desktop_recovered["result"]["principal"]["user_id"],
+                "desktop-tester", "desktop-tester-password-1", "tester",
+            )
+            desktop_identity.set_workspace_access(
+                desktop_recovered["result"]["principal"]["user_id"],
+                desktop_tester["user_id"],
+                desktop_client_one["result"]["workspace_id"],
+                True,
+            )
+            desktop_tester_login = dispatch({
+                "id": "desktop-tester-login", "action": "sign_in",
+                "username": "desktop-tester", "password": "desktop-tester-password-1",
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_tester_login["ok"], desktop_tester_login)
+            desktop_tester_token = desktop_tester_login["result"]["session_token"]
+            desktop_visible = dispatch({
+                "id": "desktop-tester-visible", "action": "list_workspaces",
+                "account_session": desktop_tester_token,
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_visible["ok"], desktop_visible)
+            self.assertEqual(
+                [item["workspace_id"] for item in desktop_visible["result"]["workspaces"]],
+                [desktop_client_one["result"]["workspace_id"]],
+            )
+            desktop_cross_client = dispatch({
+                "id": "desktop-cross-client", "action": "list_evidence",
+                "account_session": desktop_tester_token,
+                "workspace_id": desktop_client_two["result"]["workspace_id"],
+                "database_path": desktop_client_two["result"]["database_path"],
+                "limit": 100,
+            }, data_directory=desktop_data)
+            self.assertEqual(desktop_cross_client["error"]["code"], "permission_denied")
+            desktop_signed_out = dispatch({
+                "id": "desktop-sign-out", "action": "sign_out",
+                "session_token": desktop_tester_token,
+            }, data_directory=desktop_data)
+            self.assertTrue(desktop_signed_out["ok"], desktop_signed_out)
+            desktop_after_signout = dispatch({
+                "id": "desktop-after-signout", "action": "list_workspaces",
+                "account_session": desktop_tester_token,
+            }, data_directory=desktop_data)
+            self.assertEqual(desktop_after_signout["error"]["code"], "permission_denied")
+
             # Exercise the browser host against the exact same engine dispatch
             # and evidence database used by desktop mode.
             import base64
