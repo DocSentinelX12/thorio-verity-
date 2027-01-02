@@ -141,6 +141,7 @@ def _persist_policy_preflight(
     tool_name: str | None = None,
     approval_reference: str | None = None,
     approval_actor_role: str | None = None,
+    approval_actor_id: str | None = None,
 ) -> dict[str, Any] | None:
     """Durably record policy authorization before any protected side effect."""
     if not decision.get("policy_versions"):
@@ -159,6 +160,8 @@ def _persist_policy_preflight(
         entry["approval_reference"] = approval_reference
     if approval_actor_role is not None:
         entry["approval_actor_role"] = approval_actor_role
+    if approval_actor_id is not None:
+        entry["approval_actor_id"] = approval_actor_id
     EvidenceStore(database).append_run({
         "scenario_id": "policy-preflight-" + uuid.uuid4().hex,
         "passed": True,
@@ -579,11 +582,13 @@ def dispatch(
                     policy_entry["enforcement_outcome"] = "approved_and_executed"
                     policy_entry["approval_reference"] = uuid.uuid4().hex
                     policy_entry["approval_actor_role"] = principal["role"]
+                    policy_entry["approval_actor_id"] = str(principal["user_id"])
                 if scenario_decision["decision"] not in {"deny", "indeterminate"} and scenario_decision.get("policy_versions"):
                     _persist_policy_preflight(
                         database, scenario_decision, "live_scenario", str(request_id)[:128],
                         approval_reference=policy_entry.get("approval_reference"),
                         approval_actor_role=policy_entry.get("approval_actor_role"),
+                        approval_actor_id=policy_entry.get("approval_actor_id"),
                     )
                 scenario_policy_decisions.append(policy_entry)
             if scenario_decision["decision"] in {"deny", "indeterminate"}:
@@ -712,11 +717,13 @@ def dispatch(
                     policy_entry["enforcement_outcome"] = "approved_and_executed"
                     policy_entry["approval_reference"] = uuid.uuid4().hex
                     policy_entry["approval_actor_role"] = principal["role"]
+                    policy_entry["approval_actor_id"] = str(principal["user_id"])
                 if suite_decision["decision"] not in {"deny", "indeterminate"} and suite_decision.get("policy_versions"):
                     _persist_policy_preflight(
                         database, suite_decision, "live_suite", str(request_id)[:128],
                         approval_reference=policy_entry.get("approval_reference"),
                         approval_actor_role=policy_entry.get("approval_actor_role"),
+                        approval_actor_id=policy_entry.get("approval_actor_id"),
                     )
                 suite_policy_decisions.append(policy_entry)
             if suite_decision["decision"] in {"deny", "indeterminate"}:
@@ -843,6 +850,7 @@ def dispatch(
                     if approved:
                         entry["approval_reference"] = approval_reference or uuid.uuid4().hex
                         entry["approval_actor_role"] = principal["role"]
+                        entry["approval_actor_id"] = str(principal["user_id"])
                     policy_decisions.append(entry)
 
                 workflow_policy_context = {
@@ -903,6 +911,7 @@ def dispatch(
                         database, workflow_decision, "live_workflow", workflow["id"],
                         approval_reference=preflight_entry.get("approval_reference"),
                         approval_actor_role=preflight_entry.get("approval_actor_role"),
+                        approval_actor_id=preflight_entry.get("approval_actor_id"),
                     )
 
                 def ensure_workflow_mcp_session() -> StdioMCPClient:
@@ -981,6 +990,7 @@ def dispatch(
                             tool_name=tool_name,
                             approval_reference=approval_reference,
                             approval_actor_role=principal["role"] if approved else None,
+                            approval_actor_id=str(principal["user_id"]) if approved else None,
                         )
                     try:
                         session = ensure_workflow_mcp_session()
@@ -1088,6 +1098,7 @@ def dispatch(
                     approval_fields = {
                         "approval_reference": uuid.uuid4().hex,
                         "approval_actor_role": principal["role"],
+                        "approval_actor_id": str(principal["user_id"]),
                     }
                 else:
                     outcome = "allowed_and_executed"
