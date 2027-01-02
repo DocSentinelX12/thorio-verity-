@@ -178,7 +178,7 @@ def verify_passport(passport: dict[str, Any]) -> dict[str, Any]:
     version = result.get("evidence_version")
     optional_fields = set()
     if version == 2:
-        optional_fields.update(field for field in ("agent", "workflow_steps") if field in result)
+        optional_fields.update(field for field in ("agent", "workflow_steps", "policy_decisions") if field in result)
     expected_fields = base_fields | optional_fields
     if set(result) != expected_fields:
         return {"valid": False, "reason": "malformed_result"}
@@ -191,6 +191,13 @@ def verify_passport(passport: dict[str, Any]) -> dict[str, Any]:
             _validate_workflow_steps(result["workflow_steps"])
         except ValueError:
             return {"valid": False, "reason": "malformed_workflow_steps"}
+    if "policy_decisions" in result:
+        if version != 2:
+            return {"valid": False, "reason": "unsupported_policy_evidence_version"}
+        try:
+            _validate_policy_decisions(result["policy_decisions"])
+        except ValueError:
+            return {"valid": False, "reason": "malformed_policy_decisions"}
     if "agent" in result:
         agent = result["agent"]
         allowed_agent_fields = {"agent_id", "name", "version", "adapter_type", "model"}
