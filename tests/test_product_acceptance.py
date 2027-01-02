@@ -15,6 +15,8 @@ from verity_engine.passport import build_passport, verify_passport
 from verity_engine.mcp_stdio import StdioMCPClient
 from verity_engine.access_control import AccessControlStore
 
+_ENGINE_DISPATCH = dispatch
+
 
 class ProductAcceptanceTest(unittest.TestCase):
     def test_integrated_product_workflows_evidence_regression_and_report_work_together(self):
@@ -69,7 +71,7 @@ class ProductAcceptanceTest(unittest.TestCase):
             # so the isolated agency-workspace section below gets its own
             # customer identity rather than sharing another test installation.
             from verity_engine.workspace_store import WorkspaceStore
-            raw_dispatch = dispatch
+            raw_dispatch = _ENGINE_DISPATCH
             owner_sessions = {}
 
             def dispatch(request, **kwargs):
