@@ -1887,6 +1887,154 @@ for line in sys.stdin:
                 with self.assertRaises(PermissionError):
                     restored_identity.resolve_session(tester_token)
 
+            # Customer-hosted mode is HTTPS-only, requires an explicit public
+            # hostname and a protected private key, and cannot be exposed before
+            # the customer has initialized its owner account locally.
+            import ipaddress
+            import os
+            import ssl
+            from datetime import datetime, timedelta, timezone
+            from cryptography import x509
+            from cryptography.hazmat.primitives import hashes, serialization
+            from cryptography.hazmat.primitives.asymmetric import rsa
+            from cryptography.x509.oid import NameOID
+            from verity_engine.web_server import _deployment_settings
+
+            with self.assertRaisesRegex(ValueError, "HTTPS"):
+                _deployment_settings("0.0.0.0", None, None, "verity.example.test")
+
+            tls_private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            tls_subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "verity.example.test")])
+            tls_now = datetime.now(timezone.utc)
+            tls_certificate = (
+                x509.CertificateBuilder()
+                .subject_name(tls_subject)
+                .issuer_name(tls_subject)
+                .public_key(tls_private_key.public_key())
+                .serial_number(x509.random_serial_number())
+                .not_valid_before(tls_now - timedelta(minutes=1))
+                .not_valid_after(tls_now + timedelta(days=2))
+                .add_extension(
+                    x509.SubjectAlternativeName([
+                        x509.DNSName("verity.example.test"),
+                        x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
+                    ]),
+                    critical=False,
+                )
+                .sign(tls_private_key, hashes.SHA256())
+            )
+            tls_cert_path = root / "customer-host-cert.pem"
+            tls_key_path = root / "customer-host-key.pem"
+            tls_cert_path.write_bytes(tls_certificate.public_bytes(serialization.Encoding.PEM))
+            tls_key_path.write_bytes(tls_private_key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.TraditionalOpenSSL,
+                serialization.NoEncryption(),
+            ))
+            os.chmod(tls_key_path, 0o600)
+            remote_enabled, remote_hostname, remote_context = _deployment_settings(
+                "0.0.0.0", tls_cert_path, tls_key_path, "verity.example.test"
+            )
+            self.assertTrue(remote_enabled)
+            self.assertEqual(remote_hostname, "verity.example.test")
+            self.assertGreaterEqual(remote_context.minimum_version, ssl.TLSVersion.TLSv1_2)
+
+            os.chmod(tls_key_path, 0o644)
+            with self.assertRaisesRegex(ValueError, "mode 600"):
+                _deployment_settings(
+                    "0.0.0.0", tls_cert_path, tls_key_path, "verity.example.test"
+                )
+            os.chmod(tls_key_path, 0o600)
+
+            remote_uninitialized = root / "remote-uninitialized"
+            with self.assertRaisesRegex(ValueError, "first owner account"):
+                serve(
+                    host="0.0.0.0", port=8765, data_directory=remote_uninitialized,
+                    tls_cert=tls_cert_path, tls_key=tls_key_path,
+                    public_host="verity.example.test",
+                )
+
+            # Exercise the real HTTPS handler and verify that the same customer
+            # account session, workspace authorization, and engine dispatch are
+            # used over the network transport.
+            remote_http = ThreadingHTTPServer(
+                ("127.0.0.1", 0),
+                create_handler(
+                    ui_directory=Path("apps/desktop/ui").resolve(),
+                    data_directory=browser_data,
+                    session_token=browser_token,
+                    host="0.0.0.0",
+                    port=0,
+                    database_path=browser_data / "evidence.sqlite3",
+                    public_host="verity.example.test",
+                    secure_transport=True,
+                ),
+            )
+            remote_http.socket = remote_context.wrap_socket(remote_http.socket, server_side=True)
+            remote_http.daemon_threads = True
+            remote_thread = threading.Thread(target=remote_http.serve_forever, daemon=True)
+            remote_thread.start()
+            remote_origin = f"https://verity.example.test:{remote_http.server_port}"
+            remote_url = f"https://127.0.0.1:{remote_http.server_port}"
+            remote_ssl = ssl._create_unverified_context()
+            remote_opener = urllib.request.build_opener(
+                urllib.request.HTTPSHandler(context=remote_ssl)
+            )
+            remote_status_request = urllib.request.Request(
+                remote_url + "/api/auth/status",
+                headers={"Host": f"verity.example.test:{remote_http.server_port}"},
+            )
+            with remote_opener.open(remote_status_request, timeout=5) as response:
+                remote_status = json.loads(response.read().decode("utf-8"))
+                self.assertEqual(response.headers.get("Strict-Transport-Security"), "max-age=31536000")
+            self.assertFalse(remote_status["setup_required"])
+            self.assertTrue(remote_status["remote_access"])
+
+            remote_identity = AccessControlStore(browser_data)
+            remote_owner = remote_identity.authenticate(
+                "browser-owner", "browser-owner-recovered-password-1"
+            )
+            remote_account_token, _ = remote_identity.create_session(remote_owner["user_id"])
+            remote_health_request = urllib.request.Request(
+                remote_url + "/api/engine",
+                data=json.dumps({"id":"remote-health","action":"health"}).encode("utf-8"),
+                headers={
+                    "Host": f"verity.example.test:{remote_http.server_port}",
+                    "Origin": remote_origin,
+                    "Content-Type": "application/json",
+                    "X-Thorio-Session": browser_token,
+                    "X-Thorio-Account": remote_account_token,
+                    "X-Thorio-Request": "same-origin",
+                },
+                method="POST",
+            )
+            with remote_opener.open(remote_health_request, timeout=5) as response:
+                remote_health = json.loads(response.read().decode("utf-8"))
+            self.assertTrue(remote_health["ok"], remote_health)
+            self.assertEqual(remote_health["result"]["transport"], "customer-hosted-https")
+            self.assertTrue(remote_health["result"]["remote_access"])
+
+            invalid_remote_origin = urllib.request.Request(
+                remote_url + "/api/engine",
+                data=json.dumps({"id":"remote-origin-denied","action":"health"}).encode("utf-8"),
+                headers={
+                    "Host": f"verity.example.test:{remote_http.server_port}",
+                    "Origin": "http://attacker.example",
+                    "Content-Type": "application/json",
+                    "X-Thorio-Session": browser_token,
+                    "X-Thorio-Account": remote_account_token,
+                    "X-Thorio-Request": "same-origin",
+                },
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as denied_remote_origin:
+                remote_opener.open(invalid_remote_origin, timeout=5)
+            self.assertEqual(denied_remote_origin.exception.code, 403)
+            remote_identity.revoke_session(remote_account_token)
+            remote_http.shutdown()
+            remote_http.server_close()
+            remote_thread.join(timeout=5)
+
             with self.assertRaises(ValueError):
                 serve(host="0.0.0.0", port=8765, data_directory=browser_data)
 
