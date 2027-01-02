@@ -176,15 +176,6 @@ class AccessControlStore:
         username = self._username(username)
         salt, digest = self._password(password)
         user_id = secrets.token_hex(16)
-        with self._connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            if db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
-                raise PermissionError("initial owner setup is already complete")
-            db.execute(
-                "INSERT INTO users(user_id,username,password_salt,password_hash,role,created_at) VALUES(?,?,?,?,?,?)",
-                (user_id, username, salt, digest, "owner", _stamp(_now())),
-            )
-            self._audit(db, user_id, "create_first_owner", None, "allowed")
         recovery_code = secrets.token_urlsafe(32)
         recovery_hash = hashlib.sha256(recovery_code.encode("ascii")).hexdigest()
         with self._connect() as db:
