@@ -375,6 +375,18 @@ def create_handler(
                             "account_session": account_token, "expires_at": expires_at,
                             "recovery_code": recovered["recovery_code"],
                         }
+                    elif target == "/api/auth/owner-recovery-code":
+                        actor = access_store.resolve_session(
+                            self.headers.get("X-Thorio-Account", "")
+                        )
+                        if actor["role"] != "owner":
+                            self._send(
+                                403, b'{"ok":false,"error":{"code":"permission_denied"}}',
+                                "application/json; charset=utf-8",
+                            )
+                            return
+                        recovery_code = access_store.rotate_owner_recovery_code(actor["user_id"])
+                        response = {"ok": True, "recovery_code": recovery_code}
                     elif target == "/api/auth/users":
                         actor = access_store.resolve_session(self.headers.get("X-Thorio-Account", ""))
                         user = access_store.create_user(
