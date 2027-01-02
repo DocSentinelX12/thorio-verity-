@@ -113,6 +113,28 @@ class ProductAcceptanceTest(unittest.TestCase):
                 )["decision"],
                 "allow",
             )
+            timeout_policy = validate_policy_document({
+                "policy_id": "bounded-timeout",
+                "version": 1,
+                "name": "Bounded workflow timeout",
+                "enabled": True,
+                "rules": [{"type": "business_constraint", "field": "timeout_seconds",
+                           "operator": "less_than_or_equal", "value": 60}],
+            })
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [timeout_policy], {"operation": "live_workflow", "mode": "live",
+                                       "timeout_seconds": 45},
+                )["decision"],
+                "allow",
+            )
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [timeout_policy], {"operation": "live_workflow", "mode": "live",
+                                       "timeout_seconds": 90},
+                )["decision"],
+                "deny",
+            )
             second_policy = policy_store.save_policy({
                 **initial_policy,
                 "name": "Agency refund controls updated",
