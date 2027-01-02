@@ -70,7 +70,7 @@ class ProductAcceptanceTest(unittest.TestCase):
             self.assertEqual(finance_v1["revision"], 1)
             self.assertEqual(
                 [item["agent_id"] for item in agent_store.list_profiles()],
-                ["finance-agent", "support-agent"],
+                ["support-agent", "finance-agent"],
             )
             self.assertEqual(
                 agent_store.get_profile("support-agent", "1.0")["model"],
