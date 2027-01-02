@@ -151,8 +151,8 @@ class EvidenceStore:
             safe_result["agent"] = EvidenceStore._sanitize_agent_metadata(result["agent"])
         if "policy_decisions" in result:
             decisions = result["policy_decisions"]
-            if not isinstance(decisions, list) or len(decisions) > 200:
-                raise ValueError("policy_decisions must be a list of at most 200 entries")
+            if not isinstance(decisions, list) or len(decisions) > 1000:
+                raise ValueError("policy_decisions must be a list of at most 1000 entries")
             safe_decisions = []
             for index, decision in enumerate(decisions):
                 allowed_decision_fields = {
