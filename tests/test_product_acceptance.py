@@ -1227,6 +1227,16 @@ for line in sys.stdin:
                 [item["workspace_id"] for item in desktop_visible["result"]["workspaces"]],
                 [desktop_client_one["result"]["workspace_id"]],
             )
+            desktop_tester_password_change = dispatch({
+                "id": "desktop-tester-password-change", "action": "change_password",
+                "account_session": desktop_tester_token,
+                "current_password": "desktop-tester-password-1",
+                "new_password": "desktop-tester-password-2",
+            }, data_directory=desktop_data)
+            self.assertTrue(
+                desktop_tester_password_change["ok"], desktop_tester_password_change
+            )
+            desktop_tester_token = desktop_tester_password_change["result"]["account_session"]
             desktop_credential_access = dispatch({
                 "id": "desktop-credential-access", "action": "manage_credentials",
                 "account_session": desktop_tester_token,
