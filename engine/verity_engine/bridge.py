@@ -631,6 +631,84 @@ def dispatch(
                 adapter_type="openai-compatible-chat",
             )
             agent_timeout = request.get("timeout_seconds", 45.0)
+            if not isinstance(scenarios, list) or not 1 <= len(scenarios) <= 10:
+                raise ValueError("scenarios must contain between 1 and 10 entries")
+            validated_scenarios = [validate_scenario(item) for item in scenarios]
+            if len({item["id"] for item in validated_scenarios}) != len(validated_scenarios):
+                raise ValueError("suite cannot contain duplicate scenario IDs")
+            suite_policy_context = {
+                "operation": "live_suite",
+                "mode": "live",
+                "agent_id": agent_id,
+                "timeout_seconds": agent_timeout,
+                "scenario_count": len(validated_scenarios),
+            }
+            if workspace_id is not None:
+                suite_policy_context["workspace_id"] = workspace_id
+            suite_decision = evaluate_assurance_policies(
+                PolicyStore(database).list_policies(), suite_policy_context
+            )
+            suite_policy_decisions = []
+            if suite_decision.get("policy_versions"):
+                policy_entry = {
+                    "decision": suite_decision["decision"],
+                    "reason_codes": suite_decision["reason_codes"],
+                    "policy_versions": suite_decision["policy_versions"],
+                    "operation": "live_suite",
+                    "operation_id": str(request_id),
+                    "enforcement_outcome": (
+                        "blocked" if suite_decision["decision"] in {"deny", "indeterminate"}
+                        else "allowed_and_executed"
+                    ),
+                }
+                if suite_decision["decision"] == "require_approval":
+                    policy_entry["enforcement_outcome"] = "approved_and_executed"
+                    policy_entry["approval_reference"] = uuid.uuid4().hex
+                    policy_entry["approval_actor_role"] = principal["role"]
+                suite_policy_decisions.append(policy_entry)
+            if suite_decision["decision"] in {"deny", "indeterminate"}:
+                blocked_results = []
+                blocked_metadata = EvidenceStore._sanitize_agent_metadata({
+                    "agent_id": agent_id,
+                    "name": agent_name,
+                    "version": agent_version,
+                    "adapter_type": "openai-compatible-chat",
+                    "model": model,
+                })
+                for scenario in validated_scenarios:
+                    blocked_evidence = EvidenceStore(database).append_run({
+                        "scenario_id": scenario["id"],
+                        "passed": False,
+                        "checks": [{
+                            "index": 0, "type": "policy_decision",
+                            "expected": "Suite policy permits execution",
+                            "passed": False,
+                        }],
+                        "agent": blocked_metadata,
+                        "policy_decisions": suite_policy_decisions,
+                    })
+                    blocked_results.append({
+                        "scenario_id": scenario["id"],
+                        "passed": False,
+                        "checks": blocked_evidence["result"]["checks"],
+                        "run_id": blocked_evidence["run_id"],
+                        "record_hash": blocked_evidence["record_hash"],
+                    })
+                result = {
+                    "agent_id": agent_id,
+                    "display_name": agent_name,
+                    "version": agent_version,
+                    "adapter_type": "openai-compatible-chat",
+                    "suite_complete": False,
+                    "scenario_count": len(blocked_results),
+                    "passed_count": 0,
+                    "failed_count": len(blocked_results),
+                    "results": blocked_results,
+                    "policy_decisions": suite_policy_decisions,
+                }
+                if "api_key" in request:
+                    request["api_key"] = None
+                return {"id": request_id, "ok": True, "result": result}
             api_key = request.get("api_key")
             key_holder = [api_key]
             try:
@@ -644,7 +722,8 @@ def dispatch(
                     return adapter.run(prompt)
 
                 result = run_agent_suite(
-                    profile, scenarios, invoke, EvidenceStore(database)
+                    profile, validated_scenarios, invoke, EvidenceStore(database),
+                    policy_decisions=suite_policy_decisions,
                 )
             finally:
                 key_holder[0] = None
