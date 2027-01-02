@@ -28,7 +28,7 @@ The first implementation supports only rule types that can be evaluated determin
 
 1. **Tool allowlist:** reuse and extend the existing validated tool-name allowlist behavior.
 2. **Approval required:** mark a specified live action or workflow step as requiring explicit operator approval before execution.
-3. **Declared business constraints:** evaluate bounded, typed comparisons against fields explicitly supplied in the policy and execution context. Missing or wrongly typed values produce an indeterminate decision, not a pass.
+3. **Declared business constraints:** evaluate bounded, typed comparisons against trusted operation, mode, tool, agent, workflow, scenario-count, workflow-step-count, and timeout context. Missing or wrongly typed values produce an indeterminate decision, not a pass.
 4. **Execution restrictions:** prohibit live side effects in simulation/test contexts unless the operator explicitly enables the applicable controlled live-test mode.
 
 Do not add arbitrary executable expressions, embedded scripts, remote policy lookups, or model-generated policy decisions in this phase.
@@ -55,7 +55,7 @@ No applicable policy is not equivalent to permission for sensitive live actions.
 
 1. Desktop or customer-hosted browser surface submits an operation through the existing shared application/service boundary.
 2. Trusted application code resolves existing identity, workspace, and execution context. Agent-supplied self-attested identity is not accepted as authorization.
-3. The shared policy evaluator evaluates all applicable policy versions.
+3. The shared policy evaluator evaluates all applicable policy versions before live individual scenario runs, complete suites, workflows, and direct or workflow MCP tool calls.
 4. The execution layer enforces the decision before any protected action or external side effect.
 5. The same decision object is attached to the workflow/scenario event and sanitized evidence record.
 6. Reports show policy scope, decision, reason, and policy version, while disclosing unavailable context and limitations.
@@ -90,7 +90,7 @@ Reports distinguish policy denied; approval required and pending; approval decli
 
 ## Acceptance criteria
 
-1. A single shared evaluator implements the documented decision contract and is used by at least the existing tool-authorization path and workflow execution boundary.
+1. A single shared evaluator implements the documented decision contract and is used by individual scenario, suite, workflow, and MCP tool execution boundaries.
 2. Allow, deny, approval-required, and indeterminate decisions are covered by the consolidated product acceptance test.
 3. A denied or indeterminate protected action causes no external side effect.
 4. Approval is explicit, scoped, and recorded; declined or stale approval cannot authorize execution.
