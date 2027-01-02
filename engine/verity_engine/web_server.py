@@ -282,7 +282,7 @@ def create_handler(
 
         def do_POST(self) -> None:
             target = urlsplit(self.path).path
-            if target not in {"/api/engine", "/api/auth/setup", "/api/auth/login", "/api/auth/logout", "/api/auth/users", "/api/auth/workspace-access", "/api/auth/disable-user", "/api/auth/change-password", "/api/auth/reset-password", "/api/backup/restore", "/api/backup/verify"}:
+            if target not in {"/api/engine", "/api/auth/setup", "/api/auth/login", "/api/auth/recover-owner", "/api/auth/owner-recovery-code", "/api/auth/logout", "/api/auth/users", "/api/auth/workspace-access", "/api/auth/disable-user", "/api/auth/change-password", "/api/auth/reset-password", "/api/backup/restore", "/api/backup/verify"}:
                 self._send(404, b"Not found", "text/plain; charset=utf-8")
                 return
             if not self._host_allowed():
