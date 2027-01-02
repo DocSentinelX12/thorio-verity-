@@ -579,6 +579,12 @@ def dispatch(
                     policy_entry["enforcement_outcome"] = "approved_and_executed"
                     policy_entry["approval_reference"] = uuid.uuid4().hex
                     policy_entry["approval_actor_role"] = principal["role"]
+                if scenario_decision["decision"] not in {"deny", "indeterminate"}:
+                    _persist_policy_preflight(
+                        database, scenario_decision, "live_scenario", str(request_id),
+                        approval_reference=policy_entry.get("approval_reference"),
+                        approval_actor_role=policy_entry.get("approval_actor_role"),
+                    )
                 scenario_policy_decisions.append(policy_entry)
             if scenario_decision["decision"] in {"deny", "indeterminate"}:
                 if "api_key" in request:
