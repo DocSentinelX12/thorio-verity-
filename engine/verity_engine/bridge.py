@@ -660,6 +660,8 @@ def dispatch(
                     "mode": "live",
                     "agent_id": request["agent_id"],
                     "workflow_id": workflow["id"],
+                    "workflow_step_count": len(workflow["steps"]),
+                    "timeout_seconds": agent_timeout,
                 }
                 if workspace_id is not None:
                     workflow_policy_context["workspace_id"] = workspace_id
@@ -748,6 +750,8 @@ def dispatch(
                         "agent_id": request["agent_id"],
                         "workflow_id": workflow["id"],
                         "tool_name": tool_name,
+                        "workflow_step_count": len(workflow["steps"]),
+                        "timeout_seconds": agent_timeout,
                     }
                     if workspace_id is not None:
                         tool_context["workspace_id"] = workspace_id
@@ -815,6 +819,7 @@ def dispatch(
                     "operation": "live_tool_call",
                     "mode": "live",
                     "tool_name": tool_name,
+                    "timeout_seconds": request.get("timeout_seconds", 10.0),
                 }
                 if workspace_id is not None:
                     tool_context["workspace_id"] = workspace_id
