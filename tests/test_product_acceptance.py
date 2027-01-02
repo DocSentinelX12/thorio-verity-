@@ -87,6 +87,13 @@ class ProductAcceptanceTest(unittest.TestCase):
                 )["decision"],
                 "indeterminate",
             )
+            self.assertEqual(
+                evaluate_assurance_policies(
+                    [missing_context_policy, restriction_policy],
+                    {"operation": "live_workflow", "mode": "live"},
+                )["decision"],
+                "deny",
+            )
             restriction_policy = validate_policy_document({
                 "policy_id": "simulation-only",
                 "version": 1,
