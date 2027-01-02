@@ -135,7 +135,13 @@ def dispatch(
     """Dispatch an engine request, enforcing trusted customer authorization when present."""
     if not isinstance(request, dict):
         return _error(None, "invalid_request", "request must be a JSON object")
+    # Keep a private working copy for dispatch while immediately clearing the
+    # caller-owned credential field. The engine still receives the original
+    # secret from its private copy, but callers cannot accidentally retain it.
+    original_request = request
     request = dict(request)
+    if "api_key" in original_request:
+        original_request["api_key"] = None
     desktop_session_token = request.pop("account_session", None)
     request_id = request.get("id")
     if (
