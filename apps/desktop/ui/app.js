@@ -1102,9 +1102,18 @@
       const rows = result.results.map((item) =>
         (item.passed ? "PASS" : "FAIL") + " · " + item.scenario_id + " · " + item.run_id + " · " + item.record_hash
       ).join("\n");
+      const suitePolicySummary = Array.isArray(result.policy_decisions) && result.policy_decisions.length
+        ? result.policy_decisions.map((decision) => (
+            decision.operation + ": " + decision.decision.toUpperCase()
+            + " · " + decision.enforcement_outcome.replaceAll("_", " ")
+            + " · " + decision.reason_codes.join(", ")
+          )).join("\n")
+        : "No additional customer policy applied; existing authorization checks remained active.";
       showResult($("#agent-suite-result"),
-        "Suite complete\nAgent: " + result.display_name + " (" + result.agent_id + ")\nVersion: " + result.version +
+        "Suite: " + (result.suite_complete ? "complete" : "blocked before execution") +
+        "\nAgent: " + result.display_name + " (" + result.agent_id + ")\nVersion: " + result.version +
         "\nPassed: " + result.passed_count + " · Failed: " + result.failed_count +
+        "\n\nAssurance policy decisions:\n" + suitePolicySummary +
         "\n\n" + rows,
         result.failed_count === 0 ? "success" : "error"
       );
