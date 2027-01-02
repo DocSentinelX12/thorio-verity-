@@ -88,6 +88,14 @@ Customer data remains local to customer-controlled infrastructure unless a custo
 
 Any failed, missing, expired, or ambiguous identity or permission check denies access. The system must not fall back to an unrestricted database path or privileged default user.
 
+## Offline owner account recovery
+
+Initial owner setup creates a high-entropy, one-time recovery code. Only its SHA-256 digest is stored in the customer-local identity database. The code is shown once and must be saved by the customer outside the installation. It is not emailed, transmitted to Thorio, or recoverable from the database.
+
+If the owner loses the password, the customer can use the saved code in the local browser sign-in screen to set a new password. Recovery revokes all existing owner sessions and rotates the recovery code. The replacement code is shown once and must be saved before continuing. The previous code immediately becomes invalid. The recovery code is not a substitute for protecting the customer's device, backups, and offline records.
+
+Existing installations created before this feature may not have a recovery code yet. They must be upgraded and a code provisioned through the signed-in owner account before relying on owner recovery. Losing both the owner password and the saved recovery code requires restoring a customer-controlled backup or performing a documented local administrator recovery procedure; Thorio cannot recover the account.
+
 ## Error handling and operational safety
 
 - Invalid, expired, revoked, or missing sessions fail closed.
